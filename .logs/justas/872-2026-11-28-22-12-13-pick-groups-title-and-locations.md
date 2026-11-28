@@ -1,0 +1,27 @@
+# Pick groups: ny sidetittel og delenes lokasjoner
+
+## 2026-11-28 kl. 22:12 — Justas
+
+### Oppgave
+Justas ba om to endringer på siden man kommer til via «Pick groups»: overskriften skal være «Overview of parts often picked together», og tabellen skal vise lokasjonen til del A og del B i stedet for gangen (aisle).
+
+### Plan
+- Backend: `GET /api/plans/{id}/pick-groups` sender hver dels `current_location` (samme `LocationRef` som Parts-visningen bruker); `aisle` og `same_aisle` beholdes.
+- Frontend: ny overskrift, kolonnene «Location of part A» og «Location of part B» med lokasjonskoden.
+- Oppdatere enhetstester og e2e-spesifikasjoner, og kjøre hele e2e-porten i hovedøkten.
+- Forrige økt samme dag: [873 import-date-range](873-2026-11-28-19-19-22-import-date-range.md).
+
+### Resultat
+Ukommittert i arbeidskopien (Justas ba ikke om commit).
+
+- `backend/swp/domain/views/pick_groups.py`: `PickGroupPart` har fått `current_location: LocationRef | None`. Lokasjonen er delens nåværende lokasjon i planleggingskopien (den med mest beholdning), altså den samme som gangen ble hentet fra før.
+- `frontend/lib/api/schema.ts` er generert på nytt med `npm run gen:api`.
+- `frontend/modules/pick-groups/pick-groups-page.tsx`: overskriften er «Overview of parts often picked together»; kolonnene «Aisle of part A/B» er erstattet med «Location of part A/B» som viser lokasjonskoden (f.eks. `D-05-01-02`), eller «No current location».
+- Uendret med vilje: stegnavnet «Pick groups» i navigasjonen, tabellens tilgjengelige navn «Pick groups», tellelinjen («10 pick groups») og kolonnen «Same aisle».
+- Tester: `test_fr20_current_location_from_planning_copy` (domene), API-testen sjekker det nye feltet, `frontend/tests/pick-groups.test.tsx` og e2e-spesifikasjonene `pick-groups`, `sm2-flow`, `views-follow-planning-copy` og `user-journeys` (uj6) følger ny overskrift og lokasjonskolonner.
+
+Verifisert: `npm test` (pytest 1268 bestått, 2 hoppet over; Vitest 796 bestått), `npm run lint:py`, `ruff format --check`, `npm run lint:imports`, `npm run typecheck`, `npm run lint` og `npm run trace` er rene. `npm run e2e` (chromium, firefox, msedge): 456 bestått, 0 feilet, 0 flaky, 0 hoppet over.
+
+### Åpne punkter
+- Planleggingsdokumentene beskriver fortsatt «aisle of each part» for Pick groups-tabellen (PRD FR-20, `EXPERIENCE.md` linje 43 og 437, `epics.md` FR-20/UX-DR29/Story 2.5); avgjør om de skal oppdateres til lokasjon og ny overskrift.
+- En del med beholdning på flere lokasjoner viser bare den nåværende lokasjonen (mest beholdning) i tabellen; de andre lokasjonene står i delpanelet. Avgjør om tabellen også skal liste dem.
