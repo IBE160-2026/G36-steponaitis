@@ -1,9 +1,9 @@
 "use client";
 
 // Pick groups table (FR-20, UX-DR29): every stored pick group in server order (most shared jobs
-// first) with both parts, the shared jobs, each part's aisle and whether the two share an aisle.
-// Aisles and same aisle come from the server (AD-3); the page never computes them and offers no
-// sorts or filters. Each part number is a button that opens that part's panel (`?part=`, UX-DR24).
+// first) with both parts, the shared jobs, each part's current location and whether the two share
+// an aisle. Locations and same aisle come from the server (AD-3); the page never computes them and
+// offers no sorts or filters. Each part number is a button that opens that part's panel (`?part=`, UX-DR24).
 
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { Icon } from "@/components/common/icons";
@@ -28,6 +28,9 @@ export function groupCountLine(count: number): string {
   return `${formatNumber(count)} ${count === 1 ? "pick group" : "pick groups"}`;
 }
 
+/** The page heading; the step in the plan navigation keeps its short name "Pick groups". */
+export const PAGE_TITLE = "Overview of parts often picked together";
+
 type OpenPart = (part: string, opener: HTMLElement | null) => void;
 
 function PartCell({ part, onOpenPart }: { part: PickGroupPart; onOpenPart?: OpenPart }) {
@@ -46,8 +49,12 @@ function PartCell({ part, onOpenPart }: { part: PickGroupPart; onOpenPart?: Open
   );
 }
 
-function AisleCell({ aisle }: { aisle: string | null }) {
-  return aisle === null ? <span className="text-ink-secondary">No current location</span> : aisle;
+function LocationCell({ location }: { location: PickGroupPart["current_location"] }) {
+  return location === null ? (
+    <span className="text-ink-secondary">No current location</span>
+  ) : (
+    <span className="type-code-table">{location.code}</span>
+  );
 }
 
 export function pickGroupColumns(onOpenPart?: OpenPart): readonly DataTableColumn<PickGroupRow>[] {
@@ -55,8 +62,16 @@ export function pickGroupColumns(onOpenPart?: OpenPart): readonly DataTableColum
     { key: "part_a", header: "Part A", cell: (row) => <PartCell part={row.part_a} onOpenPart={onOpenPart} /> },
     { key: "part_b", header: "Part B", cell: (row) => <PartCell part={row.part_b} onOpenPart={onOpenPart} /> },
     { key: "shared_jobs", header: "Shared jobs", align: "end", cell: (row) => formatNumber(row.shared_jobs) },
-    { key: "aisle_a", header: "Aisle of part A", cell: (row) => <AisleCell aisle={row.part_a.aisle} /> },
-    { key: "aisle_b", header: "Aisle of part B", cell: (row) => <AisleCell aisle={row.part_b.aisle} /> },
+    {
+      key: "location_a",
+      header: "Location of part A",
+      cell: (row) => <LocationCell location={row.part_a.current_location} />,
+    },
+    {
+      key: "location_b",
+      header: "Location of part B",
+      cell: (row) => <LocationCell location={row.part_b.current_location} />,
+    },
     {
       key: "same_aisle",
       header: "Same aisle",
@@ -80,7 +95,7 @@ export const COLUMNS = pickGroupColumns();
 export function PickGroupsView({ view, onOpenPart }: { view: PickGroupsData; onOpenPart?: OpenPart }) {
   return (
     <div className="flex flex-col gap-4 px-page-gutter py-5">
-      <h1 className="type-page-title">Pick groups</h1>
+      <h1 className="type-page-title">{PAGE_TITLE}</h1>
       {view.pick_groups.length === 0 ? (
         <p className="type-body text-ink-secondary">{emptyMessage(view.min_shared_jobs)}</p>
       ) : (

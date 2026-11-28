@@ -3,6 +3,7 @@
 from swp.domain.analysis import Analysis, AnalysisSettings, build_analysis
 from swp.domain.classify import classify_parts
 from swp.domain.pick_groups import find_pick_groups
+from swp.domain.planning import current_location, planning_copy
 from swp.domain.state import PlanState
 from swp.domain.views.pick_groups import PickGroupsView, build_pick_groups_view
 from tests.domain.answer_key import answer_key_import, expected
@@ -46,11 +47,29 @@ def test_fr20_same_aisle_from_planning_copy() -> None:
     no_location = next(row for row in rows if row.part_a.part == "1008614-00")
     assert no_location.part_b.part == "2300"
     assert no_location.part_a.aisle is None
+    assert no_location.part_a.current_location is None
     assert no_location.same_aisle is False
     for row in rows:
         assert row.same_aisle == (
             row.part_a.aisle is not None and row.part_a.aisle == row.part_b.aisle
         )
+
+
+def test_fr20_current_location_from_planning_copy() -> None:
+    imported = answer_key_import()
+    copy = planning_copy(imported.data, PlanState.new())
+    rows = _view().pick_groups
+    assert any(row.part_a.current_location is not None for row in rows)
+    for row in rows:
+        for part in (row.part_a, row.part_b):
+            code = current_location(copy, part.part)
+            if code is None:
+                assert part.current_location is None
+                assert part.aisle is None
+            else:
+                assert part.current_location is not None
+                assert part.current_location.code == code
+                assert part.current_location.aisle == part.aisle
 
 
 def test_fr20_no_pick_groups_gives_empty_list() -> None:

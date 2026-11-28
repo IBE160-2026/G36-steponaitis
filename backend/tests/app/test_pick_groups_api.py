@@ -23,13 +23,20 @@ def test_fr20_pick_groups_endpoint_on_sample(empty_tables: str) -> None:
     rows = body["pick_groups"]
     assert rows, "the sample data has pick groups"
     assert set(rows[0]) == {"part_a", "part_b", "shared_jobs", "same_aisle"}
-    assert set(rows[0]["part_a"]) == {"part", "description", "aisle"}
+    assert set(rows[0]["part_a"]) == {"part", "description", "current_location", "aisle"}
     pairs = [(row["part_a"]["part"], row["part_b"]["part"]) for row in rows]
     assert len(pairs) == len(set(pairs))
     for row in rows:
         assert row["part_a"]["part"] < row["part_b"]["part"]
         a, b = row["part_a"]["aisle"], row["part_b"]["aisle"]
         assert row["same_aisle"] == (a is not None and b is not None and a == b)
+        for side in ("part_a", "part_b"):
+            location = row[side]["current_location"]
+            if location is None:
+                assert row[side]["aisle"] is None
+            else:
+                assert location["code"]
+                assert location["aisle"] == row[side]["aisle"]
     aisles = [row[side]["aisle"] for row in rows for side in ("part_a", "part_b")]
     assert any(aisle is not None for aisle in aisles)
     keys = [(-row["shared_jobs"], row["part_a"]["part"], row["part_b"]["part"]) for row in rows]

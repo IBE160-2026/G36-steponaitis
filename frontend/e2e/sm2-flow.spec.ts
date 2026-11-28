@@ -38,7 +38,7 @@ test("uj1 uj2 sm2 fr38 nfr9 milestone 2 flow on the sample data", async ({ page,
   await expect(classes.getByRole("button", { name: "Fast-moving" })).toBeVisible();
   await nav.getByRole("link", { name: /^\d*Pick groups/ }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/pick-groups$`));
-  await expect(main.getByRole("heading", { name: "Pick groups", level: 1 })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Overview of parts often picked together", level: 1 })).toBeVisible();
 
   // Best locations: aisle A, then level 1 in all aisles.
   await nav.getByRole("link", { name: /^\d*Best locations/ }).click();

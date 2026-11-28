@@ -1,10 +1,22 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { PickGroupRow, PickGroupsView as PickGroupsData } from "@/lib/api/plans";
+import type { PickGroupPart, PickGroupRow, PickGroupsView as PickGroupsData } from "@/lib/api/plans";
 import { emptyMessage, groupCountLine, PickGroupsView } from "@/modules/pick-groups/pick-groups-page";
 
 // Story 2.5: the pick groups table (FR-20, UX-DR29). Rendered to static markup; Vitest has no DOM.
+
+/** A part at `location` (a code like "A-01-02-03", its aisle first), or with no current location. */
+function part(number: string, location: string | null): PickGroupPart {
+  const [aisle, section, level, position] = location?.split("-") ?? [];
+  return {
+    part: number,
+    description: `Description ${number}`,
+    aisle: location === null ? null : aisle,
+    current_location:
+      location === null ? null : { code: location, aisle, level, section, position, is_best: false },
+  };
+}
 
 function group(
   a: [string, string | null],
@@ -12,21 +24,16 @@ function group(
   shared_jobs: number,
   same_aisle: boolean,
 ): PickGroupRow {
-  return {
-    part_a: { part: a[0], description: `Description ${a[0]}`, aisle: a[1] },
-    part_b: { part: b[0], description: `Description ${b[0]}`, aisle: b[1] },
-    shared_jobs,
-    same_aisle,
-  };
+  return { part_a: part(...a), part_b: part(...b), shared_jobs, same_aisle };
 }
 
 // Server order is kept even where it is not the shared-jobs order the server would send.
 const ROWS = [
-  group(["8100", "A"], ["8200", "B"], 1234, false),
-  group(["9100", "D"], ["9200", "D"], 6, true),
-  group(["1008614-00", null], ["2300", "C"], 7, false),
+  group(["8100", "A-01-01-01"], ["8200", "B-02-03-04"], 1234, false),
+  group(["9100", "D-05-01-02"], ["9200", "D-06-02-01"], 6, true),
+  group(["1008614-00", null], ["2300", "C-03-04-05"], 7, false),
   // Equal aisles but the server says not the same aisle: the server flag wins (AD-3).
-  group(["5000", "A"], ["5100", "A"], 5, false),
+  group(["5000", "A-07-01-01"], ["5100", "A-08-01-01"], 5, false),
 ];
 
 function text(markup: string): string {
@@ -48,8 +55,14 @@ describe("uxdr29 pick groups table", () => {
     const plain = text(markup);
     expect(markup).toContain('aria-label="Pick groups"');
     expect(plain).toContain("4 pick groups");
-    for (const head of ["Part A", "Part B", "Shared jobs", "Aisle of part A", "Aisle of part B", "Same aisle"]) {
+    expect(markup).toContain(">Overview of parts often picked together</h1>");
+    for (const head of ["Part A", "Part B", "Shared jobs", "Location of part A", "Location of part B", "Same aisle"]) {
       expect(plain).toContain(head);
+    }
+    expect(plain).not.toContain("Aisle of part");
+    // Each part's current location code, not its aisle.
+    for (const code of ["A-01-01-01", "B-02-03-04", "D-05-01-02", "D-06-02-01", "C-03-04-05"]) {
+      expect(markup).toContain(`>${code}</span>`);
     }
     expect(plain).toContain("8100 Description 8100");
     expect(plain).toContain("8200 Description 8200");

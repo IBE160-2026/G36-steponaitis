@@ -5,9 +5,9 @@ import { expect, test } from "./support/test";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-6: the planner opens the Pick groups step and reads which parts are picked together and
-// whether each pair sits in the same aisle (Story 2.5; FR-20, UX-DR29).
+// where each part is and whether each pair sits in the same aisle (Story 2.5; FR-20, UX-DR29).
 
-type Part = { part: string; description: string; aisle: string | null };
+type Part = { part: string; description: string; current_location: { code: string } | null; aisle: string | null };
 type Row = { part_a: Part; part_b: Part; shared_jobs: number; same_aisle: boolean };
 type View = { version: number; pick_groups: Row[] };
 
@@ -26,7 +26,7 @@ test("uj6 checks which parts are picked together on the pick groups table", asyn
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/pick-groups$`));
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Pick groups", level: 1 })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Overview of parts often picked together", level: 1 })).toBeVisible();
   const count = view.pick_groups.length;
   const countLine = `${count.toLocaleString("en-US")} ${count === 1 ? "pick group" : "pick groups"}`;
   await expect(main.getByText(countLine, { exact: true })).toBeVisible();
@@ -41,11 +41,14 @@ test("uj6 checks which parts are picked together on the pick groups table", asyn
   await expect(firstRow.getByRole("cell").nth(2)).toHaveText(first.shared_jobs.toLocaleString("en-US"));
   await expect(firstRow.locator("[data-same-aisle]")).toHaveText(first.same_aisle ? "Same aisle" : "Different aisles");
 
-  const aisleText = (aisle: string | null) => aisle ?? "No current location";
-  const aislesA = await body.locator("td:nth-child(4)").allTextContents();
-  const aislesB = await body.locator("td:nth-child(5)").allTextContents();
-  expect(aislesA).toEqual(view.pick_groups.map((row) => aisleText(row.part_a.aisle)));
-  expect(aislesB).toEqual(view.pick_groups.map((row) => aisleText(row.part_b.aisle)));
+  await expect(main.getByRole("columnheader", { name: "Location of part A" })).toBeVisible();
+  await expect(main.getByRole("columnheader", { name: "Location of part B" })).toBeVisible();
+  const locationText = (part: Part) => part.current_location?.code ?? "No current location";
+  const locationsA = await body.locator("td:nth-child(4)").allTextContents();
+  const locationsB = await body.locator("td:nth-child(5)").allTextContents();
+  expect(locationsA).toEqual(view.pick_groups.map((row) => locationText(row.part_a)));
+  expect(locationsB).toEqual(view.pick_groups.map((row) => locationText(row.part_b)));
+  expect(view.pick_groups.some((row) => row.part_a.current_location !== null)).toBe(true);
 
   const cells = await body.locator("[data-same-aisle]").allTextContents();
   expect(cells).toEqual(view.pick_groups.map((row) => (row.same_aisle ? "Same aisle" : "Different aisles")));

@@ -40,7 +40,7 @@ The saved-plans list is the start page after login (FR-8, FR-40). Everything els
 | Plan overview | Flow step 1; launcher **OVR**; after a successful import | Data-as-of and upload dates, period, settings, counts per movement class, best and empty counts, parts kept in place | 1 |
 | Parts (ranked roster) | Flow step 2; **PRT**; search | Every part ranked by picks, filter by class, keep in place, open the part panel | 2 |
 | Locations: **wall** (default) and list | Flow step 3; **LOC**; search; "Show on the Locations wall" | **One aisle \| Whole warehouse** switch. One aisle: aisle tabs A–I, the open aisle as a bin wall at full width, the moves touching it in a drawer under the wall. Whole warehouse: all nine aisles as small walls with the selected move as one route. Tooltip per location; "Open as list" gives the FR-14 table. → [one aisle](./mockups/warehouse-layout.svg) · [whole warehouse](./mockups/warehouse-whole.svg) | 3 |
-| Pick groups | Flow step 4; **GRP** | A data table (not the roster): part A, part B (number and description), shared jobs, aisle of each part, Same aisle / Different aisles (FR-20). Sorted by shared jobs, most first; ties by the lower part number, then the higher, as in FR-26 | 4 |
+| Pick groups | Flow step 4; **GRP** | Page heading "Overview of parts often picked together" (the step keeps the name Pick groups). A data table (not the roster): part A, part B (number and description), shared jobs, current location of each part (the location code, or "No current location"), Same aisle / Different aisles (FR-20). Sorted by shared jobs, most first; ties by the lower part number, then the higher, as in FR-26 | 4 |
 | Best locations | Flow step 5; **BST**; "Edit best-location marks" on the wall | Mark and unmark on the wall (whole aisle / level / single location), with a list of marks | 5 |
 | Recommendations | Flow step 6; **REC** | List and detail: state tabs (Open · Applied · Kept in place · Outdated · No space) with rule bands inside; apply / other location / keep in place, apply all, undo, run, reset; **recommendation detail** with the reason sentence and the wall crops → [recommendations interface](./mockups/interface.svg) | 6 |
 | Before/after table | Flow step 7; **B/A**; "Before/after table" link | Per aisle and total: moves in and out, fast-moving in best locations, pick groups in the same aisle | 7 |
@@ -434,11 +434,11 @@ Justas, the warehouse planner, suspects the fast-moving parts have drifted to th
 
 ### UJ-6. Justas checks which parts are picked together
 
-1. After the import Justas opens **Pick groups** (step 4), sorted by shared jobs, most first. Each row shows both parts, the shared jobs, each part's aisle, and "Same aisle" or "Different aisles" (FR-20).
-2. Near the top: 8044172 (aisle G) with 7181839 (aisle D), 7 shared jobs, different aisles.
+1. After the import Justas opens **Pick groups** (step 4), sorted by shared jobs, most first. Each row shows both parts, the shared jobs, each part's current location, and "Same aisle" or "Different aisles" (FR-20).
+2. Near the top: 8044172 (a location in aisle G) with 7181839 (a location in aisle D), 7 shared jobs, different aisles.
 3. Justas opens 8044172's part panel: its pick groups and partners, and its current location as a chip. The chip opens the Locations wall at that bin.
 4. Justas runs recommendations. A rule 3 row moves 7181839 into aisle G, its partner's aisle, with the reason "Pick group with 8044172 (aisle G): 7 shared jobs (5 or more)". Justas applies it.
-5. **Climax:** back on Pick groups the row now says "Same aisle", because aisles come from the planning copy, and Before/after counts one more pick group in the same aisle.
+5. **Climax:** back on Pick groups the row now says "Same aisle" and shows the part at its new location, because locations come from the planning copy, and Before/after counts one more pick group in the same aisle.
 
 **Empty case:** "No pick groups: no two parts share 5 or more jobs in the period."
 

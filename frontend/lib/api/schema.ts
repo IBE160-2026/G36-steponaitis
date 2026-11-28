@@ -1585,6 +1585,7 @@ export interface components {
         PickGroupPart: {
             /** Aisle */
             aisle: string | null;
+            current_location: components["schemas"]["LocationRef"] | null;
             /** Description */
             description: string;
             /** Part */

@@ -17,7 +17,7 @@ import { createSamplePlan } from "./support/sample-plan";
 // panel only shows a part at the version of the page around it (Story 4.4; FR-13, FR-14, FR-20).
 
 type LocationsView = { aisles: (Occupancy & { aisle: string })[] };
-type GroupPart = { part: string; aisle: string | null };
+type GroupPart = { part: string; current_location: { code: string } | null; aisle: string | null };
 type PickGroupsView = { pick_groups: { part_a: GroupPart; part_b: GroupPart; same_aisle: boolean }[] };
 
 test("uj1 locations show the emptied location after a manual move", async ({ page, request }) => {
@@ -104,8 +104,15 @@ test("uj6 a pick group shows same aisle after its part moves into the partner's 
   await moveFromPanel(page, panel, mover.part, mover.current_location!.code, target);
 
   await expect(groupRow.locator("[data-same-aisle]")).toHaveText("Same aisle");
-  await expect(groupRow.locator("td:nth-child(4)")).toHaveText(aisle);
-  await expect(groupRow.locator("td:nth-child(5)")).toHaveText(aisle);
+  // Each part's location: the mover at its new location, the partner where it was, both in `aisle`.
+  const moved = (await getJson<PickGroupsView>(request, `/api/plans/${planId}/pick-groups`)).pick_groups.find(
+    (row) => row.part_a.part === a && row.part_b.part === b,
+  )!;
+  const codeOf = (side: GroupPart) => side.current_location!.code;
+  expect(codeOf(mover.part === a ? moved.part_a : moved.part_b)).toBe(target);
+  expect([moved.part_a.aisle, moved.part_b.aisle]).toEqual([aisle, aisle]);
+  await expect(groupRow.locator("td:nth-child(4)")).toHaveText(codeOf(moved.part_a));
+  await expect(groupRow.locator("td:nth-child(5)")).toHaveText(codeOf(moved.part_b));
 });
 
 test("ad12 the part panel waits for a version that matches the page", async ({ page, request }) => {

@@ -70,7 +70,7 @@ type RosterRow = {
   current_location: Ref | null;
   kept_in_place: boolean;
 };
-type GroupPart = { part: string; aisle: string | null };
+type GroupPart = { part: string; current_location: { code: string } | null; aisle: string | null };
 type PickGroup = { part_a: GroupPart; part_b: GroupPart; shared_jobs: number; same_aisle: boolean };
 type Count = { before: number; after: number };
 type BeforeAfter = { total: { fast_in_best: Count; pick_groups_together: Count } };
@@ -931,7 +931,7 @@ test.describe("user journeys of a logged-in planner", () => {
     expect(pair, "a pick group in different aisles").toBeDefined();
 
     // Step 1: Pick groups, sorted by shared jobs, most first; both parts, the shared jobs, each
-    // part's aisle and Same aisle or Different aisles.
+    // part's location and Same aisle or Different aisles.
     await page.goto(`/plans/${planId}/overview`);
     await openStep(page, planId, /^\d*Pick groups/, "pick-groups");
     const main = page.getByRole("main");
@@ -948,8 +948,8 @@ test.describe("user journeys of a logged-in planner", () => {
     // Step 2: near the top, a pair in different aisles.
     const pairRow = groupRow(pair.part_a.part, pair.part_b.part);
     await expect(pairRow.getByRole("cell").nth(2)).toHaveText(n(pair.shared_jobs));
-    await expect(pairRow.locator("td:nth-child(4)")).toHaveText(pair.part_a.aisle!);
-    await expect(pairRow.locator("td:nth-child(5)")).toHaveText(pair.part_b.aisle!);
+    await expect(pairRow.locator("td:nth-child(4)")).toHaveText(pair.part_a.current_location!.code);
+    await expect(pairRow.locator("td:nth-child(5)")).toHaveText(pair.part_b.current_location!.code);
     await expect(pairRow.locator("[data-same-aisle]")).toHaveText("Different aisles");
 
     // Step 3: the part panel: its pick groups and partners, its current location as a chip; the chip
@@ -995,13 +995,18 @@ test.describe("user journeys of a logged-in planner", () => {
     expect(rec.to_location.split("-")[0]).toBe(why.partner_aisle);
     await applyFromDetail(page, rec, 1);
 
-    // Step 5 (climax): on Pick groups the row now says Same aisle (aisles come from the planning
-    // copy), and Before/after counts one more pick group in the same aisle.
+    // Step 5 (climax): on Pick groups the row now says Same aisle and shows both parts' locations
+    // in the partner's aisle (they come from the planning copy), and Before/after counts one more
+    // pick group in the same aisle.
     await openStep(page, planId, /^\d*Pick groups/, "pick-groups");
     const movedRow = groupRow(rec.part, why.partner);
     await expect(movedRow.locator("[data-same-aisle]")).toHaveText("Same aisle");
-    await expect(movedRow.locator("td:nth-child(4)")).toHaveText(why.partner_aisle!);
-    await expect(movedRow.locator("td:nth-child(5)")).toHaveText(why.partner_aisle!);
+    const movedGroup = (await pickGroupsOf(request, planId)).find(
+      (row) => [row.part_a.part, row.part_b.part].sort().join() === [rec.part, why.partner].sort().join(),
+    )!;
+    expect([movedGroup.part_a.aisle, movedGroup.part_b.aisle]).toEqual([why.partner_aisle, why.partner_aisle]);
+    await expect(movedRow.locator("td:nth-child(4)")).toHaveText(movedGroup.part_a.current_location!.code);
+    await expect(movedRow.locator("td:nth-child(5)")).toHaveText(movedGroup.part_b.current_location!.code);
     await openStep(page, planId, /Before\/after\s*, step 7$/, "before-after");
     const together = (await beforeAfterOf(request, planId)).total.pick_groups_together;
     expect(together.after).toBe(before.total.pick_groups_together.after + 1);
