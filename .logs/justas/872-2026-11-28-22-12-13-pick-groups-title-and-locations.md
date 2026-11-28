@@ -26,7 +26,7 @@ Verifisert: `npm test` (pytest 1268 bestått, 2 hoppet over; Vitest 796 bestått
 
 **Commit, push og CI (kl. 22:35):** Justas ba meg committe og pushe. Kode og dokumenter er commit `af757b6`; `74c56d6..af757b6` er pushet til `main`. CI-kjøring 46191620187 startet omtrent ni minutter etter pushen og er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium.
 
-**Andre lokasjoner i tabellen (kl. 22:57):** Justas ba meg løse det åpne punktet. Ukommittert i arbeidskopien (Justas har ikke bedt om commit av dette).
+**Andre lokasjoner i tabellen (kl. 22:57):** Justas ba meg løse det åpne punktet. Commit `6ee4691` (pushet, se under).
 
 - `backend/swp/domain/views/pick_groups.py`: `PickGroupPart` har fått `other_locations: list[LocationRef]`, delens andre lokasjoner med beholdning i lokasjonskode-rekkefølge (samme `other_locations` som Parts-visningen bruker). `same_aisle` følger fortsatt bare de nåværende lokasjonene.
 - `frontend/modules/pick-groups/pick-groups-page.tsx`: lokasjonscellen viser nåværende lokasjon først, og for en del med flere lokasjoner en andre linje «Other locations: H-17-01-02» (entall «Other location: …» ved én). Kolonneoverskriftene er uendret.
@@ -35,6 +35,8 @@ Verifisert: `npm test` (pytest 1268 bestått, 2 hoppet over; Vitest 796 bestått
 - PRD FR-20, `EXPERIENCE.md`, `epics.md` og `epic-2-context.md` nevner de andre lokasjonene.
 
 Verifisert: `npm run test:py` 1269 bestått, 2 hoppet over; `npm run test:web` 797 bestått; `npm run lint:py`, `ruff format --check`, `npm run lint:imports`, `npm run typecheck`, `npm run lint` og `npm run trace` rene; `npm run e2e` (chromium, firefox, msedge) 456 bestått, 0 feilet, 0 flaky, 0 hoppet over. Lukker punktet om andre lokasjoner i `issues.md`.
+
+**Commit, push og CI (kl. 23:10):** Justas ba meg committe og pushe. Commit `6ee4691`; `af757b6..6ee4691` er pushet til `main` (med loggcommitene `a6e20a9` og `4164c7f`). CI-kjøring 46194301888 er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium.
 
 ### Åpne punkter
 Ingen.
