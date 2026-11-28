@@ -12,7 +12,7 @@ Justas ba om to endringer på siden man kommer til via «Pick groups»: overskri
 - Forrige økt samme dag: [873 import-date-range](873-2026-11-28-19-19-22-import-date-range.md).
 
 ### Resultat
-Ukommittert i arbeidskopien (Justas ba ikke om commit).
+Commit `af757b6` (pushet, se nederst i Resultat).
 
 - `backend/swp/domain/views/pick_groups.py`: `PickGroupPart` har fått `current_location: LocationRef | None`. Lokasjonen er delens nåværende lokasjon i planleggingskopien (den med mest beholdning), altså den samme som gangen ble hentet fra før.
 - `frontend/lib/api/schema.ts` er generert på nytt med `npm run gen:api`.
@@ -22,7 +22,9 @@ Ukommittert i arbeidskopien (Justas ba ikke om commit).
 
 Verifisert: `npm test` (pytest 1268 bestått, 2 hoppet over; Vitest 796 bestått), `npm run lint:py`, `ruff format --check`, `npm run lint:imports`, `npm run typecheck`, `npm run lint` og `npm run trace` er rene. `npm run e2e` (chromium, firefox, msedge): 456 bestått, 0 feilet, 0 flaky, 0 hoppet over.
 
-**Planleggingsdokumentene (kl. 22:20):** Justas ba meg oppdatere dem. PRD FR-20, `EXPERIENCE.md` (Pick groups-raden i informasjonsarkitekturen og UJ-6), `epics.md` (FR-20, UX-DR29 og kriteriene i Story 2.5) og `epic-2-context.md` sier nå «current location» i stedet for gang, og nevner overskriften «Overview of parts often picked together». `spec-2-5-pick-groups-table.md` er ikke endret, den er historikken for hvordan Story 2.5 ble bygget. Også disse endringene er ukommittert. Lukker punktet om planleggingsdokumentene i `issues.md`.
+**Planleggingsdokumentene (kl. 22:20):** Justas ba meg oppdatere dem. PRD FR-20, `EXPERIENCE.md` (Pick groups-raden i informasjonsarkitekturen og UJ-6), `epics.md` (FR-20, UX-DR29 og kriteriene i Story 2.5) og `epic-2-context.md` sier nå «current location» i stedet for gang, og nevner overskriften «Overview of parts often picked together». `spec-2-5-pick-groups-table.md` er ikke endret, den er historikken for hvordan Story 2.5 ble bygget. Lukker punktet om planleggingsdokumentene i `issues.md`.
+
+**Commit, push og CI (kl. 22:40):** Justas ba meg committe og pushe. Kode og dokumenter er commit `af757b6`; `74c56d6..af757b6` er pushet til `main`. CI-kjøring 46191620187 startet omtrent ni minutter etter pushen og er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium.
 
 ### Åpne punkter
 - En del med beholdning på flere lokasjoner viser bare den nåværende lokasjonen (mest beholdning) i tabellen; de andre lokasjonene står i delpanelet. Avgjør om tabellen også skal liste dem.
