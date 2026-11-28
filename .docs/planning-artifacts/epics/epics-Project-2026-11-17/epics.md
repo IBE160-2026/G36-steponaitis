@@ -66,7 +66,7 @@ PRD glossary terms (§3) and IDs (FR-n, NFR-n, UJ-n, AD-n) are used verbatim. Wh
 **4.5 Pick-together analysis**
 
 - FR-19 `[M1]`: Two parts appearing together on ≥5 jobs in the period form a pick group (4 do not). A part appearing several times on one job counts once; a zero transaction code (`0`, or text such as `00`, `0.0`, `0,0` or `-0`, after trimming) never forms a job; a job with more than 100 distinct parts adds no pairs (`MAX_JOB_PARTS`, a guard against quadratic pair counting on the public demo); only parts in the Inventory file are considered. The answer-key dataset gets exactly its expected pick groups, incl. a part in several groups.
-- FR-20 `[M1]`: Pick groups list: both parts (number and description), shared jobs, each part's current location in the planning copy, and same aisle or not; sorted by shared jobs, most first.
+- FR-20 `[M1]`: Pick groups list: both parts (number and description), shared jobs, each part's current location in the planning copy with its other locations with stock, and same aisle or not; sorted by shared jobs, most first.
 
 **4.6 Best locations**
 
@@ -252,7 +252,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 - UX-DR26 `[M1]`: Manual move dialog: from-location preselected when the part has one, to-location autocomplete over the Locations file; inline refusals for the from-location and virtual locations ("This is the from-location. Choose another." / "FLSKRS is a virtual location, not a shelf."); "to an occupied location: stock is added together"; driven by the server preview (AD-3). Shipped in M1 with Story 4.3 (not only from M2): the move-back case says "This undoes move 4: … and the move is removed." with confirm **Remove move**, and an FR-34 merge toast "Combined into one move: … (Manual)."
 - UX-DR27 `[M1]`: Locations table (M1 page, later Open as list): FR-14 columns, aisle / occupied-empty / best filters, per-aisle and whole-warehouse occupancy line.
 - UX-DR28 `[M1]`: Best-location marking on the table (M1): Whole aisle | Level | Single location mode, Level picker with "in this aisle | in all aisles", Mark/Unmark per row in Single mode, list of marks with remove buttons (≥24px, "Remove mark Level 1 in aisle A"), live "best · empty" counts; mark change toast "Best-location marks changed · N recommendations are now outdated" with View.
-- UX-DR29 `[M1]`: Pick groups data table under the heading "Overview of parts often picked together": part A, part B, shared jobs, each part's current location, "Same aisle" (ink with link glyph) / "Different aisles"; server order; empty-state copy.
+- UX-DR29 `[M1]`: Pick groups data table under the heading "Overview of parts often picked together": part A, part B, shared jobs, each part's current location (other locations with stock on a second line), "Same aisle" (ink with link glyph) / "Different aisles"; server order; empty-state copy.
 - UX-DR30 `[M2]`: Saved-plans list: rows (name, data-as-of, upload date, created/edited by and at) open the plan; row menu with Delete… and New Plan from this import; delete confirm dialog copy; empty state "No plans yet…" with "Demo files: data/sample/"; New Plan primary.
 
 **Recommendations**
@@ -834,7 +834,7 @@ So that I can check which parts are used together and where they are apart.
 
 **Given** `GET /api/plans/{id}/pick-groups` (`domain/views/pick_groups.py`, router `api/routers/pick_groups.py`)
 **When** it is called
-**Then** each pick group has both parts (part number and description), the shared jobs, each part's current location in the planning copy with its aisle (none when a part has no current location), and whether the two are in the same aisle (FR-20)
+**Then** each pick group has both parts (part number and description), the shared jobs, each part's current location in the planning copy with its aisle (none when a part has no current location), its other locations with stock in location-code order, and whether the two are in the same aisle (FR-20)
 **And** the order is most shared jobs first, ties by the lower part number, then the higher, from `domain/ordering.py` (AD-14).
 
 **Given** the answer-key dataset before any move
@@ -843,7 +843,7 @@ So that I can check which parts are used together and where they are apart.
 
 **Given** the Pick groups step (`/plans/{id}/pick-groups`, `modules/pick-groups`)
 **When** it renders
-**Then** its heading is "Overview of parts often picked together" and it is a `DataTable` with columns part A, part B, shared jobs, location of each part (the location code, or "No current location"), and "Same aisle" (in ink with the link icon) or "Different aisles", in server order (UX-DR29)
+**Then** its heading is "Overview of parts often picked together" and it is a `DataTable` with columns part A, part B, shared jobs, location of each part (the location code, or "No current location"; "Other locations: …" on a second line when the part has more), and "Same aisle" (in ink with the link icon) or "Different aisles", in server order (UX-DR29)
 **And** with no pick groups it says "No pick groups: no two parts share 5 or more jobs in the period."
 
 ### Story 2.6: Part panel and search

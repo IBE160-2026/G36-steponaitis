@@ -948,8 +948,8 @@ test.describe("user journeys of a logged-in planner", () => {
     // Step 2: near the top, a pair in different aisles.
     const pairRow = groupRow(pair.part_a.part, pair.part_b.part);
     await expect(pairRow.getByRole("cell").nth(2)).toHaveText(n(pair.shared_jobs));
-    await expect(pairRow.locator("td:nth-child(4)")).toHaveText(pair.part_a.current_location!.code);
-    await expect(pairRow.locator("td:nth-child(5)")).toHaveText(pair.part_b.current_location!.code);
+    await expect(pairRow.locator("td:nth-child(4) [data-current-location]")).toHaveText(pair.part_a.current_location!.code);
+    await expect(pairRow.locator("td:nth-child(5) [data-current-location]")).toHaveText(pair.part_b.current_location!.code);
     await expect(pairRow.locator("[data-same-aisle]")).toHaveText("Different aisles");
 
     // Step 3: the part panel: its pick groups and partners, its current location as a chip; the chip
@@ -1005,8 +1005,8 @@ test.describe("user journeys of a logged-in planner", () => {
       (row) => [row.part_a.part, row.part_b.part].sort().join() === [rec.part, why.partner].sort().join(),
     )!;
     expect([movedGroup.part_a.aisle, movedGroup.part_b.aisle]).toEqual([why.partner_aisle, why.partner_aisle]);
-    await expect(movedRow.locator("td:nth-child(4)")).toHaveText(movedGroup.part_a.current_location!.code);
-    await expect(movedRow.locator("td:nth-child(5)")).toHaveText(movedGroup.part_b.current_location!.code);
+    await expect(movedRow.locator("td:nth-child(4) [data-current-location]")).toHaveText(movedGroup.part_a.current_location!.code);
+    await expect(movedRow.locator("td:nth-child(5) [data-current-location]")).toHaveText(movedGroup.part_b.current_location!.code);
     await openStep(page, planId, /Before\/after\s*, step 7$/, "before-after");
     const together = (await beforeAfterOf(request, planId)).total.pick_groups_together;
     expect(together.after).toBe(before.total.pick_groups_together.after + 1);

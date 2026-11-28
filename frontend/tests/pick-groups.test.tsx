@@ -2,19 +2,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { PickGroupPart, PickGroupRow, PickGroupsView as PickGroupsData } from "@/lib/api/plans";
-import { emptyMessage, groupCountLine, PickGroupsView } from "@/modules/pick-groups/pick-groups-page";
+import { emptyMessage, groupCountLine, otherLocationsLine, PickGroupsView } from "@/modules/pick-groups/pick-groups-page";
 
 // Story 2.5: the pick groups table (FR-20, UX-DR29). Rendered to static markup; Vitest has no DOM.
 
+type Ref = NonNullable<PickGroupPart["current_location"]>;
+
+function ref(code: string): Ref {
+  const [aisle, section, level, position] = code.split("-");
+  return { code, aisle, level, section, position, is_best: false };
+}
+
 /** A part at `location` (a code like "A-01-02-03", its aisle first), or with no current location. */
-function part(number: string, location: string | null): PickGroupPart {
-  const [aisle, section, level, position] = location?.split("-") ?? [];
+function part(number: string, location: string | null, others: string[] = []): PickGroupPart {
   return {
     part: number,
     description: `Description ${number}`,
-    aisle: location === null ? null : aisle,
-    current_location:
-      location === null ? null : { code: location, aisle, level, section, position, is_best: false },
+    aisle: location === null ? null : ref(location).aisle,
+    current_location: location === null ? null : ref(location),
+    other_locations: others.map(ref),
   };
 }
 
@@ -62,7 +68,7 @@ describe("uxdr29 pick groups table", () => {
     expect(plain).not.toContain("Aisle of part");
     // Each part's current location code, not its aisle.
     for (const code of ["A-01-01-01", "B-02-03-04", "D-05-01-02", "D-06-02-01", "C-03-04-05"]) {
-      expect(markup).toContain(`>${code}</span>`);
+      expect(markup).toContain(`data-current-location="${code}">${code}</span>`);
     }
     expect(plain).toContain("8100 Description 8100");
     expect(plain).toContain("8200 Description 8200");
@@ -78,6 +84,28 @@ describe("uxdr29 pick groups table", () => {
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
     expect(plain).not.toContain(emptyMessage(5));
+    // No part here has other locations: no second line.
+    expect(markup).not.toContain("data-other-locations");
+    expect(plain).not.toContain("Other location");
+  });
+
+  it("fr20_other_locations_under_the_current_location", () => {
+    expect(otherLocationsLine(["A-01-02-01"])).toBe("Other location: A-01-02-01");
+    expect(otherLocationsLine(["A-01-02-01", "B-03-01-02"])).toBe("Other locations: A-01-02-01, B-03-01-02");
+    const row: PickGroupRow = {
+      // Server order of the other locations is kept, not re-sorted.
+      part_a: part("1200", "C-01-01-01", ["B-03-01-02", "A-01-02-01"]),
+      part_b: part("9100", "D-05-01-02", ["D-09-09-09"]),
+      shared_jobs: 9,
+      same_aisle: false,
+    };
+    const markup = renderToStaticMarkup(<PickGroupsView view={{ version: 1, min_shared_jobs: 5, pick_groups: [row] }} />);
+    expect(markup).toContain('data-current-location="C-01-01-01">C-01-01-01</span>');
+    expect(markup).toContain('data-other-locations="true">Other locations: B-03-01-02, A-01-02-01</span>');
+    expect(markup).toContain('data-current-location="D-05-01-02">D-05-01-02</span>');
+    expect(markup).toContain('data-other-locations="true">Other location: D-09-09-09</span>');
+    // The current location comes first in its cell.
+    expect(markup.indexOf(">C-01-01-01<")).toBeLessThan(markup.indexOf("Other locations: B-03-01-02"));
   });
 
   it("uxdr29_empty_state", () => {

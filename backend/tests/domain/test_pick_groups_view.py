@@ -1,9 +1,9 @@
 """FR-20/AD-14: the pick groups table view (domain only)."""
 
-from swp.domain.analysis import Analysis, AnalysisSettings, build_analysis
+from swp.domain.analysis import Analysis, AnalysisSettings, PickGroup, build_analysis
 from swp.domain.classify import classify_parts
 from swp.domain.pick_groups import find_pick_groups
-from swp.domain.planning import current_location, planning_copy
+from swp.domain.planning import current_location, other_locations, planning_copy
 from swp.domain.state import PlanState
 from swp.domain.views.pick_groups import PickGroupsView, build_pick_groups_view
 from tests.domain.answer_key import answer_key_import, expected
@@ -48,6 +48,7 @@ def test_fr20_same_aisle_from_planning_copy() -> None:
     assert no_location.part_b.part == "2300"
     assert no_location.part_a.aisle is None
     assert no_location.part_a.current_location is None
+    assert no_location.part_a.other_locations == []
     assert no_location.same_aisle is False
     for row in rows:
         assert row.same_aisle == (
@@ -70,6 +71,22 @@ def test_fr20_current_location_from_planning_copy() -> None:
                 assert part.current_location is not None
                 assert part.current_location.code == code
                 assert part.current_location.aisle == part.aisle
+
+
+def test_fr20_other_locations_from_planning_copy() -> None:
+    # No answer-key pick group has a part in several locations; `1200` is stocked in two.
+    analysis = _analysis().model_copy(
+        update={"pick_groups": [PickGroup(part_a="1200", part_b="9100", shared_jobs=9)]}
+    )
+    (row,) = _view(analysis).pick_groups
+    copy = planning_copy(answer_key_import().data, PlanState.new())
+    assert row.part_a.current_location is not None
+    assert row.part_a.current_location.code == current_location(copy, "1200")
+    assert [ref.code for ref in row.part_a.other_locations] == ["A-01-02-01"]
+    assert row.part_a.current_location.code != "A-01-02-01"
+    assert [ref.code for ref in row.part_b.other_locations] == other_locations(copy, "9100") == []
+    # Same aisle still follows the current locations only.
+    assert row.same_aisle == (row.part_a.aisle == row.part_b.aisle)
 
 
 def test_fr20_no_pick_groups_gives_empty_list() -> None:

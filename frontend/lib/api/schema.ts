@@ -1588,6 +1588,8 @@ export interface components {
             current_location: components["schemas"]["LocationRef"] | null;
             /** Description */
             description: string;
+            /** Other Locations */
+            other_locations: components["schemas"]["LocationRef"][];
             /** Part */
             part: string;
         };

@@ -1,9 +1,9 @@
 "use client";
 
 // Pick groups table (FR-20, UX-DR29): every stored pick group in server order (most shared jobs
-// first) with both parts, the shared jobs, each part's current location and whether the two share
-// an aisle. Locations and same aisle come from the server (AD-3); the page never computes them and
-// offers no sorts or filters. Each part number is a button that opens that part's panel (`?part=`, UX-DR24).
+// first) with both parts, the shared jobs, each part's current location (and its other locations
+// with stock under it) and whether the two share an aisle. Locations and same aisle come from the
+// server (AD-3); the page never computes them and offers no sorts or filters. Each part number is a button that opens that part's panel (`?part=`, UX-DR24).
 
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { Icon } from "@/components/common/icons";
@@ -49,11 +49,27 @@ function PartCell({ part, onOpenPart }: { part: PickGroupPart; onOpenPart?: Open
   );
 }
 
-function LocationCell({ location }: { location: PickGroupPart["current_location"] }) {
-  return location === null ? (
-    <span className="text-ink-secondary">No current location</span>
-  ) : (
-    <span className="type-code-table">{location.code}</span>
+/** "Other locations: A-01-02-01, B-03-01-02": a part's other locations with stock, in server order. */
+export function otherLocationsLine(codes: readonly string[]): string {
+  return `${codes.length === 1 ? "Other location" : "Other locations"}: ${codes.join(", ")}`;
+}
+
+/** The part's current location code, with its other stocked locations on a second line when it has any. */
+function LocationCell({ part }: { part: PickGroupPart }) {
+  if (part.current_location === null) {
+    return <span className="text-ink-secondary">No current location</span>;
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="type-code-table" data-current-location={part.current_location.code}>
+        {part.current_location.code}
+      </span>
+      {part.other_locations.length > 0 ? (
+        <span className="type-code-table text-ink-secondary" data-other-locations>
+          {otherLocationsLine(part.other_locations.map((ref) => ref.code))}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -65,12 +81,12 @@ export function pickGroupColumns(onOpenPart?: OpenPart): readonly DataTableColum
     {
       key: "location_a",
       header: "Location of part A",
-      cell: (row) => <LocationCell location={row.part_a.current_location} />,
+      cell: (row) => <LocationCell part={row.part_a} />,
     },
     {
       key: "location_b",
       header: "Location of part B",
-      cell: (row) => <LocationCell location={row.part_b.current_location} />,
+      cell: (row) => <LocationCell part={row.part_b} />,
     },
     {
       key: "same_aisle",

@@ -111,8 +111,8 @@ test("uj6 a pick group shows same aisle after its part moves into the partner's 
   const codeOf = (side: GroupPart) => side.current_location!.code;
   expect(codeOf(mover.part === a ? moved.part_a : moved.part_b)).toBe(target);
   expect([moved.part_a.aisle, moved.part_b.aisle]).toEqual([aisle, aisle]);
-  await expect(groupRow.locator("td:nth-child(4)")).toHaveText(codeOf(moved.part_a));
-  await expect(groupRow.locator("td:nth-child(5)")).toHaveText(codeOf(moved.part_b));
+  await expect(groupRow.locator("td:nth-child(4) [data-current-location]")).toHaveText(codeOf(moved.part_a));
+  await expect(groupRow.locator("td:nth-child(5) [data-current-location]")).toHaveText(codeOf(moved.part_b));
 });
 
 test("ad12 the part panel waits for a version that matches the page", async ({ page, request }) => {

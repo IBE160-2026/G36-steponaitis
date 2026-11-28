@@ -7,7 +7,8 @@ import { createSamplePlan } from "./support/sample-plan";
 // UJ-6: the planner opens the Pick groups step and reads which parts are picked together and
 // where each part is and whether each pair sits in the same aisle (Story 2.5; FR-20, UX-DR29).
 
-type Part = { part: string; description: string; current_location: { code: string } | null; aisle: string | null };
+type Ref = { code: string };
+type Part = { part: string; description: string; current_location: Ref | null; other_locations: Ref[]; aisle: string | null };
 type Row = { part_a: Part; part_b: Part; shared_jobs: number; same_aisle: boolean };
 type View = { version: number; pick_groups: Row[] };
 
@@ -43,12 +44,22 @@ test("uj6 checks which parts are picked together on the pick groups table", asyn
 
   await expect(main.getByRole("columnheader", { name: "Location of part A" })).toBeVisible();
   await expect(main.getByRole("columnheader", { name: "Location of part B" })).toBeVisible();
-  const locationText = (part: Part) => part.current_location?.code ?? "No current location";
+  // The current location's code, then the part's other stocked locations when it has any.
+  const locationText = (part: Part) => {
+    if (part.current_location === null) return "No current location";
+    const others = part.other_locations.map((ref) => ref.code);
+    const label = others.length === 1 ? "Other location" : "Other locations";
+    return part.current_location.code + (others.length > 0 ? `${label}: ${others.join(", ")}` : "");
+  };
   const locationsA = await body.locator("td:nth-child(4)").allTextContents();
   const locationsB = await body.locator("td:nth-child(5)").allTextContents();
   expect(locationsA).toEqual(view.pick_groups.map((row) => locationText(row.part_a)));
   expect(locationsB).toEqual(view.pick_groups.map((row) => locationText(row.part_b)));
   expect(view.pick_groups.some((row) => row.part_a.current_location !== null)).toBe(true);
+  // The sample data has pick-group parts stocked in several locations: each shows its other locations.
+  const withOthers = view.pick_groups.flatMap((row) => [row.part_a, row.part_b]).filter((part) => part.other_locations.length > 0);
+  expect(withOthers.length).toBeGreaterThan(0);
+  await expect(body.locator("[data-other-locations]")).toHaveCount(withOthers.length);
 
   const cells = await body.locator("[data-same-aisle]").allTextContents();
   expect(cells).toEqual(view.pick_groups.map((row) => (row.same_aisle ? "Same aisle" : "Different aisles")));

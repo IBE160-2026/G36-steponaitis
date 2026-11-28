@@ -18,6 +18,7 @@ from swp.domain.planning import (
     aisle_of,
     current_location,
     location_ref,
+    other_locations,
     planning_copy,
 )
 from swp.domain.state import BestMark, PlanState
@@ -27,6 +28,7 @@ class PickGroupPart(BaseModel):
     part: str
     description: str
     current_location: LocationRef | None
+    other_locations: list[LocationRef]
     aisle: str | None
 
 
@@ -46,12 +48,14 @@ class PickGroupsView(BaseModel):
 def _part(
     data: ImportData, copy: PlanningCopy, marks: Sequence[BestMark], part: str
 ) -> PickGroupPart:
-    """The part with its current location (the most stock) and that location's aisle."""
+    """The part with its current location (the most stock), that location's aisle, and its
+    other locations with stock, in location-code order."""
     current = current_location(copy, part)
     return PickGroupPart(
         part=part,
         description=data.parts.get(part, ""),
         current_location=location_ref(copy, current, marks) if current is not None else None,
+        other_locations=[location_ref(copy, code, marks) for code in other_locations(copy, part)],
         aisle=aisle_of(copy, current) if current is not None else None,
     )
 

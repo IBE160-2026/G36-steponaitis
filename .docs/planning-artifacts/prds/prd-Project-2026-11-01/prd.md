@@ -340,7 +340,7 @@ The system finds every pick group in the import.
 The planner can see all pick groups and each part's pick groups.
 
 **Consequences (testable):**
-- Each pick group shows both parts (part number and description), the number of shared jobs, each part's current location in the planning copy, and whether they are in the same aisle.
+- Each pick group shows both parts (part number and description), the number of shared jobs, each part's current location in the planning copy with its other locations with stock, and whether the current locations are in the same aisle.
 - The list is sorted by shared jobs, most first.
 
 ### 4.6 Best locations
