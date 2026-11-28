@@ -22,6 +22,7 @@ Ukommittert i arbeidskopien (Justas ba ikke om commit).
 
 Verifisert: `npm test` (pytest 1268 bestått, 2 hoppet over; Vitest 796 bestått), `npm run lint:py`, `ruff format --check`, `npm run lint:imports`, `npm run typecheck`, `npm run lint` og `npm run trace` er rene. `npm run e2e` (chromium, firefox, msedge): 456 bestått, 0 feilet, 0 flaky, 0 hoppet over.
 
+**Planleggingsdokumentene (kl. 22:20):** Justas ba meg oppdatere dem. PRD FR-20, `EXPERIENCE.md` (Pick groups-raden i informasjonsarkitekturen og UJ-6), `epics.md` (FR-20, UX-DR29 og kriteriene i Story 2.5) og `epic-2-context.md` sier nå «current location» i stedet for gang, og nevner overskriften «Overview of parts often picked together». `spec-2-5-pick-groups-table.md` er ikke endret, den er historikken for hvordan Story 2.5 ble bygget. Også disse endringene er ukommittert. Lukker punktet om planleggingsdokumentene i `issues.md`.
+
 ### Åpne punkter
-- Planleggingsdokumentene beskriver fortsatt «aisle of each part» for Pick groups-tabellen (PRD FR-20, `EXPERIENCE.md` linje 43 og 437, `epics.md` FR-20/UX-DR29/Story 2.5); avgjør om de skal oppdateres til lokasjon og ny overskrift.
 - En del med beholdning på flere lokasjoner viser bare den nåværende lokasjonen (mest beholdning) i tabellen; de andre lokasjonene står i delpanelet. Avgjør om tabellen også skal liste dem.
