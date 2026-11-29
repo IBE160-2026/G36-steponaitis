@@ -124,7 +124,7 @@ test.describe("uj8 launcher", () => {
     await expect(launcher(page)).toBeHidden();
   });
 
-  test("uj8 tabs to the recommendations column and runs a round", async ({ page, request }) => {
+  test("uj8 the recommendations column lists no actions and search runs a round", async ({ page, request }) => {
     test.setTimeout(120_000);
     const plan = await createSamplePlan(request, `Launcher ${randomUUID().slice(0, 8)}`);
     await page.goto(`/plans/${plan.id}/overview`);
@@ -132,12 +132,21 @@ test.describe("uj8 launcher", () => {
 
     await gridButton(page).click();
     await expect(searchField(page)).toBeFocused();
+    // The column ends at its count line: the step link is its only control.
     const rec = launcher(page).getByRole("group", { name: "Recommendations", exact: true });
-    await expect(rec.getByRole("button", { name: "Run round 1" })).toBeVisible();
+    await expect(rec.getByText("Round 0 · 0 to apply")).toBeVisible();
+    await expect(rec.getByRole("button")).toHaveCount(0);
+    await expect(launcher(page).getByRole("button", { name: /^Run round/ })).toHaveCount(0);
     for (let i = 0; i < 6; i += 1) await page.keyboard.press("Tab");
     await expect(rec.getByRole("link", { name: /REC/ })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(rec.getByRole("button", { name: "Run round 1" })).toBeFocused();
+
+    // Ctrl+K in the open drawer returns to the search field; the action is found there.
+    await page.keyboard.press("Control+k");
+    await expect(searchField(page)).toBeFocused();
+    await page.keyboard.type("run round");
+    const first = launcher(page).getByRole("option").first();
+    await expect(first).toContainText("Run round 1");
+    await expect(first).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/recommendations`));

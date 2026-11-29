@@ -1,8 +1,9 @@
-// Launcher data (UX-DR7, UX-DR8, UJ-8, Story 6.5): everything the flow map drawer lists that is not
+// Launcher data (UX-DR7, UX-DR8, UJ-8, Story 6.5): everything the flow map drawer offers that is not
 // a flow step, as plain data, plus the pure helpers that word its states and counts and match its
 // search. The drawer (modules/launcher) only renders these lists, so a later epic adds an action
 // (Undo last move, Reset… in Epic 7) by appending it to `LAUNCHER_ACTIONS`, without touching the
-// launcher's code. Counts come from the plan summary only (AD-3).
+// launcher's code. Actions are found by search only; the step columns list no actions. Counts come
+// from the plan summary only (AD-3).
 
 import type { CommandEvent, PlanSummary } from "@/lib/api/plans";
 import type { CommandBody, SendResult } from "@/lib/commands/client";
@@ -72,11 +73,9 @@ export type LauncherConfirm = {
   destructive: boolean;
 };
 
-/** A registered action: listed in its step's column and found by search. */
+/** A registered action: found by the launcher's search (the step columns list no actions). */
 export type LauncherAction = {
   id: string;
-  /** The step whose column lists the action. */
-  column: StepKey;
   label: (ctx: LauncherContext) => string;
   /** Extra search words besides the label. */
   keywords?: readonly string[];
@@ -94,7 +93,6 @@ function findEvent<T extends CommandEvent["type"]>(events: readonly CommandEvent
 /** Run recommendations (FR-23): the next round, on the Recommendations step. */
 const RUN_RECOMMENDATIONS: LauncherAction = {
   id: "run-recommendations",
-  column: "recommendations",
   label: (ctx) => `Run round ${formatNumber(ctx.summary.current_round + 1)}`,
   keywords: ["run recommendations"],
   disabledReason: (ctx) => ctx.savingReason,
@@ -110,7 +108,6 @@ const RUN_RECOMMENDATIONS: LauncherAction = {
 /** Apply all (FR-30, UX-DR34): every open recommendation of the latest run, after a confirm. */
 const APPLY_ALL: LauncherAction = {
   id: "apply-all",
-  column: "recommendations",
   label: (ctx) => `Apply all (${formatNumber(ctx.summary.apply_all_count)})…`,
   disabledReason: (ctx) => (ctx.summary.apply_all_count === 0 ? NO_OPEN_TO_APPLY : ctx.savingReason),
   confirm: (ctx) => ({
@@ -132,7 +129,6 @@ const APPLY_ALL: LauncherAction = {
 /** Undo last move (FR-35, UX-DR38): the server's `undo_preview` worded, or "Undo last move" with nothing to undo. */
 export const UNDO_LAST_MOVE_ACTION: LauncherAction = {
   id: "undo-last-move",
-  column: "recommendations",
   label: (ctx) => (ctx.summary.undo_preview === null ? UNDO_LAST_MOVE : undoLabel(ctx.summary.undo_preview)),
   keywords: ["undo last move"],
   disabledReason: (ctx) => undoReason(ctx.summary.undo_preview, ctx.savingReason),
@@ -146,7 +142,6 @@ export const UNDO_LAST_MOVE_ACTION: LauncherAction = {
 /** Reset… (FR-35, UX-DR38): delete every move and run after a destructive confirm; marks stay. */
 export const RESET_ACTION: LauncherAction = {
   id: "reset",
-  column: "recommendations",
   label: () => RESET_ITEM,
   keywords: ["reset plan"],
   disabledReason: (ctx) => ctx.savingReason,
@@ -162,7 +157,7 @@ export const RESET_ACTION: LauncherAction = {
   },
 };
 
-/** The registered actions, in list order. Append here to add one; the launcher needs no change. */
+/** The registered actions, in search-result order. Append here to add one; the launcher needs no change. */
 export const LAUNCHER_ACTIONS: readonly LauncherAction[] = [
   RUN_RECOMMENDATIONS,
   APPLY_ALL,

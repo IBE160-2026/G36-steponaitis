@@ -1169,20 +1169,17 @@ test.describe("user journeys of a logged-in planner", () => {
     await expect(launcher(page)).toBeHidden();
     await expect(page.getByRole("heading", { name: "Move list", level: 1 })).toBeVisible();
 
-    // Step 3: without typing, Tab to the Recommendations column, arrow to Run round 2, Enter runs it.
+    // Step 3: the Recommendations column ends at its counts (no actions); "run round" finds
+    // Run round 2 and Enter runs it.
     await page.keyboard.press("Control+k");
     await expect(searchField(page)).toBeFocused();
     const rec = launcher(page).getByRole("group", { name: "Recommendations", exact: true });
-    const recLink = rec.getByRole("link", { name: /REC/ });
-    for (let tab = 0; tab < STEPS.length && !(await recLink.evaluate((el) => el === document.activeElement)); tab += 1) {
-      await page.keyboard.press("Tab");
-    }
-    await expect(recLink).toBeFocused();
-    const run = rec.getByRole("button", { name: "Run round 2" });
-    for (let arrow = 0; arrow < 5 && !(await run.evaluate((el) => el === document.activeElement)); arrow += 1) {
-      await page.keyboard.press("ArrowDown");
-    }
-    await expect(run).toBeFocused();
+    await expect(rec.getByText(/^Round 1 · \d+ to apply$/)).toBeVisible();
+    await expect(rec.getByRole("button")).toHaveCount(0);
+    await page.keyboard.type("run round");
+    const run = launcher(page).getByRole("option").first();
+    await expect(run).toContainText("Run round 2");
+    await expect(run).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/recommendations`));
     await expect(main.getByTestId("round-chip")).toHaveText("Round 2", { timeout: 30_000 });
@@ -1473,8 +1470,9 @@ test.describe("user journey steps of stage 2: location labels", () => {
       (window as unknown as { labelsPageKept?: boolean }).labelsPageKept = true;
     });
     await gridButton(page).click();
+    await searchField(page).fill("undo");
     await launcher(page)
-      .getByRole("button", { name: `Undo move 1: ${part} ${from} → ${target}`, exact: true })
+      .getByRole("option", { name: `Undo move 1: ${part} ${from} → ${target}`, exact: true })
       .click();
     await expect(toasts(page).getByText("Undid move 1.", { exact: true })).toBeVisible();
     await expect.poll(() => cardPairs(cards)).toEqual(b);

@@ -98,7 +98,6 @@ function body(props: { actions?: readonly LauncherAction[]; query?: string; summ
       currentStep="parts"
       summary={sum}
       plans={[OTHER]}
-      actions={resolved}
       results={results}
       query={props.query ?? ""}
       highlight={0}
@@ -260,7 +259,6 @@ describe("ux_dr8 launcher search", () => {
 describe("ux_dr7 registered actions", () => {
   it("ux_dr7_run_label_keywords_and_saving_reason", () => {
     expect(RUN.id).toBe("run-recommendations");
-    expect(RUN.column).toBe("recommendations");
     expect(RUN.label(context())).toBe("Run round 2");
     expect(RUN.keywords).toEqual(["run recommendations"]);
     expect(RUN.disabledReason?.(context())).toBeUndefined();
@@ -310,7 +308,6 @@ describe("ux_dr7 registered actions", () => {
     ]);
     expect(LAUNCHER_ACTIONS.at(-1)).toBe(RESET_ACTION);
     expect(RESET_ACTION.id).toBe("reset");
-    expect(RESET_ACTION.column).toBe("recommendations");
     expect(RESET_ACTION.label(context())).toBe("Reset…");
     expect(RESET_ACTION.keywords).toEqual(["reset plan"]);
     expect(RESET_ACTION.disabledReason?.(context())).toBeUndefined();
@@ -340,17 +337,14 @@ describe("ux_dr7 registered actions", () => {
 });
 
 describe("uj8 launcher drawer", () => {
-  it("uj8_eight_columns_with_state_counts_and_actions", () => {
+  it("uj8_eight_columns_with_state_and_counts", () => {
     const markup = body();
     for (const step of FLOW_STEPS) expect(markup).toContain(`role="group" aria-label="${step.name}"`);
     const parts = text(column(markup, "Parts"));
     expect(parts).toContain("PRT");
     expect(parts).toContain("You are here");
     expect(parts).toContain("1,545 parts");
-    const rec = column(markup, "Recommendations");
-    expect(text(rec)).toContain("Run round 2");
-    expect(text(rec)).toContain("Apply all (4)…");
-    expect(text(rec)).toContain("Reset…");
+    expect(text(column(markup, "Recommendations"))).toContain("Round 1 · 4 to apply");
     expect(text(column(markup, "Move list"))).toContain("Output");
     const stage2 = column(markup, "Stage 2");
     expect(stage2).not.toContain("aria-disabled");
@@ -386,23 +380,31 @@ describe("uj8 launcher drawer", () => {
     expect(text(markup)).not.toContain("Run round");
   });
 
-  it("uj8_apply_all_with_none_open_is_aria_disabled_with_its_reason", () => {
-    const rec = column(body({ summary: summary({ apply_all_count: 0 }) }), "Recommendations");
-    expect(rec).toMatch(/aria-disabled="true"[^>]*>Apply all \(0\)…/);
-    expect(text(rec)).toContain(NO_OPEN_TO_APPLY);
+  it("uj8_the_columns_list_no_actions", () => {
+    const markup = body();
+    // Each step column holds its link, state and counts only: no action buttons, no action labels.
+    for (const step of FLOW_STEPS) expect(column(markup, step.name)).not.toContain("<button");
+    const rec = text(column(markup, "Recommendations"));
+    // Nothing follows the count line (the slice ends in the next column's opening `<div `).
+    expect(rec).toMatch(/REC Recommendations Not done yet Round 1 · 4 to apply (<div )?$/);
+    for (const label of ["Run round", "Apply all", "Undo last move", "Reset…"]) expect(text(markup)).not.toContain(label);
   });
 
-  it("uj8_a_registered_action_shows_in_its_column_and_search_without_launcher_changes", () => {
+  it("uj8_apply_all_with_none_open_is_aria_disabled_with_its_reason", () => {
+    const found = body({ summary: summary({ apply_all_count: 0 }), query: "apply all" });
+    expect(found).toMatch(/role="option" aria-selected="true" aria-disabled="true"[^>]*>.*Apply all \(0\)…/);
+    expect(text(found)).toContain(NO_OPEN_TO_APPLY);
+  });
+
+  it("uj8_a_registered_action_is_found_by_search_without_launcher_changes", () => {
     const extra: LauncherAction = {
       id: "test-extra",
-      column: "recommendations",
       label: () => "Extra test action",
       keywords: ["zebra"],
       run: () => {},
     };
     const actions = [...LAUNCHER_ACTIONS, extra];
-    const rec = text(column(body({ actions }), "Recommendations"));
-    expect(rec.indexOf("Extra test action")).toBeGreaterThan(rec.indexOf("Apply all (4)…"));
+    expect(text(body({ actions }))).not.toContain("Extra test action");
     const found = body({ actions, query: "zebra" });
     expect(found).toContain('role="listbox"');
     expect(found).toMatch(/role="option" aria-selected="true"[^>]*>.*Extra test action/);

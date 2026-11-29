@@ -2,10 +2,11 @@
 
 // Launcher (UX-DR7, UX-DR8, UJ-8, Story 6.5): the toolbar grid button and the flow map drawer, a
 // modal dialog opened by the button or `Ctrl+K` / `⌘K` (also inside text fields). Eight step
-// columns with their state, live counts (plan summary only, AD-3) and registered actions, a band
-// with the plans, SAV/NEW/SET, the stage-2 plates (CAT opens Categories; LBL is inert) and the Keyboard box. Typing replaces the
-// columns with grouped results. Everything that is not a flow step comes from the data lists in
-// lib/launcher; an action appended to `LAUNCHER_ACTIONS` shows here with no change to this file.
+// columns with their state and live counts (plan summary only, AD-3), a band with the plans,
+// SAV/NEW/SET, the stage-2 plates (CAT and LBL) and the Keyboard box. Typing replaces the columns
+// with grouped results; the registered actions are listed there only, not in the columns.
+// Everything that is not a flow step comes from the data lists in lib/launcher; an action appended
+// to `LAUNCHER_ACTIONS` is found by search with no change to this file.
 // While the drawer is open, `#content` and the toolbar are `inert`; closing drops `inert` first and
 // then returns focus to the grid button (it sits inside the toolbar).
 
@@ -65,7 +66,6 @@ export const OPEN_LAUNCHER_LABEL = "Open the launcher";
 /** An action worded for the open plan (label, disabled reason) with what it needs to run. */
 export type ResolvedAction = {
   id: string;
-  column: StepKey;
   label: string;
   keywords?: readonly string[];
   disabledReason?: string;
@@ -75,7 +75,6 @@ export type ResolvedAction = {
 export function resolveActions(actions: readonly LauncherAction[], ctx: LauncherContext): ResolvedAction[] {
   return actions.map((action) => ({
     id: action.id,
-    column: action.column,
     label: action.label(ctx),
     keywords: action.keywords,
     disabledReason: action.disabledReason?.(ctx),
@@ -92,7 +91,7 @@ function otherModalOpen(): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Roving groups: each column (and band group) is one tab stop; ↑/↓ move within it, no wrap.
+// Roving groups: each band group is one tab stop; ↑/↓ move within it, no wrap.
 
 type RovingItemProps = {
   "data-roving-index": number;
@@ -149,7 +148,6 @@ export type LauncherBodyProps = {
   summary?: PlanSummary;
   /** The other saved plans (the open plan excluded), in server order. */
   plans: readonly PlanRef[];
-  actions: readonly ResolvedAction[];
   /** `launcherResults(...)`; null shows the columns. */
   results: LauncherResults;
   query: string;
@@ -192,110 +190,57 @@ function StepDisc({ step, state }: { step: LauncherStep; state: StepStateText })
   );
 }
 
-function ActionButton({
-  action,
-  item,
-  onActivate,
-}: {
-  action: ResolvedAction;
-  item: RovingItemProps;
-  onActivate: () => void;
-}) {
-  const reasonId = useId();
-  const disabled = action.disabledReason !== undefined;
-  return (
-    <span className="flex flex-col">
-      <button
-        type="button"
-        {...item}
-        aria-disabled={disabled ? "true" : undefined}
-        aria-describedby={disabled ? reasonId : undefined}
-        onClick={() => {
-          if (!disabled) onActivate();
-        }}
-        className={cn(
-          ENTRY_LINK,
-          "self-start text-left type-button underline underline-offset-2",
-          disabled ? "cursor-not-allowed text-ink-disabled" : "text-ink",
-        )}
-      >
-        {action.label}
-      </button>
-      {disabled && (
-        <span id={reasonId} className="type-caption text-ink-secondary">
-          {action.disabledReason}
-        </span>
-      )}
-    </span>
-  );
-}
-
+/** One flow step: its link (code and name), its state and its live counts. One tab stop. */
 function StepColumn({
   step,
   planId,
   currentStep,
   summary,
-  actions,
   onActivate,
 }: {
   step: LauncherStep;
   planId: string;
   currentStep?: StepKey;
   summary?: PlanSummary;
-  actions: readonly ResolvedAction[];
   onActivate: (item: Item) => void;
 }) {
   const state = stepState(step.key, currentStep, summary);
   const current = state === YOU_ARE_HERE;
-  const own = summary ? actions.filter((action) => action.column === step.key) : [];
   const counts = summary ? stepCountLines(step.key, summary) : [];
   return (
-    <RovingGroup
-      label={step.name}
-      count={1 + own.length}
+    <div
+      role="group"
+      aria-label={step.name}
       className={cn(
         "flex min-w-0 flex-col items-start gap-1 rounded px-2.5 pb-3",
         current && "bg-selected-tint ring-[1.5px] ring-ink ring-inset",
       )}
     >
-      {(item) => (
-        <>
-          <span className="-mb-0.5 pt-0 pb-1">
-            <StepDisc step={step} state={state} />
-          </span>
-          <Link
-            href={planStepHref(planId, step.key)}
-            {...item(0)}
-            aria-current={current ? "step" : undefined}
-            onClick={preventAnd(() => onActivate({ kind: "step", id: `step:${step.key}`, step }))}
-            className={cn(ENTRY_LINK, "flex flex-col text-ink")}
-          >
-            <span className="type-plate-code">{step.code}</span>
-            <span className="type-body-strong">{step.name}</span>
-          </Link>
-          {current ? (
-            <span className="rounded-xs border-[1.5px] border-ink bg-surface px-1.5 py-0.5 text-ink type-tag">
-              {YOU_ARE_HERE}
-            </span>
-          ) : (
-            <span className="type-meta text-ink-secondary">{state}</span>
-          )}
-          {counts.map((line) => (
-            <span key={line} className="type-meta text-ink">
-              {line}
-            </span>
-          ))}
-          {own.map((action, index) => (
-            <ActionButton
-              key={action.id}
-              action={action}
-              item={item(index + 1)}
-              onActivate={() => onActivate({ kind: "action", id: `action:${action.id}`, action })}
-            />
-          ))}
-        </>
+      <span className="-mb-0.5 pt-0 pb-1">
+        <StepDisc step={step} state={state} />
+      </span>
+      <Link
+        href={planStepHref(planId, step.key)}
+        aria-current={current ? "step" : undefined}
+        onClick={preventAnd(() => onActivate({ kind: "step", id: `step:${step.key}`, step }))}
+        className={cn(ENTRY_LINK, "flex flex-col text-ink")}
+      >
+        <span className="type-plate-code">{step.code}</span>
+        <span className="type-body-strong">{step.name}</span>
+      </Link>
+      {current ? (
+        <span className="rounded-xs border-[1.5px] border-ink bg-surface px-1.5 py-0.5 text-ink type-tag">
+          {YOU_ARE_HERE}
+        </span>
+      ) : (
+        <span className="type-meta text-ink-secondary">{state}</span>
       )}
-    </RovingGroup>
+      {counts.map((line) => (
+        <span key={line} className="type-meta text-ink">
+          {line}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -494,7 +439,6 @@ export function LauncherBody({
   currentStep,
   summary,
   plans,
-  actions,
   results,
   query,
   highlight,
@@ -530,7 +474,6 @@ export function LauncherBody({
               planId={planId}
               currentStep={currentStep}
               summary={summary}
-              actions={actions}
               onActivate={onActivate}
             />
           ))}
@@ -790,7 +733,6 @@ function PlanLauncher({
                 currentStep={currentStep}
                 summary={summary}
                 plans={otherPlans}
-                actions={resolved}
                 results={results}
                 query={query}
                 highlight={highlighted}
