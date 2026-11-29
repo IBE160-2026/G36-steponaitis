@@ -272,6 +272,8 @@ describe("fr42 ux-dr43 wall tooltip", () => {
     expect(plain).toContain("Partner 7700 · 14 shared jobs · recommendation #3");
     expect(plain.toLowerCase()).not.toMatch(/capacity|distance|metre|meter/);
     expect(markup).not.toMatch(/<(button|a)\b/);
+    // Only the pinned dialog is focusable.
+    expect(markup).not.toContain("tabindex");
   });
 
   it("fr42_wall_tooltip_empty_location", () => {
@@ -284,7 +286,11 @@ describe("fr42 ux-dr43 wall tooltip", () => {
 
   it("fr42_wall_tooltip_pinned_is_a_dialog_with_actions_in_order", () => {
     const touching = cellRecommendations(ROWS, TWO_PARTS.location.code);
-    const links = recommendationLinks(touching, (row) => recommendationHref("p1", row));
+    const links = recommendationLinks(touching);
+    expect(links).toEqual([
+      { id: "r1", label: "Show recommendation #1" },
+      { id: "r3", label: "Show recommendation #3" },
+    ]);
     const markup = renderToStaticMarkup(
       <WallTooltip
         location={TWO_PARTS}
@@ -294,7 +300,11 @@ describe("fr42 ux-dr43 wall tooltip", () => {
         manualMove={<button type="button">Manual move…</button>}
       />,
     );
-    expect(markup).toMatch(/^<div role="dialog" aria-labelledby="tip-label" data-wall-tooltip="A-01-01-02" data-pinned=""/);
+    // Focusable itself (`tabindex="-1"`): a mouse click on an action keeps focus inside the dialog
+    // in Safari, which does not focus a clicked button, so the dialog does not close under the click.
+    expect(markup).toMatch(
+      /^<div role="dialog" aria-labelledby="tip-label" tabindex="-1" data-wall-tooltip="A-01-01-02" data-pinned=""/,
+    );
     expect(markup).toContain('<p id="tip-label" class="type-code text-ink">A-01-01-02</p>');
     expect(markup).not.toContain("aria-hidden=\"true\" data-wall-tooltip");
     const actions = [...markup.matchAll(/<(button|a)\b[^>]*>(.*?)<\/\1>/g)].map((match) => text(match[2]).trim());
@@ -305,8 +315,10 @@ describe("fr42 ux-dr43 wall tooltip", () => {
       "Show recommendation #1",
       "Show recommendation #3",
     ]);
-    expect(markup).toContain('href="/plans/p1/recommendations?tab=open&amp;rec=r1"');
-    expect(markup).toContain('href="/plans/p1/recommendations?tab=applied&amp;rec=r3"');
+    // Show recommendation #n is a button (the page shows the move in its drawer), never a link away.
+    expect(markup).toMatch(/<button type="button"[^>]*data-tip-rec="r1"[^>]*>Show recommendation #1<\/button>/);
+    expect(markup).toMatch(/<button type="button"[^>]*data-tip-rec="r3"[^>]*>Show recommendation #3<\/button>/);
+    expect(markup).not.toContain("<a ");
   });
 
   it("fr42_wall_tooltip_versions_disagree_hides_recommendations", () => {

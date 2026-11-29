@@ -16,7 +16,8 @@
 // the pointer is on the cell or the tooltip (a short grace lets the pointer cross over), and `Esc`
 // hides it without moving focus. `Enter` or a click pins it as a non-modal dialog and focuses its
 // first action; `Esc` there closes it back to the cell, and focus leaving both closes it. Only one
-// tooltip or dialog exists at a time.
+// tooltip or dialog exists at a time. The dialog is focusable itself, so a mouse click inside it
+// keeps focus there in every browser (Safari does not focus a clicked button).
 //
 // Marking (Story 10.7, FR-21/FR-29): with `marking`, a click or `Enter` on a cell marks or unmarks
 // (`onMark`) instead of pinning the dialog or selecting a move, and sends nothing while
@@ -152,7 +153,8 @@ export type WallGridProps = {
   onPinHandled?: () => void;
   /** The latest run's recommendations at the wall's version (undefined while they disagree). */
   recommendations?: readonly RecommendationRow[];
-  recommendationHref?: (row: Pick<RecommendationRow, "id" | "status">) => string;
+  /** The pinned dialog's Show recommendation #n: the page shows that recommendation. */
+  onShowRecommendation?: (row: RecommendationRow) => void;
   /** A pinned part line: open that part's panel with the cell as the opener. */
   onOpenPart?: (part: string, opener: HTMLElement | null) => void;
   /** The pinned dialog's Manual move… for a location. */
@@ -213,7 +215,7 @@ export function WallGrid({
   pinCode,
   onPinHandled,
   recommendations,
-  recommendationHref,
+  onShowRecommendation,
   onOpenPart,
   manualMove,
   moves = [],
@@ -669,7 +671,11 @@ export function WallGrid({
             labelId={labelId}
             partners={partnerStrips(touching)}
             fromLines={shownCross.map((line) => line.tip)}
-            links={recommendationHref ? recommendationLinks(touching, recommendationHref) : []}
+            links={onShowRecommendation ? recommendationLinks(touching) : []}
+            onShowRecommendation={(recommendationId) => {
+              const row = touching.find((candidate) => candidate.id === recommendationId);
+              if (row) onShowRecommendation?.(row);
+            }}
             onOpenPart={(part) => onOpenPart?.(part, cellElements.current.get(shownLocation.location.code) ?? null)}
             manualMove={
               tip.pinned && manualMove ? (

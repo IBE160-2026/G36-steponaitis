@@ -1,10 +1,14 @@
 // WallTooltip (Story 10.3, FR-42, UX-DR43, WCAG 1.4.13): what one wall location holds. As a
 // tooltip it is `aria-hidden` (the cell's name and description say the same); pinned (`Enter` or
 // a click) the same box is a non-modal dialog named by the code, with its actions: one button per
-// part line (opens the PartPanel), Manual move… and Show recommendation #n. It never shows capacity
-// or distance. Presentational: the grid owns when it shows and where; the page owns the actions.
+// part line (opens the PartPanel), Manual move… and Show recommendation #n (the page shows that
+// recommendation, on Locations in the moves drawer under the wall). It never shows capacity or
+// distance. Presentational: the grid owns when it shows and where; the page owns the actions.
+//
+// The pinned dialog itself is focusable (`tabIndex={-1}`): Safari does not focus a button on a mouse
+// click, so without it a click on an action moved focus to the page, the grid closed the dialog on
+// that blur and the click never landed. With it, the click's focus stays inside the dialog.
 
-import Link from "next/link";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, Ref } from "react";
 
 import { BinSwatch } from "@/components/common/bin-swatch";
@@ -24,8 +28,8 @@ import {
 /** A rule 3 recommendation's partner, shown as a strip on the cells it touches. */
 export type WallPartner = { id: string; partner: string; sharedJobs: number; number: number };
 
-/** A pinned tooltip's Show recommendation #n link. */
-export type WallRecommendationLink = { id: string; label: string; href: string };
+/** A pinned tooltip's Show recommendation #n action. */
+export type WallRecommendationLink = { id: string; label: string };
 
 /**
  * The latest run's recommendations, only when their version is the wall's (AD-12): until the two
@@ -56,11 +60,8 @@ export function partnerStrips(rows: readonly Pick<RecommendationRow, "id" | "num
 }
 
 /** Show recommendation #n for each of `rows`, in server order. */
-export function recommendationLinks(
-  rows: readonly Pick<RecommendationRow, "id" | "number" | "status">[],
-  href: (row: Pick<RecommendationRow, "id" | "status">) => string,
-): WallRecommendationLink[] {
-  return rows.map((row) => ({ id: row.id, label: showRecommendationLabel(row.number), href: href(row) }));
+export function recommendationLinks(rows: readonly Pick<RecommendationRow, "id" | "number">[]): WallRecommendationLink[] {
+  return rows.map((row) => ({ id: row.id, label: showRecommendationLabel(row.number) }));
 }
 
 function PartLine({ part }: { part: WallPart }) {
@@ -89,6 +90,8 @@ export type WallTooltipProps = {
   /** A move target's "From G-14-04-02 (aisle G)" lines (Story 10.4). */
   fromLines?: readonly string[];
   links?: readonly WallRecommendationLink[];
+  /** A Show recommendation #n button (pinned only): show that recommendation (by id). */
+  onShowRecommendation?: (id: string) => void;
   /** A part line's button (pinned only): opens that part's PartPanel. */
   onOpenPart?: (part: string) => void;
   /** The pinned dialog's Manual move… action. */
@@ -109,6 +112,7 @@ export function WallTooltip({
   partners = [],
   fromLines = [],
   links = [],
+  onShowRecommendation,
   onOpenPart,
   manualMove,
   preview,
@@ -125,13 +129,15 @@ export function WallTooltip({
       role={pinned ? "dialog" : undefined}
       aria-labelledby={pinned ? labelId : undefined}
       aria-hidden={pinned ? undefined : true}
+      // Keeps a mouse click's focus inside the pinned dialog in Safari (see the file comment).
+      tabIndex={pinned ? -1 : undefined}
       data-wall-tooltip={code}
       data-pinned={pinned ? "" : undefined}
       onKeyDown={onKeyDown}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       style={style}
-      className="fixed z-40 flex w-max max-w-80 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3 text-ink shadow-overlay"
+      className="fixed z-40 flex w-max max-w-80 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3 text-ink shadow-overlay outline-none"
     >
       {preview !== undefined && (
         <p className="type-body-strong text-ink" data-tip-mark-preview="">
@@ -193,9 +199,15 @@ export function WallTooltip({
         <div className="flex flex-wrap items-center gap-3 border-t border-hairline pt-2">
           {manualMove}
           {links.map((link) => (
-            <Link key={link.id} href={link.href} className="type-button text-ink underline underline-offset-2" data-tip-rec={link.id}>
+            <button
+              key={link.id}
+              type="button"
+              onClick={() => onShowRecommendation?.(link.id)}
+              className="rounded-sm type-button text-ink underline underline-offset-2"
+              data-tip-rec={link.id}
+            >
               {link.label}
-            </Link>
+            </button>
           ))}
         </div>
       )}

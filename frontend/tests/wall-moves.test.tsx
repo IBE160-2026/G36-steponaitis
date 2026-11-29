@@ -508,6 +508,8 @@ describe("uxdr46 moves drawer", () => {
     expect(words).toContain("To decide");
     expect(markup).toContain("data-drawer-apply");
     expect(markup).toContain("Keep in place");
+    // The selected move's line can take focus: Show recommendation #n on the wall moves focus here.
+    expect(markup).toMatch(/<div tabindex="-1" class="[^"]*" data-selected-move="run:1">/);
     // Folded: the table is hidden until Show all.
     expect(markup).toMatch(/<div id="[^"]+" hidden="" class="overflow-x-auto"><table/);
   });

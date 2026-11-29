@@ -386,7 +386,10 @@ test("uj1 a kept part's cell, Esc and Enter on a cell, and its dialog's part lin
   await expect(cell).toBeFocused();
 });
 
-test("uj1 a location link pins its dialog and Show recommendation opens that row", async ({ page, request }) => {
+test("uj1 a location link pins its dialog and Show recommendation shows that move in the drawer", async ({
+  page,
+  request,
+}) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const planId = (await createSamplePlan(request, `Wall recs ${randomUUID().slice(0, 8)}`)).id;
@@ -398,6 +401,7 @@ test("uj1 a location link pins its dialog and Show recommendation opens that row
       number: number;
       status: string;
       rule: string;
+      part: string;
       from_location: string;
       to_location: string;
     }[];
@@ -422,9 +426,27 @@ test("uj1 a location link pins its dialog and Show recommendation opens that row
   const dialog = page.getByRole("dialog", { name: from });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("button, a[href]").first()).toBeFocused();
-  const link = dialog.getByRole("link", { name: `Show recommendation #${row.number}` });
-  await link.click();
-  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/recommendations\\?tab=open&rec=${encodeURIComponent(row.id)}$`));
+  // Show recommendation #n stays on Locations: it selects that move, and its line in the moves
+  // drawer under the wall scrolls into view and takes focus; the pinned dialog closes.
+  await dialog.getByRole("button", { name: `Show recommendation #${row.number}` }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/plans/${planId}/locations\\?aisle=${fromAisle}&rec=${encodeURIComponent(row.id)}$`),
+  );
+  const line = main.locator(`[data-moves-drawer="${fromAisle}"] [data-selected-move="${row.id}"]`);
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport();
+  await expect(line).toContainText(row.part);
+  await expect(line.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
+  await expect(page.locator("[data-wall-tooltip]")).toHaveCount(0);
+  // The same recommendation again, already selected: the drawer line takes focus again.
+  await main.locator(`[data-grid-cell="${from}"]`).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: `Show recommendation #${row.number}` }).click();
+  await expect(line).toBeFocused();
+  await expect(page.locator("[data-wall-tooltip]")).toHaveCount(0);
+
+  // The Recommendations step's own `?tab=&rec=` link still opens on that row.
+  await page.goto(`/plans/${planId}/recommendations?tab=open&rec=${encodeURIComponent(row.id)}`);
   const option = page.getByRole("main").locator(`[role="option"][data-item-id="${row.id}"]`);
   await expect(option).toBeVisible();
   await expect(option).toHaveAttribute("aria-selected", "true");

@@ -3,8 +3,11 @@
 // One aisle (Stories 10.2–10.6, 12.2; FR-42, FR-51): the open aisle's wall with its selection,
 // `?loc=` pin, recommendations, Manual move… and moves drawer, and the drag on the wall (Story
 // 12.2): the wall is wrapped in the drag slice's provider and only this mode passes `grid.drag`.
+// Show recommendation #n in a pinned dialog stays on this page: it selects that move and reveals
+// its line in the moves drawer under the wall.
 // Moved out of locations-page.tsx in Story 12.2 (epic-10 retro item 89).
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { usePanelPlanData, usePartPanel, WithPartPanel } from "@/components/common/part-panel";
@@ -14,7 +17,7 @@ import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/
 import { SearchField } from "@/components/common/search-field";
 import { moveKey, recommendationsAtVersion } from "@/components/common/wall";
 import type { useImportLayout } from "@/lib/api/imports";
-import { usePlanRecommendations, usePlanWall } from "@/lib/api/plans";
+import { type RecommendationRow, usePlanRecommendations, usePlanWall } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
 import { EMPTY_LOCATION_REASON, hoverNoteLines } from "@/lib/copy";
 import {
@@ -61,7 +64,10 @@ export function AisleMode({
   const { disabledReason, sendWithEvents } = usePlanCommands(planId);
   // Which side asked for the last selection, so the other side scrolls to it.
   const [wallScroll, setWallScroll] = useState<{ code: string; seq: number } | undefined>(undefined);
-  const [drawerScroll, setDrawerScroll] = useState<{ key: string; seq: number } | undefined>(undefined);
+  const [drawerScroll, setDrawerScroll] = useState<{ key: string; seq: number; reveal?: boolean } | undefined>(
+    undefined,
+  );
+  const router = useRouter();
 
   // `?loc=` pins that location's dialog once per distinct value (a new link pins again).
   const [handledLoc, setHandledLoc] = useState<string | undefined>(undefined);
@@ -137,7 +143,8 @@ export function AisleMode({
   const selectedMoveKey = selectedMove ? moveKey(selectedMove) : undefined;
   const noteLines = selectedMove ? hoverNoteLines(selectedMove, joinedRow(selectedMove, recRows)?.reason) : undefined;
 
-  function selectMove(key: string, from: "wall" | "drawer") {
+  /** `from` is the side that asked: the other side scrolls to the move; a pinned dialog reveals the drawer. */
+  function selectMove(key: string, from: "wall" | "drawer" | "dialog") {
     const move = view.moves.find((candidate) => moveKey(candidate) === key);
     if (!move) return;
     window.history.replaceState(
@@ -145,12 +152,21 @@ export function AisleMode({
       "",
       planStepHref(planId, "locations", { aisle: view.aisle, part: panel.part, ...wallMoveQuery(move) }),
     );
-    if (from === "wall") {
-      setDrawerScroll((current) => ({ key, seq: (current?.seq ?? 0) + 1 }));
+    if (from !== "drawer") {
+      setDrawerScroll((current) => ({ key, seq: (current?.seq ?? 0) + 1, reveal: from === "dialog" }));
     } else {
       const code = move.from_location.aisle === view.aisle ? move.from_location.code : move.to_location.code;
       setWallScroll((current) => ({ code, seq: (current?.seq ?? 0) + 1 }));
     }
+  }
+
+  /** Show recommendation #n: its move on this wall, described in the drawer under the wall. */
+  function showRecommendation(row: Pick<RecommendationRow, "id" | "status">) {
+    const move = view.moves.find((candidate) => candidate.kind === "recommendation" && candidate.recommendation_id === row.id);
+    // A recommendation applied to a location in another aisle may touch a cell here without being
+    // one of this aisle's moves: only then the Recommendations step shows it.
+    if (move) selectMove(moveKey(move), "dialog");
+    else router.push(recommendationHref(planId, row));
   }
 
   return (
@@ -212,7 +228,7 @@ export function AisleMode({
               pinCode,
               onPinHandled,
               recommendations: recRows,
-              recommendationHref: (row) => recommendationHref(planId, row),
+              onShowRecommendation: showRecommendation,
               onOpenPart: panel.open,
               // One Manual move… per pinned location: its part and reason follow the data, so a move
               // that empties the location closes its dialog normally and focus returns to the cell.

@@ -74,7 +74,7 @@ The planner sees each aisle as a graphite shelf wall, with sections across, leve
 - **Tooltip (WCAG 1.4.13):**
   - It opens on focus or after a 150 ms hover. `Esc` dismisses it without moving focus. It is hoverable, stays until focus or pointer leaves, opens above the run and is `aria-hidden`.
   - It shows the code, "Level N", BEST, occupied or empty, the mark sources, Walk Path, one line per part and a partner strip.
-  - `Enter` or a click pins it as a non-modal dialog with these actions: a part line opens the PartPanel, Manual move… opens the ManualMoveDialog, and Show recommendation #n. `Esc` returns focus to the cell.
+  - `Enter` or a click pins it as a non-modal dialog with these actions: a part line opens the PartPanel, Manual move… opens the ManualMoveDialog, and Show recommendation #n selects that move and moves focus to its line in the moves drawer under the wall (same page). The dialog is focusable itself, so its actions answer a mouse click in Safari. `Esc` returns focus to the cell.
   - Search results and LocationChips open the wall at a location.
 - **Moves:**
   - A lifted bin (33×34, the only content shadow) has a 17px numbered marker, and its vacated slot has a dashed outline. Targets are dashed with a plus glyph.

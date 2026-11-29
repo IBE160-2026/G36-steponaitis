@@ -4,9 +4,10 @@
 // counts the server's entries ("Round 1 · 7 moves · 4 to decide", to decide = status open). Folded,
 // it shows only the selected move with Apply · Other location ▾ · Keep in place (only for an open
 // or kept recommendation whose row agrees with the wall's version, AD-12); **Show all N** opens the
-// shared DataTable, where `Enter` or a click on a row selects that move everywhere. Every command
-// reuses the Recommendations step's flows (lib/commands, the shared Other location and Keep in
-// place); this adds no command.
+// shared DataTable, where `Enter` or a click on a row selects that move everywhere. Show
+// recommendation #n in the wall's pinned dialog reveals the drawer: the selected move's line scrolls
+// into view and takes focus. Every command reuses the Recommendations step's flows (lib/commands,
+// the shared Other location and Keep in place); this adds no command.
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -122,8 +123,12 @@ export type MovesDrawerProps = {
   notify?: ApplyNotify;
   /** The Other location ▾ action (the page wires the shared `OtherLocationAction`). */
   otherLocation?: (props: OtherLocationActionProps) => ReactNode;
-  /** Scroll this move's row into view (once per `seq`, when the table is open): a move selected on the wall. */
-  scrollTo?: { key: string; seq: number };
+  /**
+   * A move selected on the wall (once per `seq`): its table row scrolls into view when the table is
+   * open. With `reveal` (Show recommendation #n) the selected move's line scrolls into view and takes
+   * focus instead, whether the table is open or not.
+   */
+  scrollTo?: { key: string; seq: number; reveal?: boolean };
 };
 
 export function MovesDrawer({
@@ -176,18 +181,27 @@ export function MovesDrawer({
   }
 
   // A move selected on the wall: once the URL selects it, its table row scrolls into view (when the
-  // table is open). Each request scrolls once; opening the table later does not scroll.
+  // table is open), or with `reveal` its line here scrolls into view and takes focus. Each request
+  // scrolls once; opening the table later does not scroll.
   const handledScroll = useRef<number | undefined>(undefined);
+  const selectedLine = useRef<HTMLDivElement>(null);
   const scrollKey = scrollTo?.key;
   const scrollSeq = scrollTo?.seq;
+  const reveal = scrollTo?.reveal === true;
   useEffect(() => {
     if (scrollSeq === undefined || scrollKey !== selectedKey || handledScroll.current === scrollSeq) return;
     handledScroll.current = scrollSeq;
+    if (reveal) {
+      const line = selectedLine.current;
+      line?.focus({ preventScroll: true });
+      line?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      return;
+    }
     if (!showAll) return;
     container.current
       ?.querySelector<HTMLElement>("tr[data-selected]")
       ?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
-  }, [scrollSeq, scrollKey, selectedKey, showAll]);
+  }, [scrollSeq, scrollKey, selectedKey, showAll, reveal]);
 
   function apply(row: RecommendationRow) {
     return run(() => sendApply(onSend, applyCommand(row.id), notify));
@@ -279,7 +293,12 @@ export function MovesDrawer({
           {NO_MOVE_SELECTED}
         </p>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-selected-move={moveKey(selected)}>
+        <div
+          ref={selectedLine}
+          tabIndex={-1}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-sm"
+          data-selected-move={moveKey(selected)}
+        >
           <span className="inline-flex items-center gap-1.5">
             <MoveChip move={selected} selected />
             <span className="sr-only">{moveLabel(selected)}</span>
