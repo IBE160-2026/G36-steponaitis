@@ -26,5 +26,16 @@ Verifisert: `npm run test:web` 807 bestått; `npm run typecheck` og `npm run lin
 
 Merknad fra testingen: Playwright i Firefox krasjet siden på `radios.evaluateAll(...)` i den nye testen (tre av tre ganger). Sjekken av radionavnene bruker nå `toHaveAccessibleName` per radio, og testen består i alle tre nettlesere.
 
+**Bare åtte farger (kl. 09:35):** Justas svarte på det åpne punktet: «make it simple. only eight colors to be selected». Fargevelgeren er fjernet, så de åtte forhåndsvalgene er de eneste fargene som kan velges.
+
+- `colour-popover.tsx`: `<input type="color">` og teksten «Other colour» er borte. Popoveren har nå tittel, åtte farger, Default-brikken, eventuell advarsel, **Reset this colour** og **Done**. Advarslene er knyttet til radiogruppen med `aria-describedby`. `lib/copy`: `OTHER_COLOUR_LABEL` og `colourPickerName` er fjernet.
+- En farge som er lagret i nettleseren fra før og ikke er en av de åtte (for eksempel en gammel nyanse) tegnes fortsatt. Popoveren åpner da uten avkrysset valg, med fokus på det første, og fargen blir stående til en annen velges. Kontrastadvarsler kan nå bare komme for en slik gammel farge; «look alike»-advarselen kommer når to oppføringer får samme eller lignende farge.
+- Tester: enhetstesten sjekker at popoveren ikke har fargevelger, tekstfelt eller fargekode. `key-colours.spec.ts` legger en mørk farge i `localStorage` for å teste advarsel og «ingen avkrysset». UJ-4-feilstien i `user-journeys.spec.ts` setter Fast-moving til Orange og prøver Orange for Slow-moving («Fast-moving and Slow-moving look alike (ΔE 0). …»).
+- Dokumenter: `DESIGN.md` (`choices` i stedet for `picker`), `EXPERIENCE.md` (popoveren og UJ-4-feilstien), `epics.md` (UX-DR49, Story 11.3), `epic-11-context.md`, og én setning i PRD FR-42 om at fargevelgeren har åtte faste farger og ingen annen måte å velge eller skrive en farge på.
+
+Verifisert på nytt: `npm run test:web` 807 bestått; `npm run typecheck` og `npm run lint` rene; `npm run e2e` (chromium, firefox, msedge) 456 bestått, 0 feilet, 0 flaky, 0 hoppet over. Fortsatt ikke committet.
+
+Lukker punktet om fargevelgeren i `issues.md`.
+
 ### Åpne punkter
-- Nettleserens fargevelger («Other colour») er beholdt. Dialogen den åpner er nettleserens egen og kan vise hex- og RGB-felt som appen ikke styrer; avgjør om fargevelgeren også skal fjernes, slik at bare de åtte fargene kan velges.
+Ingen.
