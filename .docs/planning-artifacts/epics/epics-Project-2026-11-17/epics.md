@@ -224,7 +224,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 - UX-DR4 `[M1]`: App toolbar (64px louvre-pattern graphite, sticky except below ~500px viewport height): product mark (medium bin in fixed brand yellow), name, plan plate, flow bar, launcher button; from M2 the avatar (two initials on a 34px ink disc) opening the user menu ("Logged in as", username, Log out).
 - UX-DR5 `[M1]`: Plan plate (≥214×42, 6px ink bar): plan name, "Data as of YYYY-MM-DD · round N" (round 0 before the first run), chevron; upload date in its tooltip; click/`Enter` opens the plan menu (M1: only New Plan; M2: up to five other recent plans, All saved plans, New Plan from this import; the plain New Plan item is gone from M2, Story 6.3).
 - UX-DR6 `[M1]`: Flow bar with eight steps (Overview, Parts, Locations, Pick groups, Best locations, Recommendations, Before/after, Move list) as navigation, not a wizard; current step `aria-current="step"` as a white pill; check rules: steps 1–4 done once the plan exists, Best locations when ≥1 mark exists, Recommendations when the latest run has no open recommendation, Before/after and Move list never; the check is also visually hidden text ("Overview, step 1, done"). Below 1024px it collapses to "Step 6 of 8 · Recommendations ▾".
-- UX-DR7 `[M2]`: Launcher (flow map drawer) on the grid button and `Ctrl+K`/`⌘K`: modal, page `inert`, focus in a search field; eight step columns (code OVR/PRT/LOC/GRP/BST/REC/B/A/MOV, state Done / You are here / Output / Not done yet, live counts, step actions); a band with the open plan, up to five other saved plans, SAV/NEW/SET, stage-2 plates (CAT, LBL: inert with "Coming in stage 2" and `aria-disabled` until Epics 13 and 14 made them links to Categories and Location labels) and the Keyboard box (Ctrl K, Ctrl /, Alt A, Esc, with "⌘ and ⌥ on a Mac."). The grid button and the launcher show only on plan paths. Typing replaces columns with one result list grouped Steps / Actions / Saved plans; `Enter` opens; no-match copy; `Esc` returns focus to the grid button. `Tab` between columns, `↑/↓` within.
+- UX-DR7 `[M2]`: Launcher (flow map drawer) on the grid button and `Ctrl+K`/`⌘K`: modal, page `inert`, focus in a search field; eight step columns (code OVR/PRT/LOC/GRP/BST/REC/B/A/MOV, state Done / You are here / Output / Not done yet, live counts; no actions in the columns since 2026-11-29, they are found by search); a band with the open plan, up to five other saved plans, SAV/NEW/SET, stage-2 plates (CAT, LBL: inert with "Coming in stage 2" and `aria-disabled` until Epics 13 and 14 made them links to Categories and Location labels) and the Keyboard box (Ctrl K, Ctrl /, Alt A, Esc, with "⌘ and ⌥ on a Mac."). The grid button and the launcher show only on plan paths. Typing replaces columns with one result list grouped Steps / Actions / Saved plans; `Enter` opens; no-match copy; `Esc` returns focus to the grid button. `Tab` between columns; `↑/↓` within the Plans and stage-2 groups of the band.
 - UX-DR8 `[M1]`: Keyboard shortcuts with modifiers only (no single-character shortcuts): `Ctrl/⌘+K` launcher (M2), `Ctrl/⌘+/` focuses the page search, `Alt/⌥+A` apply, `Alt/⌥+O` other location (M2), `Alt/⌥+K` keep in place (M2), `Esc` closes the topmost layer (tooltip → popover → dialog → panel → launcher). `Alt` shortcuts never fire in text fields.
 - UX-DR9 `[M1]`: URL-driven view state (`/plans/{id}/{step}?aisle=&loc=&rec=&move=&part=`) through one `lib/view-state` helper; Back button behaves the same on every step; last view per plan restored from localStorage for bare URLs.
 
@@ -1575,12 +1575,12 @@ So that I can get anywhere in the plan with `Ctrl+K` and a few letters.
 
 **Given** the open drawer
 **When** it renders
-**Then** it shows eight step columns (OVR, PRT, LOC, GRP, BST, REC, B/A, MOV) with name, state (Done / You are here / Output / Not done yet), live counts from the plan summary (AD-3) and the step's actions, the current step tinted with the "You are here" tag
+**Then** it shows eight step columns (OVR, PRT, LOC, GRP, BST, REC, B/A, MOV) with name, state (Done / You are here / Output / Not done yet), live counts from the plan summary (AD-3), the current step tinted with the "You are here" tag
 **And** a band below holds the open plan, up to five other saved plans, SAV, NEW and SET, the stage-2 plates CAT and LBL (dashed, lock icon, "Coming in stage 2", `aria-disabled="true"`, not activatable; Epics 13 and 14 later made them links) and the Keyboard box with four fixed entries (Ctrl K, Ctrl /, Alt A, Esc) and "⌘ and ⌥ on a Mac."
 
 **Given** the drawer has focus
 **When** the planner uses the keyboard
-**Then** `Tab` moves between columns, `↑`/`↓` move within one, and `Enter` opens the focused step, runs the focused action or opens the focused plan
+**Then** `Tab` moves between columns, `↑`/`↓` move within the Plans and stage-2 groups of the band, and `Enter` opens the focused step or plan; the registered actions are not listed in the columns (changed 2026-11-29) and run from the search results
 **And** actions only navigate or send commands through `lib/commands`; Run recommendations and Apply all are defined again in `lib/launcher` (sending the same `run` and `apply_all` commands), because the launcher module imports no other module, only `components/*` and `lib/*` (Epic Design isolation rules).
 
 **Given** the planner types in the search field
@@ -1714,7 +1714,7 @@ So that I can start the rounds again from the import without rebuilding my best 
 **Given** the Recommendations header
 **When** the planner opens the "⋯" menu and chooses **Reset…**
 **Then** a confirm dialog says "Reset removes all 18 moves, the recommendations and the no-space parts. Best-location marks and keep-in-place marks stay. The next run is round 1." with **Reset plan** (destructive) and **Cancel** (default focus) (UX-DR38, UX-DR16)
-**And** the same action is registered in the launcher's Recommendations column through the Epic 6 action list.
+**And** the same action is registered in the launcher through the Epic 6 action list, where search finds it.
 
 **Given** Reset plan is confirmed
 **When** the response arrives
