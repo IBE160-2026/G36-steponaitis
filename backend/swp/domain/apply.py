@@ -18,10 +18,12 @@ from swp.domain.commands import (
     MoveParts,
     PutTogether,
     RemoveBestMark,
+    RemoveBestMarks,
     RemoveKeep,
     Reset,
     RunRecommendations,
     SetBestMark,
+    SetBestMarks,
     SetKeep,
     Swap,
     Undo,
@@ -94,6 +96,10 @@ def _dispatch(
             return marks.set_best_mark(state, command, ctx, data)
         case RemoveBestMark():
             return marks.remove_best_mark(state, command, ctx)
+        case SetBestMarks():
+            return marks.set_best_marks(state, command, ctx, data)
+        case RemoveBestMarks():
+            return marks.remove_best_marks(state, command, ctx)
         case ManualMove():
             return moves.manual_move(state, command, ctx, data)
         case MoveParts():

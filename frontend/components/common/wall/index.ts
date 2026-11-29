@@ -57,6 +57,17 @@ export {
 } from "./moves-layer";
 export { firstCell, nextCell, WALL_KEYS, type WallKeyEvent } from "./navigation";
 export {
+  codesInBox,
+  edgeScroll,
+  passedThreshold,
+  RANGE_SCROLL_EDGE,
+  RANGE_SCROLL_STEP,
+  RANGE_THRESHOLD,
+  type RangeBox,
+  rangeBox,
+  type RangePoint,
+} from "./range";
+export {
   gridCounts,
   HOVER_DELAY_MS,
   HOVER_GRACE_MS,
@@ -69,6 +80,8 @@ export {
   type WallGridProps,
   type WallManualMoveProps,
   type WallMarking,
+  type WallMarkRange,
+  type WallRangeTargets,
 } from "./wall-grid";
 export {
   cellRecommendations,

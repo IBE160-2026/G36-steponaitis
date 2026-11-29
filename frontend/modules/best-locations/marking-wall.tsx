@@ -6,6 +6,8 @@
 // visible preview and the marks panel with the live counts. A hover or focus on a cell (or, in
 // Level mode, on a level row's button) previews the mark; a click or `Enter` sets it, or removes an
 // exactly equal mark, through lib/commands. Marking replaces pinning: no dialog, no moves.
+// In Single location mode a drag from one cell across others, in any direction, marks (or, from a
+// marked cell, unmarks) every location it covers as one change; the preview counts them.
 //
 // One read holds everything: the plan's wall view of the open aisle (its marks, counts, rails,
 // frames and tab BEST tags, at one version) over the import's layout. Nothing here computes best
@@ -30,11 +32,12 @@ import {
   runWidth,
   SECTION_HEADER,
   type WallMarking,
+  type WallRangeTargets,
 } from "@/components/common/wall";
 import { type AisleLayout, type LayoutView, useImportLayout } from "@/lib/api/imports";
 import { type BestMark, usePlanWall, type WallLocation, type WallView } from "@/lib/api/plans";
 import { type CommandBody, type SendResult, usePlanCommands } from "@/lib/commands";
-import { aisleHeading, OPEN_AS_LIST, OPENING_AISLE_REASON, wallAisleLine } from "@/lib/copy";
+import { aisleHeading, MARK_RANGE_HINT, OPEN_AS_LIST, OPENING_AISLE_REASON, wallAisleLine } from "@/lib/copy";
 import { bestLocationsModeKey, writeStored } from "@/lib/view-state/storage";
 import { type LocationParams, planStepHref, recommendationsTabHref } from "@/lib/view-state/urls";
 
@@ -47,6 +50,9 @@ import {
   type MarkingMode,
   markPreview,
   type MarkPreview,
+  rangeCommand,
+  rangePreviewText,
+  rangeTargets,
 } from "./marks";
 import { MarksPanel } from "./marks-panel";
 
@@ -67,7 +73,8 @@ export function cellPreview(
 
 /**
  * The wall grid's `marking` prop: previews and marks a cell in `mode`/`scope`. A click while
- * `disabledReason` is set sends nothing (the grid also holds it back).
+ * `disabledReason` is set sends nothing (the grid also holds it back). In Single location mode it
+ * also carries `range`: a drag over several cells sends one command for all of its targets.
  */
 export function wallMarking({
   mode,
@@ -76,6 +83,7 @@ export function wallMarking({
   disabledReason,
   send,
   onPreview,
+  onRangePreview,
 }: {
   mode: MarkingMode;
   scope: LevelScope;
@@ -83,6 +91,8 @@ export function wallMarking({
   disabledReason?: string;
   send: (body: CommandBody) => void;
   onPreview?: (location: WallLocation | null) => void;
+  /** The targets of a drag in Single location mode while it is on, else null. */
+  onRangePreview?: (range: WallRangeTargets | null) => void;
 }): WallMarking {
   return {
     preview: (location) => cellPreview(mode, scope, location, marks).text,
@@ -92,6 +102,17 @@ export function wallMarking({
     },
     disabledReason,
     onPreview,
+    range:
+      mode === "single"
+        ? {
+            targets: (start, covered) => rangeTargets(start, covered, marks),
+            onMark: (range) => {
+              const command = disabledReason === undefined ? rangeCommand(range) : null;
+              if (command !== null) send(command);
+            },
+            onPreview: onRangePreview,
+          }
+        : undefined,
   };
 }
 
@@ -188,6 +209,8 @@ export function MarkingWall({
   const [cellTarget, setCellTarget] = useState<WallLocation | null>(null);
   const [levelHover, setLevelHover] = useState<string | null>(null);
   const [levelFocus, setLevelFocus] = useState<string | null>(null);
+  // A drag over several cells in Single location mode: its targets, shown instead of the cell's preview.
+  const [rangeTarget, setRangeTarget] = useState<WallRangeTargets | null>(null);
   const idPrefix = useId();
   const panelId = `${idPrefix}-panel`;
   const aisle = view.aisle;
@@ -209,6 +232,7 @@ export function MarkingWall({
 
   function select(next: string) {
     setCellTarget(null);
+    setRangeTarget(null);
     setLevelHover(null);
     setLevelFocus(null);
     onSelect(next);
@@ -222,19 +246,22 @@ export function MarkingWall({
     disabledReason: markReason,
     send: change,
     onPreview: setCellTarget,
+    onRangePreview: setRangeTarget,
   });
 
   const levelButtonTarget = mode === "level" ? levelHover : null;
   const levelFocusTarget = mode === "level" ? levelFocus : null;
   const cell = cellTarget !== null && cellTarget.location.aisle === aisle ? cellTarget : null;
   const previewText =
-    levelButtonTarget !== null
-      ? levelPreview(levelButtonTarget).text
-      : cell !== null
-        ? marking.preview(cell)
-        : levelFocusTarget !== null
-          ? levelPreview(levelFocusTarget).text
-          : "";
+    rangeTarget !== null && mode === "single"
+      ? rangePreviewText(rangeTarget)
+      : levelButtonTarget !== null
+        ? levelPreview(levelButtonTarget).text
+        : cell !== null
+          ? marking.preview(cell)
+          : levelFocusTarget !== null
+            ? levelPreview(levelFocusTarget).text
+            : "";
 
   const overlay =
     mode === "level" && aisleLayout
@@ -263,6 +290,11 @@ export function MarkingWall({
       <div className="flex flex-wrap items-center gap-4">
         <SegmentedControl label="Marking mode" options={MODES} value={mode} onChange={changeMode} />
         {mode === "level" && <SegmentedControl label="Level scope" options={SCOPES} value={scope} onChange={setScope} />}
+        {mode === "single" && (
+          <p className="type-body text-ink-secondary" data-mark-range-hint="">
+            {MARK_RANGE_HINT}
+          </p>
+        )}
       </div>
       <p className="min-h-[1lh] type-body-strong text-ink" data-mark-preview="">
         {previewText}

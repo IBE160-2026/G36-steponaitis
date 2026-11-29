@@ -94,6 +94,7 @@ The planner sees each aisle as a graphite shelf wall, with sections across, leve
   - The selected move is drawn as one route, which can cross aisles.
 - **Marking on the wall:**
   - Modes are Whole aisle | Level (with "in this aisle | in all aisles") | Single location.
+  - In Single location mode a drag across cells in any direction marks (or, from a cell with its own mark, unmarks) every location it covers as one change (`set_best_marks` / `remove_best_marks`); a click still marks one (added 2026-11-29).
   - Hover or focus previews the mark ("Mark level 1 in aisle A"), and `Enter` or a click sets or removes it.
   - In Level mode the level labels are buttons and the hit area covers the whole level row (≥24px).
   - The marks list has ≥24px remove buttons, and the live counts read "174 best · 7 empty".

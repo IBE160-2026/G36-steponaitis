@@ -24,12 +24,20 @@
 // `disabledReason` is set. The tooltip and the cell's description start with the mark preview
 // ("Mark aisle A"); `onPreview` reports the hovered (else focused) location for a visible preview.
 //
+// Range marking (FR-21): with `marking.range` (the marking wall in Single location mode), a press on
+// a cell that moves `RANGE_THRESHOLD` pixels becomes a drag: a box from the press point to the
+// pointer, in any direction, covers every location it touches, and the release marks or unmarks
+// the page's `targets` among them as one change. A press that does not move is the click it was.
+// The wall scrolls when the pointer is at an edge of its scroll box, `Esc` cancels the drag, and a
+// touch never starts one (it scrolls). No tooltip shows while a drag is on.
+//
 // Drag (Story 12.2, FR-51): with `drag` (only the Locations wall in One aisle), each located cell is
 // a dnd-kit droppable and an occupied one a draggable (`WallCell`, which holds each cell's markup);
 // a drag hides the tooltip and no tooltip shows while it is on.
 
 import {
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -61,6 +69,7 @@ import {
 import { cellRect, runHeight, runTops, type WallCellModel } from "./model";
 import { cellMoveSelection, marksByCode, moveKey, type MoveMark, scrollBehavior } from "./moves";
 import { firstCell, nextCell } from "./navigation";
+import { codesInBox, edgeScroll, passedThreshold, type RangeBox, rangeBox, type RangePoint } from "./range";
 import { WallCell, type WallDrag, WallGapCell } from "./wall-cell";
 import { cellRecommendations, partnerStrips, recommendationLinks, WallTooltip } from "./wall-tooltip";
 
@@ -185,7 +194,42 @@ export type WallMarking = {
   disabledReason?: string;
   /** The hovered location, else the focused one, else null (whenever that changes). */
   onPreview?: (location: WallLocation | null) => void;
+  /** A drag over several cells marks or unmarks them as one change (single-location marking only). */
+  range?: WallMarkRange;
 };
+
+/** What a drag over the wall changes: the locations, and whether it unmarks them. */
+export type WallRangeTargets = { remove: boolean; locations: readonly WallLocation[] };
+
+/** Range marking (FR-21): a drag from one cell over others, released to mark or unmark them. */
+export type WallMarkRange = {
+  /** Of the locations a drag from `start` covers (layout order, `start` among them), those it changes. */
+  targets: (start: WallLocation, covered: readonly WallLocation[]) => WallRangeTargets;
+  /** The drag was released over `targets` (never empty, never while `disabledReason` is set). */
+  onMark: (targets: WallRangeTargets) => void;
+  /** The drag's targets whenever they change; null when it ends or is cancelled. */
+  onPreview?: (targets: WallRangeTargets | null) => void;
+};
+
+/** A range drag as drawn: its box in the grid's drawn pixels and the cells it changes. */
+type RangeState = { box: RangeBox; remove: boolean; codes: readonly string[] };
+
+/** A press on a cell that may become a range drag. */
+type RangePress = {
+  /** The pressed cell's location code. */
+  start: string;
+  /** The press point in the grid's drawn pixels (it scrolls with the wall). */
+  origin: RangePoint;
+  /** The pointer's last position in the viewport. */
+  client: RangePoint;
+  /** The pointer moved past the threshold: the press is a drag. */
+  active: boolean;
+  /** `Esc` was pressed during the drag: the release changes nothing. */
+  cancelled: boolean;
+  targets: WallRangeTargets | null;
+};
+
+const RANGE_CASING = "var(--color-slot-empty)";
 
 /** A target's lines about a move from another aisle: the tooltip's and the description's. */
 export function crossAisleLines(
@@ -270,6 +314,11 @@ export function WallGrid({
   /** The hovered and the focused cell for the marking preview (`marking.onPreview`). */
   const previewHover = useRef<string | null>(null);
   const previewFocus = useRef<string | null>(null);
+  /** Range marking: the press (and the drag it became), what is drawn of it, and the click it replaces. */
+  const press = useRef<RangePress | null>(null);
+  const [pressing, setPressing] = useState(false);
+  const [range, setRange] = useState<RangeState | null>(null);
+  const suppressClick = useRef(false);
   const onPreview = marking?.onPreview;
   const reportPreview = useCallback(() => {
     if (!onPreview) return;
@@ -299,6 +348,133 @@ export function WallGrid({
     clearTimeout(graceTimer.current);
     dispatch({ type: "escape" });
   }, [dragging]);
+
+  // The window listeners of a range drag read the latest geometry, locations and marking from here.
+  const rangeInputs = useRef({ layout, tops, cells, scale, byCode, marking });
+  useLayoutEffect(() => {
+    rangeInputs.current = { layout, tops, cells, scale, byCode, marking };
+  });
+
+  // Range marking: from a press on a cell until the release, the pointer is followed on the window.
+  useEffect(() => {
+    if (!pressing) return;
+    const scroller = gridElement.current?.closest<HTMLElement>("[data-wall-scroll]") ?? null;
+    let frame = 0;
+
+    /** Redraws the drag from the pointer's last position (after a move or a scroll). */
+    const update = () => {
+      const current = press.current;
+      const grid = gridElement.current;
+      const inputs = rangeInputs.current;
+      const active = inputs.marking?.range;
+      if (!current || current.cancelled || !grid || !active) return;
+      const gridBox = grid.getBoundingClientRect();
+      const point = { x: current.client.x - gridBox.left, y: current.client.y - gridBox.top };
+      if (!current.active) {
+        if (!passedThreshold(current.origin, point)) return;
+        current.active = true;
+        window.getSelection()?.removeAllRanges();
+        clearTimeout(hoverTimer.current);
+        clearTimeout(graceTimer.current);
+        dispatch({ type: "escape" });
+      }
+      const start = inputs.byCode.get(current.start);
+      if (!start) return;
+      const box = rangeBox(current.origin, point);
+      const covered = codesInBox(inputs.layout, inputs.tops, inputs.cells, inputs.scale, box).flatMap((code) => {
+        const entry = inputs.byCode.get(code);
+        return entry ? [entry] : [];
+      });
+      const targets = active.targets(start, covered);
+      current.targets = targets;
+      setRange({ box, remove: targets.remove, codes: targets.locations.map((entry) => entry.location.code) });
+      active.onPreview?.(targets);
+    };
+
+    /** The release (or a lost pointer): a drag marks its targets; a press that never moved is a click. */
+    const end = (released: boolean) => {
+      const current = press.current;
+      press.current = null;
+      setPressing(false);
+      setRange(null);
+      if (!current || !current.active) return;
+      // The click that follows a release on the pressed cell is part of the drag, not a click.
+      suppressClick.current = true;
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+      const active = rangeInputs.current.marking;
+      active?.range?.onPreview?.(null);
+      if (!released || current.cancelled || active?.range === undefined || active.disabledReason !== undefined) return;
+      if (current.targets !== null && current.targets.locations.length > 0) active.range.onMark(current.targets);
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (press.current) press.current.client = { x: event.clientX, y: event.clientY };
+      update();
+    };
+    const onUp = () => end(true);
+    const onLost = () => end(false);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const current = press.current;
+      if (event.key !== "Escape" || !current?.active || current.cancelled) return;
+      // `Esc` cancels the drag only: it never reaches the cell's own `Esc` (the tooltip).
+      event.preventDefault();
+      event.stopPropagation();
+      current.cancelled = true;
+      setRange(null);
+      rangeInputs.current.marking?.range?.onPreview?.(null);
+    };
+    const onSelectStart = (event: Event) => event.preventDefault();
+    /** While the pointer is at an edge of the scroll box, the wall scrolls and the drag follows. */
+    const tick = () => {
+      const current = press.current;
+      if (scroller && current?.active && !current.cancelled) {
+        const box = scroller.getBoundingClientRect();
+        const dx = edgeScroll(current.client.x, box.left, box.right);
+        const dy = edgeScroll(current.client.y, box.top, box.bottom);
+        if (dx !== 0 || dy !== 0) scroller.scrollBy(dx, dy);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onLost);
+    window.addEventListener("blur", onLost);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", update, true);
+    document.addEventListener("selectstart", onSelectStart);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onLost);
+      window.removeEventListener("blur", onLost);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", update, true);
+      document.removeEventListener("selectstart", onSelectStart);
+      cancelAnimationFrame(frame);
+    };
+  }, [pressing]);
+
+  /** A press on a located cell while range marking: it may become a drag (mouse or pen, main button). */
+  function onCellPointerDown(event: ReactPointerEvent<HTMLElement>, code: string) {
+    if (!marking?.range || marking.disabledReason !== undefined) return;
+    if (event.button !== 0 || event.pointerType === "touch" || !byCode.has(code)) return;
+    const grid = gridElement.current;
+    if (!grid) return;
+    const gridBox = grid.getBoundingClientRect();
+    press.current = {
+      start: code,
+      origin: { x: event.clientX - gridBox.left, y: event.clientY - gridBox.top },
+      client: { x: event.clientX, y: event.clientY },
+      active: false,
+      cancelled: false,
+      targets: null,
+    };
+    setPressing(true);
+  }
 
   // A newly selected part's cell scrolls into view inside the scroll box, without taking focus.
   useEffect(() => {
@@ -470,7 +646,7 @@ export function WallGrid({
     reportPreview();
     clearTimeout(graceTimer.current);
     clearTimeout(hoverTimer.current);
-    if (dragging || tipState.current.pinned || tipState.current.code === code) return;
+    if (dragging || press.current?.active || tipState.current.pinned || tipState.current.code === code) return;
     hoverTimer.current = setTimeout(() => dispatch({ type: "hover", code }), HOVER_DELAY_MS);
   }
 
@@ -607,7 +783,12 @@ export function WallGrid({
                           cellRef={registerCell}
                           onFocus={() => onCellFocus(code)}
                           onKeyDown={(event) => onCellKeyDown(event, { ...cell, code })}
+                          onPointerDown={marking?.range ? (event) => onCellPointerDown(event, code) : undefined}
                           onClick={() => {
+                            if (suppressClick.current) {
+                              suppressClick.current = false;
+                              return;
+                            }
                             if (!entry) return;
                             if (marking) {
                               mark(code, marking);
@@ -660,6 +841,48 @@ export function WallGrid({
           );
         })}
       </div>
+      {range && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute inset-0 cursor-crosshair"
+          data-mark-range={range.remove ? "unmark" : "mark"}
+        >
+          {located
+            .filter((cell) => range.codes.includes(cell.code))
+            .map((cell) => {
+              const rect = cellRect(layout, tops, cell);
+              if (rect === null) return null;
+              // Marking previews the best frame the cell gets; unmarking, a dashed frame that goes.
+              const line = range.remove ? "2px dashed var(--color-surface)" : "2px solid var(--color-best)";
+              return (
+                <div
+                  key={cell.code}
+                  className="absolute rounded-[4px]"
+                  style={{
+                    left: rect.x * scale - 2,
+                    top: rect.y * scale - 2,
+                    width: rect.width * scale + 4,
+                    height: rect.height * scale + 4,
+                    border: line,
+                    boxShadow: `0 0 0 1px ${RANGE_CASING}, inset 0 0 0 1px ${RANGE_CASING}`,
+                    background: range.remove ? "rgba(20,23,25,0.45)" : "rgba(255,255,255,0.22)",
+                  }}
+                  data-range-target={cell.code}
+                />
+              );
+            })}
+          <div
+            className="absolute rounded-[2px]"
+            style={{
+              ...range.box,
+              border: "1px dashed var(--color-surface)",
+              boxShadow: `0 0 0 1px ${RANGE_CASING}`,
+              background: "rgba(255,255,255,0.08)",
+            }}
+            data-range-box=""
+          />
+        </div>
+      )}
       {shownLocation && (
         <div className="pointer-events-auto">
           <WallTooltip

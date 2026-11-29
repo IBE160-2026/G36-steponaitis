@@ -60,6 +60,31 @@ class RemoveBestMark(BaseModel):
     mark: BestMark
 
 
+MAX_MARKS = 10_000
+"""A defensive bound on the marks of one command, far above one aisle wall's locations."""
+
+
+class SetBestMarks(BaseModel):
+    """Set several best-location marks as one change (FR-21): a drag over the marking wall.
+    All or nothing: one mark that covers no location rejects the whole command."""
+
+    type: Literal["set_best_marks"] = "set_best_marks"
+    command_id: uuid.UUID
+    base_version: int
+    marks: list[Annotated[BestMark, AfterValidator(_short_mark)]] = Field(
+        min_length=1, max_length=MAX_MARKS
+    )
+
+
+class RemoveBestMarks(BaseModel):
+    """Remove several best-location marks as one change (FR-21)."""
+
+    type: Literal["remove_best_marks"] = "remove_best_marks"
+    command_id: uuid.UUID
+    base_version: int
+    marks: list[BestMark] = Field(min_length=1, max_length=MAX_MARKS)
+
+
 class ManualMove(BaseModel):
     """Move all of `part`'s stock at `from` to `to` (FR-33); on the wire `from` and `to`."""
 
@@ -195,6 +220,8 @@ class Reset(BaseModel):
 Command = Annotated[
     SetBestMark
     | RemoveBestMark
+    | SetBestMarks
+    | RemoveBestMarks
     | ManualMove
     | MoveParts
     | PutTogether

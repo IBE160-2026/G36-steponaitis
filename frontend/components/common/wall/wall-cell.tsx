@@ -13,7 +13,7 @@
 // put together", or nothing with the not-allowed cursor.
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { type KeyboardEvent, type ReactNode, useCallback } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback } from "react";
 
 import type { WallLocation } from "@/lib/api/plans";
 import { GAP_CELL_LABEL, MOVE_HERE, SWAP_OR_PUT_TOGETHER } from "@/lib/copy";
@@ -96,6 +96,8 @@ export type WallCellProps = {
   onFocus: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   onClick: () => void;
+  /** A press on the cell (range marking); a drag binding's own press listener replaces it. */
+  onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
   /** Under a drag binding: whether a press may lift this bin, and the cell's drag state. */
@@ -130,6 +132,7 @@ function CellMarkup({
   onFocus,
   onKeyDown,
   onClick,
+  onPointerDown,
   onPointerEnter,
   onPointerLeave,
   drop,
@@ -161,6 +164,7 @@ function CellMarkup({
         shown && "z-10",
       )}
       style={style}
+      onPointerDown={onPointerDown}
       {...listeners}
       onFocus={onFocus}
       onKeyDown={onKeyDown}

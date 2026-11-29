@@ -1871,6 +1871,26 @@ export interface components {
             type: "remove_best_mark";
         };
         /**
+         * RemoveBestMarks
+         * @description Remove several best-location marks as one change (FR-21).
+         */
+        RemoveBestMarks: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Marks */
+            marks: (components["schemas"]["AisleMark"] | components["schemas"]["LevelMark"] | components["schemas"]["LocationMark"])[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "remove_best_marks";
+        };
+        /**
          * RemoveKeep
          * @description Remove the keep-in-place mark of `part` (FR-32).
          */
@@ -2068,6 +2088,27 @@ export interface components {
              * @enum {string}
              */
             type: "set_best_mark";
+        };
+        /**
+         * SetBestMarks
+         * @description Set several best-location marks as one change (FR-21): a drag over the marking wall.
+         *     All or nothing: one mark that covers no location rejects the whole command.
+         */
+        SetBestMarks: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Marks */
+            marks: (components["schemas"]["AisleMark"] | components["schemas"]["LevelMark"] | components["schemas"]["LocationMark"])[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "set_best_marks";
         };
         /**
          * SetKeep
@@ -3443,7 +3484,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
+                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
             };
         };
         responses: {

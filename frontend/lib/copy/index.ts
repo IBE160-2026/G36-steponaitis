@@ -678,6 +678,14 @@ export function markPreviewText(mark: BestMark, remove: boolean): string {
   return `${remove ? "Unmark" : "Mark"} ${markTarget(mark)}`;
 }
 
+/** A drag over several locations in Single location mode: "Mark 12 locations", "Unmark 1 location". */
+export function markRangePreviewText(count: number, remove: boolean): string {
+  return `${remove ? "Unmark" : "Mark"} ${plural(count, "location", "locations")}`;
+}
+
+/** Beside the Marking mode control in Single location mode on the wall. */
+export const MARK_RANGE_HINT = "Click a location, or drag across several.";
+
 /** The wall grid's accessible name: "Aisle A bin wall". */
 export function wallGridLabel(aisle: string): string {
   return `Aisle ${aisle} bin wall`;

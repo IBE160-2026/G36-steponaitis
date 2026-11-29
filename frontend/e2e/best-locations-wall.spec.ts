@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Locator, type Page, test, toasts } from "./support/test";
 
-import { getJson, postCommand } from "./support/plan-api";
+import { getJson, planVersion, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1 step 4 (Story 10.7; FR-21, FR-29, FR-42, UX-DR14/47): the Best locations step opens as a
 // marking wall. Hover previews the mark, a click or `Enter` sets or removes it, Level mode marks a
 // whole level row, and the rails, frames, BEST tags, marks list and counts redraw from the server's
-// wall view. Runs in Chromium, Firefox and Edge.
+// wall view. In Single location mode a drag across cells marks or unmarks them as one change.
+// Runs in Chromium, Firefox, Edge and WebKit.
 
 type Wall = {
   version: number;
@@ -189,6 +190,140 @@ test("uj1 step 4 marks aisle A and level 1 in all aisles on the wall, then a sin
   await expect(pictureB.locator('[data-best-tag="BEST 1"]')).toHaveCount(0);
   await expect(marks.getByRole("listitem")).toHaveText(["Aisle A", "Level 1 in all aisles"]);
   await expectCounts(main, page, planId);
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Every located cell of the grid with its box on the page, in DOM order. */
+async function cellBoxes(grid: Locator): Promise<{ code: string; box: Box }[]> {
+  return grid.locator("[data-grid-cell]").evaluateAll((cells) =>
+    cells.map((cell) => {
+      const { x, y, width, height } = cell.getBoundingClientRect();
+      return { code: cell.getAttribute("data-grid-cell") ?? "", box: { x, y, width, height } };
+    }),
+  );
+}
+
+const centre = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+/** The codes of the cells a drag between the centres of `from` and `to` touches. */
+function codesBetween(cells: { code: string; box: Box }[], from: Box, to: Box): string[] {
+  const [a, b] = [centre(from), centre(to)];
+  const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  return cells
+    .filter(({ box }) => box.x <= right && box.x + box.width >= left && box.y <= bottom && box.y + box.height >= top)
+    .map((cell) => cell.code);
+}
+
+/** Presses on `from`'s centre and drags to `to`'s centre in steps; the button stays down. */
+async function dragTo(page: Page, from: Box, to: Box) {
+  const [a, b] = [centre(from), centre(to)];
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+}
+
+test("uj1 fr21 a drag in single location mode marks or unmarks every location it covers as one change", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall drag ${randomUUID().slice(0, 8)}`)).id;
+  const version = () => planVersion(request, planId);
+
+  await page.goto(`/plans/${planId}/best-locations?aisle=A`);
+  const main = page.getByRole("main");
+  const grid = main.getByRole("grid", { name: "Aisle A bin wall" });
+  const picture = main.locator('[data-wall-panel="A"]');
+  const preview = main.locator("[data-mark-preview]");
+  const marks = main.getByRole("list", { name: "Best-location marks" });
+  const targets = page.locator("[data-range-target]");
+  await expect(grid).toBeVisible();
+  await expect(main.locator("[data-mark-range-hint]")).toHaveCount(0);
+  await main.getByRole("radiogroup", { name: "Marking mode" }).getByRole("radio", { name: "Single location" }).click();
+  await expect(main.locator("[data-mark-range-hint]")).toHaveText("Click a location, or drag across several.");
+
+  // A block: from the first cell to one in a row below it and some columns to the right.
+  const cells = await cellBoxes(grid);
+  const start = cells[0]!;
+  const below = cells.filter(({ box }) => box.y > start.box.y + 1 && box.x > start.box.x + 1);
+  const nextRow = Math.min(...below.map(({ box }) => box.y));
+  const end = below.filter(({ box }) => box.y === nextRow).sort((a, b) => a.box.x - b.box.x)[2]!;
+  const block = codesBetween(cells, start.box, end.box);
+  expect(block.length).toBeGreaterThanOrEqual(4);
+  expect(block).toContain(start.code);
+  expect(block).toContain(end.code);
+
+  // Down and to the right: the preview counts the block, the release marks it as one version.
+  const before = await version();
+  await dragTo(page, start.box, end.box);
+  await expect(preview).toHaveText(`Mark ${block.length} locations`);
+  await expect(page.locator("[data-mark-range]")).toHaveAttribute("data-mark-range", "mark");
+  await expect(page.locator("[data-range-box]")).toBeVisible();
+  await expect(targets).toHaveCount(block.length);
+  await expect(page.locator("[data-wall-tooltip]")).toHaveCount(0);
+  await page.mouse.up();
+  await expectSaved(page);
+  await expect(targets).toHaveCount(0);
+  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+  for (const code of block) {
+    await expect(picture.locator(`[data-cell="${code}"]`)).toHaveAttribute("data-best", "frame");
+  }
+  expect(await version()).toBe(before + 1);
+  const wall = await wallOf(page, planId, "A");
+  expect(wall.locations.filter((row) => row.location.is_best).map((row) => row.location.code).sort()).toEqual(
+    [...block].sort(),
+  );
+  await expectCounts(main, page, planId);
+
+  // `Esc` cancels a drag: the release changes nothing, and it is not a click on the pressed cell.
+  await dragTo(page, end.box, start.box);
+  await expect(preview).toHaveText(`Unmark ${block.length} locations`);
+  await page.keyboard.press("Escape");
+  await expect(targets).toHaveCount(0);
+  await page.mouse.up();
+  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+  expect(await version()).toBe(before + 1);
+
+  // A click is still a click: it unmarks the one location, and the next drag from an unmarked cell
+  // marks only the locations without their own mark.
+  await grid.locator(`[data-grid-cell="${start.code}"]`).click();
+  await expectSaved(page);
+  await expect(marks.getByRole("listitem")).toHaveCount(block.length - 1);
+  await expect(marks.getByText(`Location ${start.code}`, { exact: true })).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await dragTo(page, start.box, end.box);
+  await expect(preview).toHaveText(`Mark ${start.code}`);
+  await expect(targets).toHaveCount(1);
+  await page.mouse.up();
+  await expectSaved(page);
+  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+
+  // Up and to the left, from a marked cell: the drag unmarks the block as one version.
+  const marked = await version();
+  await dragTo(page, end.box, start.box);
+  await expect(preview).toHaveText(`Unmark ${block.length} locations`);
+  await expect(page.locator("[data-mark-range]")).toHaveAttribute("data-mark-range", "unmark");
+  await page.mouse.up();
+  await expectSaved(page);
+  await expect(main.getByText("No best locations yet.", { exact: false })).toBeVisible();
+  for (const code of block) {
+    await expect(picture.locator(`[data-cell="${code}"]`)).toHaveAttribute("data-best", "none");
+  }
+  expect(await version()).toBe(marked + 1);
+  await expectCounts(main, page, planId);
+
+  // The other modes do not drag: in Whole aisle a press that moves over cells marks nothing. (The
+  // pointer leaves the wall and `Esc` dismisses the focused cell's tooltip, which sits above the run.)
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-wall-tooltip]")).toHaveCount(0);
+  await main.getByRole("radiogroup", { name: "Marking mode" }).getByRole("radio", { name: "Whole aisle" }).click();
+  await dragTo(page, start.box, end.box);
+  await expect(page.locator("[data-mark-range]")).toHaveCount(0);
+  await page.mouse.up();
+  expect(await version()).toBe(marked + 1);
 });
 
 test("uj1 unmarking an aisle on the wall outdates recommendations with View and no Undo", async ({

@@ -87,6 +87,56 @@ def test_fr21_remove_mark_over_http(empty_tables: str) -> None:
     assert plans.require(plan_id).state.best_marks == []
 
 
+def test_fr21_set_and_remove_several_marks_over_http_are_one_version_each(
+    empty_tables: str,
+) -> None:
+    plan_id = _create("Marks", CREATED)
+    # The small import has one location (A-01), so the second mark is its aisle.
+    location = {"kind": "location", "location": "A-01"}
+    marks = [location, AISLE_A]
+
+    def body(type_: str, some: list[dict[str, Any]], base_version: int) -> dict[str, Any]:
+        return {
+            "type": type_,
+            "command_id": str(uuid.uuid4()),
+            "base_version": base_version,
+            "marks": some,
+        }
+
+    with TestClient(create_app()) as client:
+        url = f"/api/plans/{plan_id}/commands"
+        set_ = client.post(url, json=body("set_best_marks", marks, 1), headers=SAME_ORIGIN)
+        removed = client.post(
+            url, json=body("remove_best_marks", [location], 2), headers=SAME_ORIGIN
+        )
+        unknown = client.post(
+            url,
+            json=body(
+                "set_best_marks", [location, {"kind": "location", "location": "ZZ-99-99-99"}], 3
+            ),
+            headers=SAME_ORIGIN,
+        )
+        empty = client.post(url, json=body("set_best_marks", [], 3), headers=SAME_ORIGIN)
+        summary = client.get(f"/api/plans/{plan_id}")
+
+    assert set_.status_code == 200, set_.text
+    assert set_.json() == {
+        "version": 2,
+        "events": [{"type": "mark_set", "mark": mark} for mark in marks],
+    }
+    assert removed.status_code == 200, removed.text
+    assert removed.json() == {
+        "version": 3,
+        "events": [{"type": "mark_removed", "mark": location}],
+    }
+    assert unknown.status_code == 422, unknown.text
+    assert unknown.json()["error"]["message"] == "Location ZZ-99-99-99 does not exist."
+    assert empty.status_code == 422, empty.text
+    assert summary.json()["version"] == 3
+    assert summary.json()["best_locations"] == 1
+    assert plans.require(plan_id).state.best_marks == [AisleMark(aisle="A")]
+
+
 @pytest.mark.parametrize(
     ("mark", "message"),
     [

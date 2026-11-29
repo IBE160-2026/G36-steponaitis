@@ -1,19 +1,41 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AisleTabs, AisleWall, WallGrid, WallTooltip, wallCells } from "@/components/common/wall";
+import {
+  AisleTabs,
+  AisleWall,
+  cellRect,
+  codesInBox,
+  edgeScroll,
+  passedThreshold,
+  RANGE_SCROLL_EDGE,
+  RANGE_SCROLL_STEP,
+  RANGE_THRESHOLD,
+  rangeBox,
+  runTops,
+  WallGrid,
+  WallTooltip,
+  wallCells,
+} from "@/components/common/wall";
 import type { AisleLayout, LayoutCell, LayoutView } from "@/lib/api/imports";
 import type { AisleCounts, BestMark, LocationsView, PlanSummary, WallLocation, WallView } from "@/lib/api/plans";
 import { SAVING_REASON } from "@/lib/commands";
-import { markPreviewText } from "@/lib/copy";
+import { MARK_RANGE_HINT, markPreviewText } from "@/lib/copy";
 import { bestLocationsModeKey } from "@/lib/view-state/storage";
 import { BestLocationsView } from "@/modules/best-locations/best-locations-page";
 import { cellPreview, levelRowBoxes, markingAisle, MarkingWall, wallMarking } from "@/modules/best-locations/marking-wall";
-import { markCommand, markFor, markPreview } from "@/modules/best-locations/marks";
+import {
+  markCommand,
+  markFor,
+  markPreview,
+  rangeCommand,
+  rangePreviewText,
+  rangeTargets,
+} from "@/modules/best-locations/marks";
 
 // Story 10.7 (FR-21, FR-29, FR-42, UX-DR14/47): marking best locations on the wall. Static markup
-// and pure helpers (Vitest has no DOM); hover, click, `Enter`, the toast and the redraw from the
-// refetched view run in a browser in e2e/best-locations-wall.spec.ts.
+// and pure helpers (Vitest has no DOM); hover, click, `Enter`, the drag over several cells, the
+// toast and the redraw from the refetched view run in a browser in e2e/best-locations-wall.spec.ts.
 
 const PLAN = "3f2b8c1e-9a4d-4e2f-8b7a-1c2d3e4f5a6b";
 
@@ -244,6 +266,134 @@ describe("fr21 marking on the wall", () => {
     const hidden = renderToStaticMarkup(<AisleWall layout={aisleLayout("A")} wall={view} showMoves={false} />);
     expect(shown).toContain("data-wall-moves");
     expect(hidden).not.toContain("data-wall-moves");
+  });
+});
+
+describe("fr21 a drag over several locations", () => {
+  const layout = aisleLayout("A");
+  const tops = runTops(layout);
+  const cells = wallCells(layout, wall());
+  const rect = (code: string) => cellRect(layout, tops, cells.find((entry) => entry.code === code)!)!;
+  const middle = (code: string, scale = 1) => {
+    const box = rect(code);
+    return { x: (box.x + box.width / 2) * scale, y: (box.y + box.height / 2) * scale };
+  };
+  const [TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT] = ["A-01-02-01", "A-01-02-02", "A-01-01-01", "A-01-01-02"];
+  const all = wall().locations;
+  const at = (code: string, marks: BestMark[] = []) => located(code, "A", code.split("-")[2] === "02" ? "2" : "1", marks);
+
+  it("fr21_a_press_becomes_a_drag_after_the_threshold", () => {
+    expect(RANGE_THRESHOLD).toBe(4);
+    expect(passedThreshold({ x: 10, y: 10 }, { x: 12, y: 12 })).toBe(false);
+    expect(passedThreshold({ x: 10, y: 10 }, { x: 14, y: 10 })).toBe(true);
+    expect(passedThreshold({ x: 10, y: 10 }, { x: 7, y: 7 })).toBe(true);
+  });
+
+  it("fr21_the_box_spans_the_press_and_the_pointer_in_any_direction", () => {
+    const box = { left: 10, top: 20, width: 30, height: 5 };
+    expect(rangeBox({ x: 10, y: 20 }, { x: 40, y: 25 })).toEqual(box);
+    expect(rangeBox({ x: 40, y: 25 }, { x: 10, y: 20 })).toEqual(box);
+    expect(rangeBox({ x: 10, y: 25 }, { x: 40, y: 20 })).toEqual(box);
+    expect(rangeBox({ x: 40, y: 20 }, { x: 10, y: 25 })).toEqual(box);
+  });
+
+  it("fr21_the_box_covers_every_located_cell_it_touches_in_layout_order", () => {
+    const covered = (from: string, to: string, scale = 1) =>
+      codesInBox(layout, tops, cells, scale, rangeBox(middle(from, scale), middle(to, scale)));
+    expect(covered(TOP_LEFT, TOP_LEFT)).toEqual([TOP_LEFT]);
+    expect(covered(TOP_LEFT, TOP_RIGHT)).toEqual([TOP_LEFT, TOP_RIGHT]);
+    expect(covered(BOTTOM_LEFT, TOP_LEFT)).toEqual([TOP_LEFT, BOTTOM_LEFT]);
+    // A diagonal covers the block, whichever corner it starts in, at any drawn scale.
+    expect(covered(TOP_LEFT, BOTTOM_RIGHT)).toEqual([TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]);
+    expect(covered(BOTTOM_RIGHT, TOP_LEFT)).toEqual([TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]);
+    expect(covered(TOP_RIGHT, BOTTOM_LEFT, 35 / 27)).toEqual([TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]);
+    // A box between the bins touches none; a gap (no location) is never covered.
+    const first = rect(TOP_LEFT);
+    expect(codesInBox(layout, tops, cells, 1, { left: first.x + first.width + 0.5, top: first.y, width: 1, height: 4 })).toEqual([]);
+    const withGap = cells.map((entry) => (entry.code === TOP_RIGHT ? { ...entry, code: null } : entry));
+    expect(codesInBox(layout, tops, withGap, 1, rangeBox(middle(TOP_LEFT), middle(BOTTOM_RIGHT)))).toEqual([
+      TOP_LEFT,
+      BOTTOM_LEFT,
+      BOTTOM_RIGHT,
+    ]);
+  });
+
+  it("fr21_the_wall_scrolls_only_at_an_edge_of_its_box_and_faster_past_it", () => {
+    expect(edgeScroll(300, 100, 500)).toBe(0);
+    expect(edgeScroll(100 + RANGE_SCROLL_EDGE, 100, 500)).toBe(0);
+    expect(edgeScroll(500 - RANGE_SCROLL_EDGE, 100, 500)).toBe(0);
+    expect(edgeScroll(100 + RANGE_SCROLL_EDGE - 2, 100, 500)).toBe(-1);
+    expect(edgeScroll(500 - RANGE_SCROLL_EDGE + 6, 100, 500)).toBe(3);
+    expect(edgeScroll(0, 100, 500)).toBe(-RANGE_SCROLL_STEP);
+    expect(edgeScroll(900, 100, 500)).toBe(RANGE_SCROLL_STEP);
+  });
+
+  it("fr21_a_drag_from_an_unmarked_location_marks_the_ones_without_their_own_mark", () => {
+    const range = rangeTargets(at(TOP_LEFT), all, [LOC, AISLE_A]);
+    expect(range.remove).toBe(false);
+    // BOTTOM_RIGHT has its own mark (LOC); the aisle mark over the others does not count.
+    expect(range.locations.map((entry) => entry.location.code)).toEqual([TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT]);
+    expect(rangePreviewText(range)).toBe("Mark 3 locations");
+    expect(rangeCommand(range)).toEqual({
+      type: "set_best_marks",
+      marks: [TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT].map((location) => ({ kind: "location", location })),
+    });
+  });
+
+  it("fr21_a_drag_from_a_marked_location_unmarks_the_ones_with_their_own_mark", () => {
+    const marks: BestMark[] = [LOC, { kind: "location", location: TOP_LEFT }, LEVEL_1_ALL];
+    const range = rangeTargets(at(BOTTOM_RIGHT, [LOC]), all, marks);
+    expect(range.remove).toBe(true);
+    expect(range.locations.map((entry) => entry.location.code)).toEqual([TOP_LEFT, BOTTOM_RIGHT]);
+    expect(rangePreviewText(range)).toBe("Unmark 2 locations");
+    expect(rangeCommand(range)).toEqual({
+      type: "remove_best_marks",
+      marks: [TOP_LEFT, BOTTOM_RIGHT].map((location) => ({ kind: "location", location })),
+    });
+  });
+
+  it("fr21_a_drag_over_one_location_is_a_click", () => {
+    const mark = rangeTargets(at(BOTTOM_RIGHT), [at(BOTTOM_RIGHT)], []);
+    expect(rangePreviewText(mark)).toBe("Mark A-01-01-02");
+    expect(rangeCommand(mark)).toEqual({ type: "set_best_mark", mark: LOC });
+    const unmark = rangeTargets(at(BOTTOM_RIGHT, [LOC]), [at(BOTTOM_RIGHT, [LOC])], [LOC]);
+    expect(rangePreviewText(unmark)).toBe("Unmark A-01-01-02");
+    expect(rangeCommand(unmark)).toEqual({ type: "remove_best_mark", mark: LOC });
+    expect(rangeCommand({ remove: false, locations: [] })).toBeNull();
+  });
+
+  it("fr21_only_single_location_mode_drags_and_a_release_sends_one_command", () => {
+    const send = vi.fn();
+    const onRangePreview = vi.fn();
+    expect(wallMarking({ mode: "aisle", scope: "aisle", marks: [], send }).range).toBeUndefined();
+    expect(wallMarking({ mode: "level", scope: "all", marks: [], send }).range).toBeUndefined();
+    const range = wallMarking({ mode: "single", scope: "aisle", marks: [LOC], send, onRangePreview }).range!;
+    const targets = range.targets(at(TOP_LEFT), all);
+    expect(targets.locations.map((entry) => entry.location.code)).toEqual([TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT]);
+    range.onPreview?.(targets);
+    expect(onRangePreview).toHaveBeenCalledWith(targets);
+    range.onMark(targets);
+    expect(send.mock.calls).toEqual([
+      [
+        {
+          type: "set_best_marks",
+          marks: [TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT].map((location) => ({ kind: "location", location })),
+        },
+      ],
+    ]);
+  });
+
+  it("fr10_a_released_drag_sends_nothing_while_saving", () => {
+    const send = vi.fn();
+    const range = wallMarking({ mode: "single", scope: "aisle", marks: [], disabledReason: SAVING_REASON, send }).range!;
+    range.onMark(range.targets(at(TOP_LEFT), all));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("fr21_the_drag_hint_shows_only_in_single_location_mode", () => {
+    expect(text(renderWall({ mode: "single" }))).toContain(MARK_RANGE_HINT);
+    expect(text(renderWall({ mode: "level" }))).not.toContain(MARK_RANGE_HINT);
+    expect(text(renderWall())).not.toContain(MARK_RANGE_HINT);
   });
 });
 

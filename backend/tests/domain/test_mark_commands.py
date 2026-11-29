@@ -9,13 +9,16 @@ from pydantic import TypeAdapter, ValidationError
 
 from swp.domain.apply import apply
 from swp.domain.commands import (
+    MAX_MARKS,
     Command,
     CommandContext,
     Event,
     MarkRemoved,
     MarkSet,
     RemoveBestMark,
+    RemoveBestMarks,
     SetBestMark,
+    SetBestMarks,
 )
 from swp.domain.errors import DomainError
 from swp.domain.state import AisleMark, BestMark, LevelMark, LocationMark, PlanState
@@ -118,6 +121,104 @@ def test_fr21_remove_missing_mark_is_noop() -> None:
     assert applied.state == state
 
 
+def _set_many(*marks: BestMark) -> SetBestMarks:
+    return SetBestMarks(command_id=uuid.uuid4(), base_version=1, marks=list(marks))
+
+
+def _remove_many(*marks: BestMark) -> RemoveBestMarks:
+    return RemoveBestMarks(command_id=uuid.uuid4(), base_version=1, marks=list(marks))
+
+
+def test_fr21_set_marks_adds_the_new_ones_in_order_as_one_change() -> None:
+    have = LocationMark(location="A-1-2")
+    state = _state(have)
+    first, second = LocationMark(location="B-2-2"), LocationMark(location="A-1-1")
+
+    applied = apply(state, _set_many(first, have, second, first), CTX, DATA, ANALYSIS)
+
+    assert applied.state.best_marks == [have, first, second]
+    assert applied.events == [MarkSet(mark=first), MarkSet(mark=second)]
+    assert state.best_marks == [have]
+
+
+def test_fr21_set_marks_all_existing_is_noop() -> None:
+    state = _state(LocationMark(location="A-1-1"), AisleMark(aisle="B"))
+
+    applied = apply(
+        state, _set_many(AisleMark(aisle="B"), LocationMark(location="A-1-1")), CTX, DATA, ANALYSIS
+    )
+
+    assert applied.events == []
+    assert applied.state == state
+
+
+def test_fr21_set_marks_one_covering_nothing_rejects_them_all() -> None:
+    state = _state()
+
+    with pytest.raises(DomainError) as raised:
+        apply(
+            state,
+            _set_many(LocationMark(location="A-1-1"), LocationMark(location="X-9-9")),
+            CTX,
+            DATA,
+            ANALYSIS,
+        )
+
+    assert (raised.value.code, raised.value.message) == (
+        "validation_failed",
+        "Location X-9-9 does not exist.",
+    )
+    assert state.best_marks == []
+
+
+def test_fr21_remove_marks_removes_the_existing_ones_as_one_change() -> None:
+    kept = AisleMark(aisle="A")
+    first, second = LocationMark(location="B-1-1"), LocationMark(location="B-2-2")
+    state = _state(first, kept, second)
+
+    applied = apply(
+        state, _remove_many(second, LocationMark(location="X"), first), CTX, DATA, ANALYSIS
+    )
+
+    assert applied.state.best_marks == [kept]
+    assert applied.events == [MarkRemoved(mark=first), MarkRemoved(mark=second)]
+    assert state.best_marks == [first, kept, second]
+
+
+def test_fr21_remove_marks_none_existing_is_noop() -> None:
+    state = _state(AisleMark(aisle="A"))
+
+    applied = apply(state, _remove_many(LocationMark(location="A-1-1")), CTX, DATA, ANALYSIS)
+
+    assert applied.events == []
+    assert applied.state == state
+
+
+@pytest.mark.parametrize("model", [SetBestMarks, RemoveBestMarks])
+def test_fr21_marks_commands_need_one_to_max_marks(
+    model: type[SetBestMarks | RemoveBestMarks],
+) -> None:
+    mark = {"kind": "location", "location": "A-1-1"}
+    base = {"command_id": str(uuid.uuid4()), "base_version": 1}
+
+    assert len(model.model_validate({**base, "marks": [mark] * MAX_MARKS}).marks) == MAX_MARKS
+    with pytest.raises(ValidationError):
+        model.model_validate({**base, "marks": []})
+    with pytest.raises(ValidationError):
+        model.model_validate({**base, "marks": [mark] * (MAX_MARKS + 1)})
+
+
+def test_fr21_set_marks_limits_code_length_and_remove_marks_does_not() -> None:
+    long = {"kind": "location", "location": "L" * (CODE_MAX_LENGTH + 1)}
+    base = {"command_id": str(uuid.uuid4()), "base_version": 1, "marks": [long]}
+
+    with pytest.raises(ValidationError):
+        SetBestMarks.model_validate(base)
+    assert RemoveBestMarks.model_validate(base).marks == [
+        LocationMark(location="L" * (CODE_MAX_LENGTH + 1))
+    ]
+
+
 def test_fr21_level_mark_with_and_without_aisle_are_different_values() -> None:
     state = _state(LevelMark(level="1", aisle=None))
 
@@ -145,6 +246,8 @@ def test_fr10_command_union_is_closed() -> None:
     assert command_types == {
         "set_best_mark",
         "remove_best_mark",
+        "set_best_marks",
+        "remove_best_marks",
         "manual_move",
         "move_parts",
         "put_together",
