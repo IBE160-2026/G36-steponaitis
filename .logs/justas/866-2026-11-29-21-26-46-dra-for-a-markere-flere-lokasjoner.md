@@ -51,5 +51,9 @@ Verifisert:
   - Kjøring 2 (23,6 min): `front-page.spec.ts:71` i WebKit, etter **Log out** sto siden på `/login` i stedet for `/`. Besto 8 av 8 med `--repeat-each=8`.
   - Den nye dragtesten besto i alle fire nettlesere i begge kjøringene. En tredje full kjøring gikk da commiten ble laget; resultatet føres under.
 
+**Tredje e2e-kjøring (kl. 21:36):** `npm run e2e` i fire nettlesere: 616 bestått, 0 feilet, 0 flaky, 0 hoppet over (23,8 min). Porten er dermed ren for `64fd4cc`; de to enkeltfeilene i kjøring 1 og 2 kom ikke igjen.
+
+**CI (kl. 21:47):** Justas ba meg sjekke CI. Kjøring 46306544647 (`64fd4cc`) og 46306616589 (`e6e335d`, med loggen) er grønne i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend (OpenAPI-diff, ESLint, typecheck, Vitest) og Playwright i Chromium.
+
 ### Åpne punkter
-- e2e-porten i fire nettlesere er ustabil under full kjøring: `manual-move.spec.ts:192` (Chromium, `ECONNRESET` på et API-kall) og `front-page.spec.ts:71` (WebKit, **Log out** ender på `/login` i stedet for `/`) feilet én gang hver i to fulle kjøringer og består alene. Ikke undersøkt om Log out-feilen er et kappløp i appen som en bruker kan treffe i Safari.
+- e2e-porten i fire nettlesere er ustabil under full kjøring: `manual-move.spec.ts:192` (Chromium, `ECONNRESET` på et API-kall) og `front-page.spec.ts:71` (WebKit, **Log out** ender på `/login` i stedet for `/`) feilet én gang hver i to fulle kjøringer og består alene (tredje kjøring var ren). Ikke undersøkt om Log out-feilen er et kappløp i appen som en bruker kan treffe i Safari.
