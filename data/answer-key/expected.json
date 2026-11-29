@@ -114,8 +114,8 @@
       "note": "0500 is kept in place: no recommendation and no 'no space'. 8100-8300 is blocked by the rule 3 loop limit."
     },
     { "step": 14, "action": "apply", "part": "1200", "expect_move": { "from": "B-01-01-02", "to": "A-01-01-01", "rule": 1, "round": 2 } },
-    { "step": 15, "action": "undo", "expect": "1200 back in B-01-01-02; recommendations of run 2 for 1200, 10240, 2400 and 8400 are all outdated" },
-    { "step": 16, "action": "undo", "expect": "0100 back in A-01-01-01 (its round 1 move is gone); current round stays 2" },
+    { "step": 15, "action": "undo", "expect": "1200 back in B-01-01-02; the undone move was made after run 2, so the recommendations of run 2 for 1200, 10240, 2400 and 8400 are all open again" },
+    { "step": 16, "action": "undo", "expect": "0100 back in A-01-01-01 (its round 1 move is gone); current round stays 2; the undone move is older than run 2, so the recommendations of run 2 are all outdated" },
     { "step": 17, "action": "manual_move", "part": "0100", "from": "A-01-01-01", "to": "C-01-03-02", "expect_move": { "rule": "Manual", "round": 2 } },
     { "step": 18, "action": "manual_move", "part": "0100", "from": "C-01-03-02", "to": "B-01-03-02", "expect_move": { "from": "A-01-01-01", "to": "B-01-03-02", "rule": "Manual", "round": 2 }, "note": "combined with step 17 (FR-34): one move, not two" },
     {

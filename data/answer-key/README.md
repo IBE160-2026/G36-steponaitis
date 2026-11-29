@@ -69,7 +69,7 @@ The 6100–6200 pair has 4 real jobs and three traps, each of which would make i
 1. **Run 1 (round 1).** Aisle A has one empty best location (`A-01-01-03`, which only has the zero-stock row). Rule 1 gives it to 1100, which has the most picks. 1200, 10240 and 2400 get "no space". Rule 2 moves 4400, 9000, 0100 and 0500 out of A, to the first empty locations in B. Rule 3 gives 8100, 8500 and 3050.
 2. **Planner, round 1.** Applies 1100. Makes manual moves: 9300 into 1100's emptied location, then 9100 and 9200 swap places. Marks 0500 "keep in place". Applies the rule 3 recommendations, then 4400 and 9000, and 0100 last.
 3. **Run 2 (round 2).** Rule 1 fills the best locations that rule 2 freed: 1200 → A-01-01-01, 10240 → A-01-01-02, 2400 → A-01-03-02. Rule 3 now moves 8400 to its partner. 0500 is left alone.
-4. **Undo after a later run** (the PRD addendum's sequence). Apply 1200, undo it, then undo 0100's round 1 move. Every run 2 recommendation is now outdated. 0100 is moved by hand to C-01-03-02 and then on to B-01-03-02 in round 2. The two moves combine into one Manual move, A-01-01-01 → B-01-03-02.
+4. **Undo after a later run** (the PRD addendum's sequence). Apply 1200 and undo it: that move was made after run 2, so run 2's recommendations are open again. Then undo 0100's round 1 move: it is older than run 2, so every run 2 recommendation is now outdated. 0100 is moved by hand to C-01-03-02 and then on to B-01-03-02 in round 2. The two moves combine into one Manual move, A-01-01-01 → B-01-03-02.
 5. **Run 3 (round 3)** gives the same four recommendations as run 2, and Apply all applies them.
 
 ## Move list (14 lines, 3 rounds)
