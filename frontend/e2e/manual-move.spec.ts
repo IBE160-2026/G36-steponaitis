@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type APIRequestContext, expect, type Locator, type Page, test, toasts } from "./support/test";
+import { type APIRequestContext, expect, type Locator, type Page, pressTab, test, toasts } from "./support/test";
 
 import { type Detail, enterTarget, getJson, locationRows, planVersion, type RosterRow } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
@@ -40,7 +40,7 @@ async function emptyTarget(request: APIRequestContext, planId: string, skip: str
 async function tabTo(page: Page, target: Locator, max = 40) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await pressTab(page);
   }
   await expect(target).toBeFocused();
 }
@@ -213,7 +213,7 @@ test("uj1 fr51 a manual move to an occupied location asks swap or put together",
   await expect(dialog).toBeVisible();
   expect(await planVersion(request, planId)).toBe(before);
   // Tab reaches Swap first; Enter swaps the two parts as two manual moves.
-  await page.keyboard.press("Tab");
+  await pressTab(page);
   await expect(dialog.getByRole("button", { name: "Swap", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(

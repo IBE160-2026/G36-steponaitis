@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type APIRequestContext, expect, test, toasts } from "./support/test";
+import { type APIRequestContext, expect, pressTab, test, toasts } from "./support/test";
 
 import { getJson, planVersion } from "./support/plan-api";
 import { plural, type RecRow, type RecView, RULES, visibleOpen } from "./support/recommendations";
@@ -272,10 +272,10 @@ test("uj1 wall crops in the recommendation detail, show on the wall and the plan
   const link = detail.getByRole("link", { name: "Show on the Locations wall" });
   await link.focus();
   for (let i = 0; i < 6; i += 1) {
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     await expect(keyButtons.nth(i)).toBeFocused();
   }
-  await page.keyboard.press("Tab");
+  await pressTab(page);
   await expect(detail.getByRole("button", { name: "Apply", exact: true })).toBeFocused();
   await expect(detail.getByText("No moves in the planning copy yet.")).toBeVisible();
 

@@ -48,12 +48,12 @@ Checks:
 | TypeScript typecheck | `npm run typecheck` |
 | Tests (pytest and Vitest) | `npm test` |
 | Requirement traceability (SM-7) | `npm run trace` |
-| End-to-end, all browsers (Playwright: Chromium, Firefox, Edge) | `npm run e2e` |
+| End-to-end, all browsers (Playwright: Chromium, Firefox, Edge, WebKit) | `npm run e2e` |
 | End-to-end, Chromium only (what CI runs) | `npm run e2e -- --project=chromium` |
 | End-to-end, production-like build with the demo on (Chromium, also in CI) | `npm run e2e:production` |
 | End-to-end against the public deployment, after a deploy (Chromium, by hand only) | `npm run e2e:public` |
 
-Before the first end-to-end run, install the browsers once: `npx --workspace frontend playwright install chromium firefox`. The Edge project uses the installed Microsoft Edge; if it is missing, install it from https://www.microsoft.com/edge or with `npx --workspace frontend playwright install msedge`. Playwright builds and starts the app itself on port 3000 (stop `npm run dev` first) against `backend/var/e2e.db`, which is deleted each time Playwright starts the server itself (a server already running on port 3000 is reused as it is).
+Before the first end-to-end run, install the browsers once: `npx --workspace frontend playwright install chromium firefox webkit` (WebKit is Safari's engine). The Edge project uses the installed Microsoft Edge; if it is missing, install it from https://www.microsoft.com/edge or with `npx --workspace frontend playwright install msedge`. Playwright builds and starts the app itself on port 3000 (stop `npm run dev` first) against `backend/var/e2e.db`, which is deleted each time Playwright starts the server itself (a server already running on port 3000 is reused as it is).
 
 CI (`.github/workflows/ci.yml`) runs these same checks on every push, plus `tests/app` against Postgres 17. To run that locally, start Postgres (for example `docker run -d --name swp-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=swp_test -p 55432:5432 postgres:17`) and run `uv run --directory backend --locked pytest tests/app --database-url postgresql://postgres:postgres@localhost:55432/swp_test`; without `--database-url`, `tests/app` uses a temporary SQLite file. `docker run -d` returns before Postgres is ready, so wait until `docker exec swp-pg pg_isready` succeeds before running pytest, and remove the container afterwards with `docker rm -f swp-pg`.
 
@@ -170,7 +170,7 @@ A step-by-step walk through milestone 2 (Epics 1–12) on the synthetic files in
     npm run typecheck
     npm test
     npm run trace
-    npx --workspace frontend playwright install chromium firefox   # once; Edge as above
+    npx --workspace frontend playwright install chromium firefox webkit   # once; Edge as above
     npm run e2e
     npm run e2e:production
     ```

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "./support/test";
+import { expect, isSafari, test } from "./support/test";
 
 import { type Occupancy, occupancyLine } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
@@ -83,10 +83,12 @@ test("uj1 reads the locations table with occupancy, filters it and opens a locat
   await expect(targetRow).toHaveAttribute("tabindex", "0");
   await expect(targetRow).toBeInViewport();
 
-  // The focus happens once per `loc`: a filter that keeps the row shown leaves focus on the button.
+  // The focus happens once per `loc`: a filter that keeps the row shown leaves focus on the button
+  // (Safari does not focus a clicked button; there the row must only not take the focus back).
   const allOccupancy = main.getByRole("group", { name: "Filter by occupancy" }).getByRole("button", { name: "All" });
   await allOccupancy.click();
-  await expect(allOccupancy).toBeFocused();
+  if (!isSafari(page)) await expect(allOccupancy).toBeFocused();
+  await expect(targetRow).not.toBeFocused();
 
   // Unknown aisle and location: all aisles, nothing focused.
   await page.goto(`/plans/${planId}/locations?aisle=Z&mode=list&loc=nope`);

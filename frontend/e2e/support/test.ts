@@ -108,6 +108,23 @@ export const expect = new Proxy(baseExpect, {
 });
 
 /**
+ * Whether the page runs in Safari's engine on macOS (the `webkit` project). Safari there leaves
+ * buttons and links out of the plain Tab order (Option+Tab reaches every control) and does not
+ * give a button or link the focus on a mouse click. Both are Safari's own behaviour, not the app's.
+ */
+export function isSafari(page: Page): boolean {
+  return page.context().browser()?.browserType().name() === "webkit" && process.platform === "darwin";
+}
+
+/**
+ * Presses Tab (or Shift+Tab) to reach the next (previous) control, buttons and links included:
+ * Option+Tab in Safari, plain Tab elsewhere. Use it when the target is a button or a link.
+ */
+export async function pressTab(page: Page, { shift = false }: { shift?: boolean } = {}): Promise<void> {
+  await page.keyboard.press(`${isSafari(page) ? "Alt+" : ""}${shift ? "Shift+" : ""}Tab`);
+}
+
+/**
  * The toast list (sonner's `[data-sonner-toaster]`). Look toasts up here rather than with a
  * page-wide `page.getByText`: on the Parts and Locations pages one page-wide text or role query
  * takes about 0.5 s in Firefox, on the page's main thread.

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "./support/test";
+import { expect, type Page, pressTab, test } from "./support/test";
 
 // UJ-1: the planner opens the app shell with no plan open (Story 1.4, UX-DR1/2/4/6/57/58).
 // `/` redirects to a plan since Story 1.9, so these open New Plan, which has no plan.
@@ -94,21 +94,21 @@ test.describe("uj1 opens the app shell with the eight-step flow bar", () => {
     await page.goto("/plans/new");
     await expect(page.getByRole("heading", { name: "New Plan" })).toBeVisible();
 
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     const skip = page.getByRole("link", { name: "Skip to content" });
     await expect(skip).toBeFocused();
     expect(await skip.evaluate((el) => getComputedStyle(el).boxShadow)).toBe(
       "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(27, 30, 34) 0px 0px 0px 4px",
     );
 
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     const home = page.getByRole("link", { name: "Smart Warehouse Planner" });
     await expect(home).toBeFocused();
     expect(await home.evaluate((el) => getComputedStyle(el).boxShadow)).toBe(
       "rgb(20, 23, 25) 0px 0px 0px 2px, rgb(255, 255, 255) 0px 0px 0px 4px",
     );
 
-    await page.keyboard.press("Shift+Tab");
+    await pressTab(page, { shift: true });
     await expect(skip).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator("#content")).toBeFocused();

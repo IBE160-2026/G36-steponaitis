@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { expect, type Page, test } from "./support/test";
+import { expect, isSafari, type Page, test } from "./support/test";
 
 // UJ-1: the planner creates a plan from the three exports (Story 1.8; FR-1, FR-3, FR-4, UX-DR19/20).
 
@@ -39,12 +39,18 @@ test.describe("uj1 new plan", () => {
     const posts: string[] = [];
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/api/plans", async (route) => {
-      if (route.request().method() === "POST") {
-        posts.push(route.request().url());
-        await held;
-      }
-      await route.continue();
+    // Holding the upload shows the page while it is busy. Playwright's WebKit cannot hold an upload:
+    // a held multipart request is sent on with empty files (the server answers 422), so in the
+    // webkit project the upload runs unheld and the busy page is checked by the other browsers.
+    const hold = !isSafari(page);
+    if (hold) {
+      await page.route("**/api/plans", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+      });
+    }
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/plans") posts.push(request.url());
     });
 
     await openNewPlan(page);
@@ -55,14 +61,16 @@ test.describe("uj1 new plan", () => {
     await expect(tile(page, "inventory")).toContainText("Inventory.xlsx");
 
     await newPlanButton(page).click();
-    await expect(newPlanButton(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByRole("status").filter({ hasText: /Uploading 3 files|Checking files/ })).toBeVisible();
-    await newPlanButton(page).click({ force: true });
-    await expect(page.getByLabel("Plan name")).toBeDisabled();
-    for (const label of ["Locations", "Inventory", "Transactions"]) {
-      await expect(page.getByLabel(label, { exact: true })).toBeDisabled();
+    if (hold) {
+      await expect(newPlanButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(page.getByRole("status").filter({ hasText: /Uploading 3 files|Checking files/ })).toBeVisible();
+      await newPlanButton(page).click({ force: true });
+      await expect(page.getByLabel("Plan name")).toBeDisabled();
+      for (const label of ["Locations", "Inventory", "Transactions"]) {
+        await expect(page.getByLabel(label, { exact: true })).toBeDisabled();
+      }
+      release();
     }
-    release();
 
     await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}\/overview$/, { timeout: 30_000 });
     await expect(page.getByText("Demo created. Data as of 2026-09-30.")).toBeVisible();

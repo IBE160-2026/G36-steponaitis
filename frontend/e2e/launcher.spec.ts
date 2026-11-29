@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { gridButton, launcher, planReady, searchField, STEPS } from "./support/launcher";
 import { getJson, planVersion, type RosterRow } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
-import { type APIRequestContext, expect, test, toasts } from "./support/test";
+import { type APIRequestContext, expect, pressTab, test, toasts } from "./support/test";
 
 // UJ-8 (Story 6.5; UX-DR7, UX-DR8): the planner opens the launcher from the keyboard or the grid
 // button, reads the flow map, and jumps to a step, runs an action or opens another saved plan.
@@ -137,7 +137,7 @@ test.describe("uj8 launcher", () => {
     await expect(rec.getByText("Round 0 · 0 to apply")).toBeVisible();
     await expect(rec.getByRole("button")).toHaveCount(0);
     await expect(launcher(page).getByRole("button", { name: /^Run round/ })).toHaveCount(0);
-    for (let i = 0; i < 6; i += 1) await page.keyboard.press("Tab");
+    for (let i = 0; i < 6; i += 1) await pressTab(page);
     await expect(rec.getByRole("link", { name: /REC/ })).toBeFocused();
 
     // Ctrl+K in the open drawer returns to the search field; the action is found there.

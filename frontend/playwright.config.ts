@@ -33,6 +33,9 @@ export default defineConfig({
         launchOptions: { args: process.platform === "darwin" ? ["--disable-gpu"] : [] },
       },
     },
+    // Safari's engine. Safari does not focus a button or link on a mouse click and leaves links
+    // out of the Tab order (Option+Tab reaches them): `e2e/support/test.ts` has helpers for both.
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
     // A production build (`next build` + `next start`) and a multi-worker backend: dev-mode React
