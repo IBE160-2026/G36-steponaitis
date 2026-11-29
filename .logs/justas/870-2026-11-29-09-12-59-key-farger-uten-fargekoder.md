@@ -1,0 +1,30 @@
+# Key-farger: ingen fargekoder, åtte forskjellige farger
+
+## 2026-11-29 kl. 09:12 — Justas
+
+### Oppgave
+Justas mente at fargepopoveren i Key viser for mye: fargekoder skal ikke vises, og all informasjon om fargekoder skulle fjernes. Antall fargevalg skulle være det samme (åtte), men valgene skulle være helt forskjellige farger, ikke åtte nyanser som ligner på hverandre.
+
+### Plan
+- Fjerne alt som viser eller ber om en fargekode i popoveren: hex-feltet «Colour code», feilteksten «Enter a colour as #RRGGBB» og hex-koden i Default-brikken.
+- Bytte de åtte nyansene per oppføring med åtte forskjellige farger: oppføringens egen standardfarge først, deretter de samme sju i alle popovere (oransje, brun, lime, teal, cyan, magenta, rosa).
+- Min tolkning: nettleserens egen fargevelger beholdes (nå merket «Other colour»), siden den velger en farge og ikke viser en kode i appen. Advarslene (kontrast og ΔE) er ikke fargekoder og er uendret.
+- Oppdatere enhetstester, e2e og planleggingsdokumentene, og kjøre hele e2e-porten.
+- Forrige økt: [871 launcher-rec-kolonne-uten-handlinger](871-2026-11-29-08-15-16-launcher-rec-kolonne-uten-handlinger.md).
+
+### Resultat
+Ikke committet (Justas ba ikke om commit); endringene ligger i arbeidskopien.
+
+- `frontend/lib/colours/presets.ts`: ny `SHARED_PRESETS` (`#D87015` oransje, `#B28253` brun, `#73991B` lime, `#169D94` teal, `#1795CC` cyan, `#D160C8` magenta, `#EC5683` rosa). `COLOUR_PRESETS[oppføring]` er nå standardfargen pluss disse sju. Fargene er regnet ut slik at hver av de sju består kontrastsjekken for alle seks oppføringer (luminans ca. 0,26), og slik at alle forhåndsvalg er minst ΔE 30 fra hverandre og fra de fem andre standardfargene. Med de andre fargene på standard gir derfor ingen forhåndsvalg en advarsel.
+- `frontend/components/common/wall/colour-popover.tsx`: hex-feltet, feilteksten og `text`/`onText` er fjernet. Default-brikken viser bare fargeprikken og «Default». Fargevelgeren står under den med teksten «Other colour». Fokus starter på gjeldende forhåndsvalg, eller på det første når fargen ikke er et av de åtte (før: hex-feltet). Advarslene er knyttet til fargevelgeren med `aria-describedby`.
+- `frontend/lib/copy/index.ts`: radioene heter «Default», «Orange», «Brown», «Lime», «Teal», «Cyan», «Magenta», «Pink» (før «Slow-moving shade 3 of 8»); gruppen heter «Slow-moving colours»; fargevelgeren «Slow-moving, other colour». `COLOUR_CODE_LABEL`, `HEX_INVALID`, `presetName` og `COLOUR_PRESET_COUNT` er fjernet.
+- Tester: `frontend/tests/fr42_colours.test.ts` (standard først og de sju delte, ΔE ≥ 30 innbyrdes og mot andre standardfarger, hver delt farge består alle oppføringers sjekk), `frontend/tests/fr42_key_colour_popover.test.tsx` (ny test: popoveren har ingen fargekode og ikke noe tekstfelt), `frontend/e2e/key-colours.spec.ts`, `frontend/e2e/user-journeys.spec.ts` (UJ-4 velger Teal; feilstien bruker fargevelgeren) og `frontend/e2e/support/colours.ts` (`TEAL` erstatter `SHADE_6`).
+- Planleggingsdokumenter: `DESIGN.md` (`colour-presets`, `default-chip`, ny `picker` i stedet for `hex-field`, komponentteksten, og en linje om at components sheet 1 fortsatt tegner den gamle popoveren), `EXPERIENCE.md` (popoverbeskrivelsen, UJ-4 og avklaring 9), `epics.md` (UX-DR49, Story 11.1 og 11.3) og `epic-11-context.md`. `spec-11-1` og `spec-11-3` er ikke endret (historikk).
+- Popoveren er sett på skjermbilder i Chromium (Slow-moving, Best location, Selected og en mørk farge med advarsel).
+
+Verifisert: `npm run test:web` 807 bestått; `npm run typecheck` og `npm run lint` rene; `npm run e2e` (chromium, firefox, msedge) 456 bestått, 0 feilet, 0 flaky, 0 hoppet over. Backend er ikke endret, så pytest og Python-lint ble ikke kjørt.
+
+Merknad fra testingen: Playwright i Firefox krasjet siden på `radios.evaluateAll(...)` i den nye testen (tre av tre ganger). Sjekken av radionavnene bruker nå `toHaveAccessibleName` per radio, og testen består i alle tre nettlesere.
+
+### Åpne punkter
+- Nettleserens fargevelger («Other colour») er beholdt. Dialogen den åpner er nettleserens egen og kan vise hex- og RGB-felt som appen ikke styrer; avgjør om fargevelgeren også skal fjernes, slik at bare de åtte fargene kan velges.
