@@ -43,5 +43,7 @@ Verifisert: `npm test` (pytest 1279 bestått, 2 hoppet over som før; Vitest 808
 
 **Commit og push (kl. 11:45):** Justas ba meg committe og pushe. `c0ef98c` «feat(manual-move): a manual move to an occupied location asks Swap or Put together» inneholder kode, tester og dokumenter (17 filer) og er pushet til `main` (`2598d46..c0ef98c`), sammen med loggcommiten.
 
+**CI (kl. 12:01):** kjøring 46253475956 (`c0ef98c`) og 46253492593 (`fb43f6e`, med loggen) er grønne i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium.
+
 ### Åpne punkter
 Ingen.
