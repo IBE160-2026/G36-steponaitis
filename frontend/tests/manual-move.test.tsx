@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  asksOccupied,
   CHECKING,
   confirmReason,
   effectLine,
@@ -141,10 +142,10 @@ describe("fr33 preview drives the dialog", () => {
     expect(effectLine(preview({}), "9300", "C-01-01-01")).toBe("to an empty location");
     expect(
       effectLine(preview({ target: "occupied", target_parts: [target("9100")] }), "9200", "C-01-01-01"),
-    ).toBe("to an occupied location: 9100 stays there too");
+    ).toBe("to an occupied location: 9100 is there");
     expect(
       effectLine(preview({ target: "occupied", target_parts: [target("9100"), target("9150")] }), "9200", "C-01-01-01"),
-    ).toBe("to an occupied location: 9100, 9150 stay there too");
+    ).toBe("to an occupied location: 9100, 9150 are there");
     expect(
       effectLine(preview({ effect: { kind: "adds_to_stock" }, target: "occupied", target_parts: [target("0100")] }), "0100", "X"),
     ).toBe("to an occupied location: stock is added together");
@@ -157,6 +158,19 @@ describe("fr33 preview drives the dialog", () => {
     expect(
       effectLine(preview({ allowed: false, refusal_message: "No.", effect: null, target: "none" }), "1", "X"),
     ).toBeNull();
+  });
+
+  it("fr51_an_allowed_move_to_an_occupied_location_asks_swap_or_put_together", () => {
+    // Empty target: Move is sent at once. Occupied and allowed: the dialog asks instead of Move.
+    expect(asksOccupied(preview({}))).toBe(false);
+    expect(asksOccupied(preview({ target: "occupied", target_parts: [target("9100")] }))).toBe(true);
+    // The part's own stock at the target and an FR-34 move back count as occupied too (as on a drop).
+    expect(asksOccupied(preview({ effect: { kind: "adds_to_stock" }, target: "occupied", target_parts: [target("0100")] }))).toBe(true);
+    expect(asksOccupied(preview({ effect: { kind: "removes_move", move_number: 4 }, target: "occupied", target_parts: [target("9100")] }))).toBe(true);
+    // A refused move, a code that is no location and a preview still loading never ask.
+    expect(asksOccupied(preview({ allowed: false, refusal_message: "No.", effect: null, target: "occupied" }))).toBe(false);
+    expect(asksOccupied(preview({ allowed: false, refusal_message: "No.", effect: null, target: "none" }))).toBe(false);
+    expect(asksOccupied(null)).toBe(false);
   });
 
   it("fr33_effect_line_is_linked_to_the_field", () => {

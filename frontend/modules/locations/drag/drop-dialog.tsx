@@ -10,10 +10,11 @@
 import { useId } from "react";
 
 import { Button } from "@/components/common/button";
+import { checkedInOrder, PartCheckboxes, useCheckedParts } from "@/components/common/occupied-choice";
 import type { WallPart } from "@/lib/api/plans";
 import { CHOOSE_PART_TO_MOVE, dropDialogTitle, partsToMoveFrom } from "@/lib/copy";
 
-import { checkedInOrder, DropPopover, PartCheckboxes, useCheckedParts } from "./drop-popover";
+import { DropPopover } from "./drop-popover";
 
 /** Why Move cannot be pressed (saving first, then nothing checked), or undefined. */
 export function dropMoveReason(checkedCount: number, savingReason: string | undefined): string | undefined {

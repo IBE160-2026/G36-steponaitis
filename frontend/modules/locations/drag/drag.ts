@@ -6,7 +6,7 @@ import { moveToast } from "@/components/common/manual-move-dialog";
 import type { WallDropHint } from "@/components/common/wall";
 import { type CommandEvent, type MovePreview, planMovePreviewKey, type WallPart } from "@/lib/api/plans";
 import { moveEventStep } from "@/lib/commands/undo";
-import { movedPartsToast, swappedToast } from "@/lib/copy";
+import { movedPartsToast } from "@/lib/copy";
 
 /** The half of a bin's label the press landed on (a split label holds two parts). */
 export type PointerHalf = "left" | "right";
@@ -89,15 +89,4 @@ export function dragMoveToast(events: readonly CommandEvent[], drop: { from: str
   if (moves.length <= 1) return moveToast(events);
   const round = moveEventStep(moves[0])?.round ?? 0;
   return movedPartsToast(moves.length, drop.from, drop.to, round);
-}
-
-/**
- * A confirmed swap's toast from its `swap_made` event: "Swapped <from> ↔ <to> · N manual moves,
- * round R.", N counting only the swap's legs that stand as their own move (an FR-34 combined or
- * removed leg is not counted, so N can be 1 or 0). Null without a `swap_made`.
- */
-export function swapToast(events: readonly CommandEvent[]): string | null {
-  const swap = events.find((event) => event.type === "swap_made");
-  if (swap?.type !== "swap_made") return null;
-  return swappedToast(swap.from_location, swap.to_location, swap.move_numbers.length, swap.round);
 }

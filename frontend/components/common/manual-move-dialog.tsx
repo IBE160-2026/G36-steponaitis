@@ -5,10 +5,14 @@
 // (GET /api/plans/{id}/moves/preview) drives the dialog: it says whether the move is allowed, the
 // refusal sentence and the effect; the client never computes occupancy or the move's effect
 // (AD-3). The to-location field is an ARIA combobox over the Locations file codes in server order
-// (AD-14). Confirm sends `manual_move` through lib/commands; a confirmed move closes the dialog and
-// a toast names it. Shared: the part panel, the recommendation detail and the wall's pinned
-// tooltip (Story 10.3) open it; `ManualMoveAction` is the button plus dialog for a part by number,
-// with the from-location optionally preselected.
+// (AD-14). A manual move follows the drag's rules (FR-51): to an empty location, Move sends
+// `manual_move` at once; to an occupied one the dialog asks the shared occupied question instead of
+// Move ("<to> is occupied": Swap / Put together / Cancel, with the parts to move back when the
+// target holds several, components/common/occupied-choice) and sends `swap` or `put_together` for
+// the dialog's part. All through lib/commands; a confirmed move closes the dialog and a toast names
+// it. Shared: the part panel, the recommendation detail and the wall's pinned tooltip (Story 10.3)
+// open it; `ManualMoveAction` is the button plus dialog for a part by number, with the
+// from-location optionally preselected.
 
 import { Dialog } from "radix-ui";
 import {
@@ -24,6 +28,13 @@ import {
 
 import { Button } from "@/components/common/button";
 import { Input, InputError } from "@/components/common/input";
+import {
+  initialBackParts,
+  OccupiedDialogBody,
+  type OccupiedPart,
+  swapToast,
+  useCheckedParts,
+} from "@/components/common/occupied-choice";
 import { showsLoadError } from "@/components/common/plan-status";
 import { showToast } from "@/components/common/toast";
 import {
@@ -35,6 +46,7 @@ import {
   usePlanPart,
 } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
+import type { CommandBody } from "@/lib/commands/client";
 import { LOADING_PART, RULE_LABELS } from "@/lib/copy";
 import { moveEventStep, moveUndoAction } from "@/lib/commands/undo";
 import { cn } from "@/lib/utils";
@@ -85,6 +97,11 @@ export function locationCode(codes: readonly string[], typed: string): string {
   return codes.find((code) => code.toUpperCase() === upper) ?? trimmed;
 }
 
+/** Whether an allowed move goes to an occupied location: the dialog then asks Swap or Put together. */
+export function asksOccupied(preview: MovePreview | null): preview is MovePreview {
+  return preview !== null && preview.allowed && preview.target === "occupied";
+}
+
 /** The sentence under the field for an allowed preview (null when refused or without an effect). */
 export function effectLine(preview: MovePreview, part: string, to: string): string | null {
   if (!preview.allowed || preview.effect === null) return null;
@@ -92,7 +109,7 @@ export function effectLine(preview: MovePreview, part: string, to: string): stri
     case "new": {
       if (preview.target !== "occupied") return "to an empty location";
       const parts = preview.target_parts.map((target) => target.part);
-      const verb = parts.length >= 2 ? "stay there too" : "stays there too";
+      const verb = parts.length >= 2 ? "are there" : "is there";
       return `to an occupied location: ${parts.join(", ")} ${verb}`;
     }
     case "adds_to_stock":
@@ -334,6 +351,7 @@ function ManualMoveForm({
   // While a confirmed move refetches the plan, keep showing the preview it was sent with.
   const [sentWith, setSentWith] = useState<MovePreview | null>(null);
   const fromSelect = useId();
+  const choice = useRef<HTMLDivElement>(null);
 
   const { sendWithEvents, disabledReason: savingReason } = usePlanCommands(planId);
   const locations = usePlanLocations(planId);
@@ -356,6 +374,19 @@ function ManualMoveForm({
   const shown = sentWith ?? current;
   const reason = confirmReason({ savingReason, to, preview: shown, previewError });
   const removes = shown?.allowed === true && shown.effect?.kind === "removes_move";
+  // An occupied target asks Swap or Put together in place of Move, once the move itself is allowed.
+  const occupied = to.trim() !== "" && asksOccupied(shown) ? shown : null;
+  // The part as the occupied question's from side: its stock at the from-location from the table.
+  const moved: OccupiedPart = {
+    part,
+    description: detail.description,
+    movement_class: detail.movement_class,
+    stock:
+      locations.data?.locations
+        .find((row) => row.location.code === from)
+        ?.contents.find((held) => held.part === part)?.stock ?? detail.total_stock,
+    kept_in_place: detail.kept_in_place,
+  };
   const error = shown && !shown.allowed ? shown.refusal_message : previewError;
   const effect = shown ? effectLine(shown, part, target) : null;
 
@@ -372,21 +403,33 @@ function ManualMoveForm({
     setHighlight(-1);
   }
 
-  async function confirm() {
-    if (reason !== undefined || shown === null) return;
+  /** Sends the move's command; a confirmed one closes the dialog and toasts with the Undo of its last move. */
+  async function send(command: CommandBody, toast: (events: readonly CommandEvent[]) => string | null) {
+    if (shown === null) return;
     setSentWith(shown);
-    const result = await sendWithEvents({ type: "manual_move", part, from, to: target });
+    const result = await sendWithEvents(command);
     // A second press while the first send is pending: leave the first send's state alone.
     if (result.outcome === "busy") return;
     if (result.outcome === "confirmed") {
       onDone();
-      const message = moveToast(result.events);
-      const moved = result.events.find((event) => moveEventStep(event) !== undefined);
-      if (message) showToast(message, { action: moved && moveUndoAction(moved, sendWithEvents, showToast) });
+      const message = toast(result.events);
+      const last = result.events.filter((event) => moveEventStep(event) !== undefined).at(-1);
+      if (message) showToast(message, { action: last && moveUndoAction(last, sendWithEvents, showToast) });
     } else {
       // The flow already toasted and refetched; the dialog stays open on the new preview.
       setSentWith(null);
     }
+  }
+
+  async function confirm() {
+    if (reason !== undefined || shown === null) return;
+    if (occupied !== null) {
+      // Neither Swap nor Put together is the default: Enter moves to the question, never answers it.
+      const group = choice.current;
+      (group?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? group)?.focus();
+      return;
+    }
+    await send({ type: "manual_move", part, from, to: target }, moveToast);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -459,14 +502,82 @@ function ManualMoveForm({
         error={to.trim() === "" ? null : error}
         effect={effect}
       />
-      <div className="flex flex-wrap justify-end gap-2">
-        <Dialog.Close asChild>
-          <Button variant="tertiary">Cancel</Button>
-        </Dialog.Close>
-        <Button variant="primary" disabledReason={reason} onClick={() => void confirm()}>
-          {removes ? "Remove move" : "Move"}
-        </Button>
-      </div>
+      {occupied !== null ? (
+        <OccupiedChoice
+          // A new from- or to-location, or other parts at the target, starts with fresh checkboxes.
+          key={[from, target, ...occupied.target_parts.map((held) => held.part)].join(">")}
+          groupRef={choice}
+          from={from}
+          to={target}
+          moved={moved}
+          targetParts={occupied.target_parts}
+          savingReason={savingReason}
+          onSwap={(parts, backParts) =>
+            void send({ type: "swap", from, to: target, parts, back_parts: backParts }, swapToast)
+          }
+          onPutTogether={(parts) => void send({ type: "put_together", from, to: target, parts }, moveToast)}
+          onCancel={onDone}
+        />
+      ) : (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Dialog.Close asChild>
+            <Button variant="tertiary">Cancel</Button>
+          </Dialog.Close>
+          <Button variant="primary" disabledReason={reason} onClick={() => void confirm()}>
+            {removes ? "Remove move" : "Move"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The occupied question inside the dialog, in place of Move: the dialog's part is the one part that
+ * moves from the from-location; the target's parts are all checked to move back but that part.
+ * `groupRef` is the labelled group, which takes focus when Enter is pressed in the to-location field.
+ */
+function OccupiedChoice({
+  groupRef,
+  from,
+  to,
+  moved,
+  targetParts,
+  savingReason,
+  onSwap,
+  onPutTogether,
+  onCancel,
+}: {
+  groupRef: RefObject<HTMLDivElement | null>;
+  from: string;
+  to: string;
+  moved: OccupiedPart;
+  targetParts: MovePreview["target_parts"];
+  savingReason?: string;
+  onSwap: (parts: string[], backParts: string[]) => void;
+  onPutTogether: (parts: string[]) => void;
+  onCancel: () => void;
+}) {
+  const titleId = useId();
+  const [checked, toggle] = useCheckedParts([moved.part]);
+  const [checkedBack, toggleBack] = useCheckedParts(initialBackParts(targetParts, moved.part));
+  return (
+    <div ref={groupRef} role="group" aria-labelledby={titleId} tabIndex={-1} className="outline-none">
+      <OccupiedDialogBody
+        titleId={titleId}
+        from={from}
+        to={to}
+        parts={[moved]}
+        targetParts={targetParts}
+        checked={checked}
+        checkedBack={checkedBack}
+        onToggle={toggle}
+        onToggleBack={toggleBack}
+        savingReason={savingReason}
+        onSwap={onSwap}
+        onPutTogether={onPutTogether}
+        onCancel={onCancel}
+      />
     </div>
   );
 }

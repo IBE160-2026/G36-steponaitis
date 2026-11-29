@@ -101,7 +101,7 @@ Downstream documents use these terms exactly.
 - **Move** — a change in the planning copy that moves a part's stock from one location (the **from-location**) to another (the **to-location**). Every move has a rule and a round.
 - **Move number** — the number a move gets when it is made: 1, 2, 3 … across the whole plan, in the order the moves are made. A number is never reused in the plan, not even after an undo; a move combined under FR-34 keeps the number of its first move. After a reset (FR-35) numbering starts at 1 again. Shown as "move 3".
 - **Manual move** — a move the planner makes by hand, with the rule **Manual**.
-- **Swap** — manual moves made together by dragging a part onto an occupied location in the warehouse view: the chosen parts move there, and the chosen parts from there move back to the from-location (FR-51).
+- **Swap** — manual moves made together by dragging a part onto an occupied location in the warehouse view, or by a manual move to an occupied location (FR-33): the chosen parts move there, and the chosen parts from there move back to the from-location (FR-51).
 - **Run** — one execution of the recommendation rules on the planning copy's current state.
 - **Recommendation** — a suggested move from a run: part, current location, **suggested location** and rule. Applying it creates a move.
 - **Rule** — the reason for a move: **rule 1** (fast-moving part into a best location), **rule 2** (slow-moving or dead-stock part out of a best location), **rule 3** (part moved into its partner's aisle) or **Manual**.
@@ -481,6 +481,7 @@ The planner can move a part from one of its locations to any location in the Loc
 
 **Consequences (testable):**
 - The to-location may be empty or occupied.
+- A manual move follows the same rules as a drag (FR-51) (user decision 2026-11-29). To an empty location the move is made at once. To an occupied location the planner is always asked **Swap** or **Put together**, with Cancel, and nothing changes until the planner chooses: Put together moves the part in beside what is there; Swap also moves parts from that location back to the from-location, and when it holds more than one part the planner chooses which of them move back. The keep-in-place warning, the swap mark on the move list and undo one move at a time are as in FR-51. The manual move moves the one part it was opened for.
 - The move gets the rule Manual and the current round (round 0 before the first run).
 - The move moves all of the part's stock at the from-location; the part's other locations are unchanged. Quantities are never split.
 - A virtual location, or the from-location itself, cannot be the to-location.
@@ -624,7 +625,7 @@ In the warehouse view, the planner can drag a part with the mouse from its locat
 - When the from-location holds more than one part, the planner chooses which part or parts to move; at least one must be chosen.
 - Dropping on an empty location makes one manual move to it for each chosen part.
 - Dropping on an occupied location always asks **Swap** or **Put together**, with Cancel. Nothing changes until the planner chooses.
-- **Put together** makes one manual move for each chosen part into the location, as FR-33 does for an occupied to-location.
+- **Put together** makes one manual move for each chosen part into the location, as FR-33's Put together does for an occupied to-location.
 - **Swap** moves the chosen parts to the dropped-on location and moves parts from that location back to the from-location. When the dropped-on location holds more than one part, the planner chooses which of them move back; at least one must be chosen.
 - Every part moved by a drag gets its own manual move, with the rule Manual and the current round. FR-33's rules (all of the part's stock at the from-location, same part added together) and FR-34 apply to each move.
 - A virtual location cannot be a drop target, and dropping a part on its own location changes nothing.

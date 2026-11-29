@@ -8,7 +8,8 @@ import { createSamplePlan } from "./support/sample-plan";
 // UJ-1 and UJ-7: the planner makes a manual move from the part panel and moves it back, keyboard
 // only from the search field; a part with no stock cannot be moved; a part opens from the
 // Locations table. AD-12: a bare proxy 500 and a 503 after the server applied the command both
-// retry to one change (Story 4.3; FR-15, FR-33, FR-34, NFR-10, UX-DR24, UX-DR26, AD-12).
+// retry to one change (Story 4.3; FR-15, FR-33, FR-34, NFR-10, UX-DR24, UX-DR26, AD-12). A manual
+// move to an occupied location asks Swap or Put together, as a drop on the wall does (FR-51).
 
 const NO_STOCK = "No current location (no stock above zero)";
 const RETRYING = "The last change was not saved yet. Trying again.";
@@ -156,6 +157,121 @@ test("uj1 makes a manual move from the part panel and moves it back", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(panel.locator(`[data-location-chip="${from}"]`)).toBeVisible();
   expect(await planVersion(request, planId)).toBe(before + 2);
+});
+
+/** Types `code` in the open dialog's to-location field and closes its option list (Esc). */
+async function typeTarget(page: Page, dialog: Locator, code: string) {
+  await page.keyboard.type(code);
+  // Esc must close the list: with no list shown, Esc clears the field instead.
+  await expect(dialog.locator(`[data-location-option="${code}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog.locator(`[data-location-option="${code}"]`)).toHaveCount(0);
+}
+
+/** The first `count` parts with stock in one location only and alone in it, with that location. */
+async function loneParts(request: APIRequestContext, planId: string, count: number) {
+  const rows = await locationRows(request, planId);
+  const alone = new Set(rows.filter((row) => row.contents.length === 1).map((row) => row.location.code));
+  const roster = await getJson<{ parts: RosterRow[] }>(request, `/api/plans/${planId}/parts`);
+  const found: { part: string; at: string }[] = [];
+  for (const row of roster.parts) {
+    if (row.current_location === null || !alone.has(row.current_location.code)) continue;
+    const detail = await getJson<Detail>(request, `/api/plans/${planId}/parts/${encodeURIComponent(row.part)}`);
+    if (detail.other_locations.length === 0) found.push({ part: row.part, at: row.current_location.code });
+    if (found.length === count) return found;
+  }
+  throw new Error(`fewer than ${count} parts alone in their only location`);
+}
+
+/** The parts stored at `code` now, sorted. */
+async function partsAt(request: APIRequestContext, planId: string, code: string): Promise<string[]> {
+  const row = (await locationRows(request, planId)).find((entry) => entry.location.code === code)!;
+  return row.contents.map((held) => held.part).sort();
+}
+
+test("uj1 fr51 a manual move to an occupied location asks swap or put together", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Occupied ${randomUUID().slice(0, 8)}`)).id;
+
+  const [a, b, c, d, e] = await loneParts(request, planId, 5);
+  const before = await planVersion(request, planId);
+
+  // --- Swap, one part on each side, by keyboard only.
+  let dialog = await openDialog(page, planId, a.part);
+  const panelA = page.getByRole("complementary", { name: a.part });
+  await typeTarget(page, dialog, b.at);
+  await expect(dialog.locator("[data-move-effect]")).toHaveText(`to an occupied location: ${b.part} is there`);
+  // The question takes Move's place: "<to> is occupied", Swap / Put together / Cancel, no checkbox.
+  const question = dialog.getByRole("group", { name: `${b.at} is occupied` });
+  await expect(question).toBeVisible();
+  await expect(dialog.getByRole("button")).toHaveText(["Swap", "Put together", "Cancel"]);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  // Enter in the field never answers: focus moves to the question and nothing is sent.
+  await page.keyboard.press("Enter");
+  await expect(question).toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect(await planVersion(request, planId)).toBe(before);
+  // Tab reaches Swap first; Enter swaps the two parts as two manual moves.
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Swap", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    toasts(page).getByText(`Swapped ${a.at} ↔ ${b.at} · 2 manual moves, round 0.`, { exact: true }),
+  ).toBeVisible();
+  await expect(toasts(page).getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
+  await expect(panelA.getByRole("button", { name: "Manual move…" })).toBeFocused();
+  await expect(panelA.locator(`[data-location-chip="${b.at}"]`)).toBeVisible();
+  expect(await planVersion(request, planId)).toBe(before + 1);
+  expect(await partsAt(request, planId, b.at)).toEqual([a.part]);
+  expect(await partsAt(request, planId, a.at)).toEqual([b.part]);
+
+  // --- Put together: the part moves in beside the one that is there.
+  dialog = await openDialog(page, planId, c.part);
+  await typeTarget(page, dialog, b.at);
+  await expect(dialog.locator("[data-move-effect]")).toHaveText(`to an occupied location: ${a.part} is there`);
+  await dialog.getByRole("button", { name: "Put together", exact: true }).click();
+  await expect(
+    toasts(page).getByText(`Moved ${c.part}: ${c.at} → ${b.at} (Manual, round 0).`, { exact: true }),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(await planVersion(request, planId)).toBe(before + 2);
+  expect(await partsAt(request, planId, b.at)).toEqual([a.part, c.part].sort());
+  expect(await partsAt(request, planId, c.at)).toEqual([]);
+
+  // --- Cancel sends nothing.
+  dialog = await openDialog(page, planId, e.part);
+  await typeTarget(page, dialog, b.at);
+  await expect(dialog.getByRole("group", { name: `${b.at} is occupied` })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await planVersion(request, planId)).toBe(before + 2);
+
+  // --- A target with two parts: choose which of them move back; one stays beside the moved part.
+  dialog = await openDialog(page, planId, d.part);
+  await typeTarget(page, dialog, b.at);
+  const back = dialog.locator('[data-drop-group="back"]');
+  await expect(back.locator("legend")).toHaveText(`Parts to move back to ${d.at}`);
+  await expect(back.getByRole("checkbox")).toHaveCount(2);
+  for (const box of await back.getByRole("checkbox").all()) await expect(box).toBeChecked();
+  // Enter in the field moves focus to the first checkbox; Space unchecks it.
+  await page.keyboard.press("Enter");
+  await expect(back.getByRole("checkbox").first()).toBeFocused();
+  const stays = (await back.locator("[data-drop-part]").first().getAttribute("data-drop-part"))!;
+  const returns = [a.part, c.part].find((part) => part !== stays)!;
+  await page.keyboard.press("Space");
+  await expect(back.getByRole("checkbox").first()).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Swap", exact: true }).click();
+  // The part that moves back came to this location earlier in the round, so FR-34 combines its two
+  // moves into one: only the moved part's leg stands as its own move.
+  await expect(
+    toasts(page).getByText(`Swapped ${d.at} ↔ ${b.at} · 1 manual move, round 0.`, { exact: true }),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(await planVersion(request, planId)).toBe(before + 3);
+  expect(await partsAt(request, planId, b.at)).toEqual([d.part, stays].sort());
+  expect(await partsAt(request, planId, d.at)).toEqual([returns]);
 });
 
 test("uj1 moves a part from a chosen other location", async ({ page, request }) => {

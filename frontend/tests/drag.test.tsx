@@ -5,6 +5,17 @@ import { DndContext } from "@dnd-kit/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import {
+  checkedInOrder,
+  chosenParts,
+  initialBackParts,
+  keptInSwap,
+  OccupiedDialogBody,
+  partBothWays,
+  putTogetherReason,
+  swapReason,
+  swapToast,
+} from "@/components/common/occupied-choice";
 import { type WallDrag, WallGrid, wallCells } from "@/components/common/wall";
 import type { AisleLayout, LayoutCell } from "@/lib/api/imports";
 import type { CommandEvent, MovePreview, TargetPart, WallLocation, WallPart, WallView } from "@/lib/api/plans";
@@ -18,19 +29,8 @@ import {
   dropHint,
   lastMoveEvent,
   pointerHalf,
-  swapToast,
 } from "@/modules/locations/drag/drag";
 import { DropDialogBody, dropMoveReason } from "@/modules/locations/drag/drop-dialog";
-import { checkedInOrder } from "@/modules/locations/drag/drop-popover";
-import {
-  chosenParts,
-  initialBackParts,
-  keptInSwap,
-  OccupiedDialogBody,
-  partBothWays,
-  putTogetherReason,
-  swapReason,
-} from "@/modules/locations/drag/occupied-dialog";
 
 // Story 12.2 (FR-51, UX-DR50, NFR-10): drag a bin on the One aisle wall and drop it on an empty
 // location. Pure rules and static markup (Vitest has no DOM); the pointer journeys run in a browser

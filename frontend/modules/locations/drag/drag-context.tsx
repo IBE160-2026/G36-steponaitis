@@ -35,6 +35,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 
+import { swapToast } from "@/components/common/occupied-choice";
 import { showToast } from "@/components/common/toast";
 import { BIN_WIDTH, LiftedBin, type WallDrag } from "@/components/common/wall";
 import {
@@ -58,7 +59,6 @@ import {
   dropHint,
   lastMoveEvent,
   pointerHalf,
-  swapToast,
 } from "./drag";
 import { DropDialog } from "./drop-dialog";
 import { OccupiedDialog } from "./occupied-dialog";

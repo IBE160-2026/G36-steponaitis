@@ -17,7 +17,7 @@ The planner moves parts by hand in the planning copy while the import never chan
 
 ## Requirements & Constraints
 
-- **Manual move:** moves a part from one of its locations to any location in the Locations file, empty or occupied. If the target is occupied, both parts are then stored there. The step gets rule Manual, the current round (0 before the first run) and the next move number, which is never reused. It moves all of the part's stock at the from-location (never a split) and leaves the part's other locations alone. If the target already holds the part, the stock is added together. The move is rejected when:
+- **Manual move:** moves a part from one of its locations to any location in the Locations file, empty or occupied. If the target is occupied, the dialog asks Swap or Put together, as a drop does (FR-51, user decision 2026-11-29): Put together stores both parts there, Swap moves the chosen parts there back to the from-location. The `manual_move` command itself still puts the part in beside what is there. The step gets rule Manual, the current round (0 before the first run) and the next move number, which is never reused. It moves all of the part's stock at the from-location (never a split) and leaves the part's other locations alone. If the target already holds the part, the stock is added together. The move is rejected when:
   - the target is the from-location itself;
   - the target is a virtual location;
   - the target code is not in the Locations file;
