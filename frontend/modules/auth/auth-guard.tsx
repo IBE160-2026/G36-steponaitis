@@ -43,8 +43,12 @@ export function followGuard(decision: GuardDecision, router: { replace: (href: s
  */
 const leaving: { href: string | null; until: number } = { href: null, until: 0 };
 
-/** How long Log out's navigation may take before the guard stops waiting for it. */
-export const LEAVE_HOLD_MS = 5_000;
+/**
+ * How long Log out's navigation may take before the guard stops waiting for it. Long enough for a
+ * slow load of the page being opened: a shorter hold sent a planner whose front page took over 5 s
+ * to Log in instead. The page being left is blank meanwhile.
+ */
+export const LEAVE_HOLD_MS = 15_000;
 
 /** Log out is about to open `href` (called just before it marks the session logged out). */
 export function leaveTo(href: string, now: number = Date.now()): void {

@@ -1,4 +1,4 @@
-import { HEADLINE, PANELS, turnDemoOn } from "./support/auth";
+import { HEADLINE, LOG_OUT_OPENS_MS, PANELS, turnDemoOn } from "./support/auth";
 import { expect, type Page, test } from "./support/test";
 
 // UJ-5 "an examiner tries the app" (Story 9.6, FR-40, FR-50, NFR-5, UX-DR54): the demo front page.
@@ -82,7 +82,7 @@ test.describe("uj5 the demo front page", () => {
     await avatar.click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Log out" }).click();
 
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: LOG_OUT_OPENS_MS });
     await expect(page.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
     await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveCount(0);
   });

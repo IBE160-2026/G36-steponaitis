@@ -1,3 +1,4 @@
+import { LOG_OUT_OPENS_MS } from "../support/auth";
 import { expect, type Page, test } from "../support/test";
 
 // UJ-5 "an examiner tries the app" (Story 9.7, Story 16.2, FR-40, FR-50, NFR-5, NFR-6) against the
@@ -49,7 +50,7 @@ test.describe("uj5 the production deployment", () => {
     await avatar(page).click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Log out" }).click();
 
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: LOG_OUT_OPENS_MS });
     await expect(page.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
     await expect(avatar(page)).toHaveCount(0);
   });

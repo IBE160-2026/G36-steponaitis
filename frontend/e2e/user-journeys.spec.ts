@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { HEADLINE, logIn, PANELS, PASSWORD, signUp, turnDemoOn, uniqueUsername } from "./support/auth";
+import {
+  HEADLINE,
+  LOG_OUT_OPENS_MS,
+  logIn,
+  PANELS,
+  PASSWORD,
+  signUp,
+  turnDemoOn,
+  uniqueUsername,
+} from "./support/auth";
 import { aisleRow } from "./support/before-after";
 import { addAisleCategory, addRule, aisleCategoryList, removeCategories, ruleRow } from "./support/categories";
 import { DEFAULT_SLOW_RGB, expectSlowBin, printOffenders, rootSlow, TEAL, TEAL_RGB } from "./support/colours";
@@ -688,7 +697,7 @@ test.describe("user journeys from a logged-out browser", () => {
     // Step 6 (resolution): Log out in the avatar menu returns to the demo front page.
     await avatar.click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Log out" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: LOG_OUT_OPENS_MS });
     await expect(main.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
 
     // Other ways in: Log in with demo/demo.
@@ -699,7 +708,7 @@ test.describe("user journeys from a logged-out browser", () => {
     await expect(avatar).toHaveText("DE");
     await avatar.click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Log out" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: LOG_OUT_OPENS_MS });
 
     // Other ways in: Create account. Failure path: the username is taken; focus on Username;
     // another name succeeds.

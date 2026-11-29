@@ -45,6 +45,13 @@ export async function logIn(page: Page, username: string, password = PASSWORD) {
 }
 
 /**
+ * How long the page Log out opens may take to arrive: the page guard's hold (`LEAVE_HOLD_MS` in
+ * modules/auth/auth-guard.tsx). Under a loaded e2e server the front page can take longer than the
+ * default `expect` timeout, and the guard keeps waiting for it this long.
+ */
+export const LOG_OUT_OPENS_MS = 15_000;
+
+/**
  * The e2e server runs as a local install (FEATURE_DEMO off, which keeps the suite free of the
  * 50-plan demo cap), so the demo is turned on in this browser only: GET /api/session is rewritten
  * to `feature_demo: true` and POST /api/auth/demo is forwarded to a real `demo`/`demo` login.
