@@ -1,0 +1,55 @@
+# Dra for å markere flere lokasjoner (Best locations)
+
+## 2026-11-29 kl. 21:26 — Justas
+
+### Oppgave
+Justas ba om at **Single location** i Best locations-steget skal kunne brukes på to måter: klikke på én lokasjon om gangen som i dag, eller klikke og dra markøren i en hvilken som helst retning for å markere flere lokasjoner på én gang. Målet er at markeringen skal gå mye raskere. Etterpå ba han om commit og push.
+
+### Plan
+- Kartlegge markeringen på veggen: `modules/best-locations/marking-wall.tsx` gir veggens rutenett (`components/common/wall/wall-grid.tsx`) en `marking`-binding; hvert klikk sender én `set_best_mark` / `remove_best_mark`.
+- Ett drag skal lagres som én endring. Det fantes ingen kommando for flere merker, og N kommandoer etter hverandre ville gitt N lagringer, N versjoner og N toaster. Derfor to nye kommandoer på serveren: `set_best_marks` og `remove_best_marks`.
+- Draget tegnes som en boks fra trykkpunktet til pekeren (alle retninger) og dekker alle lokasjoner boksen berører. Draget gjør det et klikk på den første cellen gjør: starter det på en lokasjon uten eget merke, markerer det de dekkede lokasjonene uten eget merke; starter det på en lokasjon med eget merke, fjerner det merkene.
+- Geometrien som rene funksjoner (Vitest har ikke DOM), selve draget testet i nettleser (Playwright).
+- Oppdatere PRD, UX, arkitektur, epics og README, og kjøre alle portene.
+- Forrige økt: [867 veggdialog-safari-og-show-recommendation](867-2026-11-29-16-53-19-veggdialog-safari-og-show-recommendation.md).
+
+### Resultat
+Commit `64fd4cc` «feat(best locations): a drag in Single location mode marks or unmarks several locations as one change» (24 filer), pushet til `main` (`87ba3a0..64fd4cc`).
+
+Oppførsel nå (veggen i Best locations, **Single location**):
+- **Klikk** og `Enter` på en celle markerer eller fjerner én lokasjon, som før.
+- **Dra:** et trykk som flyttes 4 px blir et drag. En stiplet boks går fra trykkpunktet til pekeren i alle retninger, cellene draget endrer får ramme (grønn best-ramme ved markering, stiplet ramme ved fjerning), og forhåndsvisningen teller dem: «Mark 12 locations» / «Unmark 3 locations». Slipp lagrer alt som én endring (én versjon, én toast). `Esc` avbryter. Veggen ruller når pekeren er ved kanten av rulleboksen. Ingen tooltip vises under draget.
+- Ved siden av modusvalget står hintet «Click a location, or drag across several.» i denne modusen.
+- Som ved klikk teller ikke et gang- eller nivåmerke som lokasjonens eget merke: et drag fra en umerket celle legger lokasjonsmerker også på celler som alt er best via gang eller nivå.
+- Mus og penn; berøring ruller veggen som før. Mens en endring lagres starter ikke et drag (klikk sendes heller ikke da).
+
+Avgrensninger (bevisste valg):
+- Bare veggen. Listevisningen (**Open as list**) har fortsatt **Mark** / **Unmark** per rad.
+- Bare **Single location**. I **Whole aisle** og **Level** gjør et drag ingenting nytt.
+- Ingen egen tastaturvariant av draget; `Enter` per celle gjør det samme uten å dra (WCAG 2.5.7).
+
+Kode:
+- Backend: `SetBestMarks` og `RemoveBestMarks` i `backend/swp/domain/commands.py` (1 til 10 000 merker, `MAX_MARKS`), håndtert i `domain/marks.py` og `domain/apply.py`. Alt eller ingenting: ett nytt merke som ikke dekker noen lokasjon avviser hele kommandoen (422). Merker som alt finnes hoppes over. Én `mark_set` / `mark_removed` per endret merke, ingen ny hendelsestype. Enkeltkommandoene bruker samme hjelpefunksjoner.
+- `frontend/lib/api/schema.ts` regenerert med `npm run gen:api`.
+- Ny `frontend/components/common/wall/range.ts`: `passedThreshold`, `rangeBox`, `codesInBox`, `edgeScroll`.
+- `wall-grid.tsx`: `WallMarking.range` (`WallMarkRange`), trykk/drag-håndtering med lyttere på vinduet, tegning av boks og rammer, og undertrykking av klikket som følger et drag. `wall-cell.tsx`: `onPointerDown`.
+- `modules/best-locations/marks.ts`: `rangeTargets`, `rangePreviewText`, `rangeCommand` (én lokasjon sender samme kommando som et klikk). `marking-wall.tsx`: `range` bare i Single location-modus, forhåndsvisning og hint. `lib/copy`: `markRangePreviewText`, `MARK_RANGE_HINT`.
+
+Tester:
+- `backend/tests/domain/test_mark_commands.py`: sju nye `test_fr21_…` (rekkefølge, no-op, alt eller ingenting, grenser 1–10 000, kodelengde) og oppdatert lukket kommandoliste. `backend/tests/app/test_commands.py`: `test_fr21_set_and_remove_several_marks_over_http_are_one_version_each`.
+- `frontend/tests/best-locations-wall.test.tsx`: ti nye tester i «fr21 a drag over several locations».
+- `frontend/e2e/best-locations-wall.spec.ts`: `uj1 fr21 a drag in single location mode marks or unmarks every location it covers as one change` (drag ned-høyre markerer blokken som én versjon, `Esc` avbryter, klikk virker fortsatt, drag over blandede celler markerer bare de umerkede, drag opp-venstre fra merket celle fjerner blokken, ingen drag i Whole aisle).
+
+Dokumenter: PRD (FR-21, ny konsekvens) og `.memlog.md`; `EXPERIENCE.md` (markeringsveggen) og `.memlog.md`; `ARCHITECTURE-SPINE.md` (AD-6, kommandolisten) og `.memlog.md`; `epics.md` (FR-21, AD-6, UX-DR47, nytt akseptkriterium i Story 10.7); `epic-10-context.md`; `README.md` (demosteg 5).
+
+Verifisert:
+- `npm test`: pytest 1288 bestått, 2 hoppet over som før; Vitest 818 bestått.
+- `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene.
+- Draget er sett på skjermbilder i begge tilstander (markering og fjerning).
+- `npm run e2e` (chromium, firefox, msedge, webkit), 616 tester: **porten er ikke ren.** To fulle kjøringer endte begge 615 bestått og 1 feilet, med ulik test hver gang, begge i filer denne økten ikke rørte:
+  - Kjøring 1 (21,1 min): `manual-move.spec.ts:192` i Chromium, `apiRequestContext.get: read ECONNRESET` på `GET /api/plans/{id}`. Besto da filen ble kjørt alene (7 av 7).
+  - Kjøring 2 (23,6 min): `front-page.spec.ts:71` i WebKit, etter **Log out** sto siden på `/login` i stedet for `/`. Besto 8 av 8 med `--repeat-each=8`.
+  - Den nye dragtesten besto i alle fire nettlesere i begge kjøringene. En tredje full kjøring gikk da commiten ble laget; resultatet føres under.
+
+### Åpne punkter
+- e2e-porten i fire nettlesere er ustabil under full kjøring: `manual-move.spec.ts:192` (Chromium, `ECONNRESET` på et API-kall) og `front-page.spec.ts:71` (WebKit, **Log out** ender på `/login` i stedet for `/`) feilet én gang hver i to fulle kjøringer og består alene. Ikke undersøkt om Log out-feilen er et kappløp i appen som en bruker kan treffe i Safari.
