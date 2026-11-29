@@ -14,7 +14,7 @@ Justas ba om at et manuelt flytt skal følge de samme reglene som når en del dr
 - Forrige økt: [869 undo-uten-ny-kjoring](869-2026-11-29-10-21-49-undo-uten-ny-kjoring.md).
 
 ### Resultat
-Ikke committet; endringene ligger i arbeidskopien (Justas ba ikke om commit).
+Commit `c0ef98c` (kode, tester og dokumenter), pushet til `main`; se nederst i Resultat.
 
 Oppførsel nå:
 - **Tom til-lokasjon:** som før. **Move** (eller `Enter` i feltet) sender `manual_move` med en gang.
@@ -40,6 +40,8 @@ Tester:
 Dokumenter: PRD (FR-33, ordlisten Swap, FR-51 Put together) og `.memlog.md`; `EXPERIENCE.md` (Manual move dialog, Drop dialog-raden) og `.memlog.md`; `epics.md` (FR-33, UX-DR26); `epic-4-context.md`; `README.md` (demosteg 8).
 
 Verifisert: `npm test` (pytest 1279 bestått, 2 hoppet over som før; Vitest 808 bestått); `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene; `npm run e2e` (chromium, firefox, msedge) 459 bestått, 0 feilet, 0 flaky, 0 hoppet over. Dialogen er også sett på skjermbilder i begge tilstander (én del på målet; to deler med kept-in-place-advarsel).
+
+**Commit og push (kl. 11:45):** Justas ba meg committe og pushe. `c0ef98c` «feat(manual-move): a manual move to an occupied location asks Swap or Put together» inneholder kode, tester og dokumenter (17 filer) og er pushet til `main` (`2598d46..c0ef98c`), sammen med loggcommiten.
 
 ### Åpne punkter
 Ingen.
