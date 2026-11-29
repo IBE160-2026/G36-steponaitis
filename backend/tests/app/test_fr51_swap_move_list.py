@@ -140,7 +140,7 @@ def test_fr51_fr29_drag_outdates_moved_and_filled_recommendations(empty_tables: 
     assert rows["4400"]["outdated"]["move_number"] == 2
 
 
-def test_fr51_fr35_fr29_each_undo_of_a_round_1_swap_outdates_every_open_recommendation(
+def test_fr51_fr35_fr29_each_undo_of_a_round_1_swap_leaves_the_recommendations_open(
     empty_tables: str,
 ) -> None:
     with TestClient(create_app()) as client:
@@ -167,6 +167,5 @@ def test_fr51_fr35_fr29_each_undo_of_a_round_1_swap_outdates_every_open_recommen
     assert [(p["move_number"], p["part"]) for p in previews] == [(2, "9200"), (1, "9100")]
     for rows in views:
         assert len(rows) == 8
-        assert {row["status"] for row in rows.values()} == {"outdated"}
-        assert {row["outdated"]["cause"] for row in rows.values()} == {"undo"}
+        assert {row["status"] for row in rows.values()} == {"open"}
     assert lines == []

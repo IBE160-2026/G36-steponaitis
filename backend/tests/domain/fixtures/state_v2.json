@@ -32,7 +32,7 @@
           "from_location": "B-01-01-02",
           "to_location": "A-01-02-02",
           "status": "outdated",
-          "outdated": {"cause": "moved", "location": null, "move_number": null},
+          "outdated": {"cause": "moved", "location": null, "move_number": null, "step": 2},
           "partner": null
         },
         {
@@ -43,7 +43,7 @@
           "from_location": "B-01-02-01",
           "to_location": "C-01-03-01",
           "status": "outdated",
-          "outdated": {"cause": "filled", "location": "C-01-03-01", "move_number": null},
+          "outdated": {"cause": "filled", "location": "C-01-03-01", "move_number": null, "step": null},
           "partner": "8500"
         }
       ],

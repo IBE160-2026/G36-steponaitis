@@ -15,6 +15,7 @@ from swp.domain.state import (
     LevelMark,
     LocationMark,
     NoSpace,
+    Outdated,
     PlanState,
     Recommendation,
     Run,
@@ -266,3 +267,10 @@ def test_fr51_nfr12_step_stored_without_swap_size_validates() -> None:
     assert (step.swap_id, step.swap_size) == ("swap-1", None)
     with pytest.raises(ValidationError):
         Step.model_validate({**legacy, "swap_size": 1})
+
+
+def test_fr35_nfr12_outdated_stored_without_step_validates() -> None:
+    """An outdated cause stored before 2026-11-29 has no `step` (FR-9): no undo reopens it."""
+    legacy = {"cause": "filled", "location": "C-01-03-01", "move_number": 4}
+
+    assert Outdated.model_validate(legacy).step is None

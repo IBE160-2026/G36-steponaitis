@@ -231,13 +231,15 @@ def _expected_events(step: dict[str, Any]) -> list[Event]:
         case "apply_all":
             return [ApplyAllDone(applied=[1, 2, 3, 4], skipped=[])]
         case "undo" if number == 15:
-            return [
-                _undone(11, "1200", "B-01-01-02", "A-01-01-01"),
-                RecommendationsOutdated(count=4, cause="undo", round=2),
-            ]
+            # Move 11 was made after run 2: its recommendations are as before the move.
+            return [_undone(11, "1200", "B-01-01-02", "A-01-01-01")]
         case "undo":
             assert number == 16
-            return [_undone(10, "0100", "A-01-01-01", "B-01-04-02")]
+            # Move 10 is older than run 2: every recommendation of run 2 is outdated.
+            return [
+                _undone(10, "0100", "A-01-01-01", "B-01-04-02"),
+                RecommendationsOutdated(count=4, cause="undo", round=2),
+            ]
         case "manual_move" if number == 18:
             return [
                 MovesCombined(
@@ -279,7 +281,7 @@ def test_sm1_answer_key_scenario(played: list[ScenarioStep]) -> None:
         assert current_round(state) == runs, f"step {number}"
 
         latest = state.runs[-1].recommendations
-        if 15 <= number <= 18:
+        if 16 <= number <= 18:
             assert all((r.status, r.outdated) == ("outdated", UNDONE) for r in latest), number
         else:
             assert all((r.status, r.outdated) == ("open", None) for r in latest), number
@@ -312,11 +314,11 @@ def _step_15(played: list[ScenarioStep], data: ImportData) -> None:
     run_2 = state.runs[-1]
     assert run_2.round == 2
     assert [(r.part, r.status, r.outdated) for r in run_2.recommendations] == [
-        (part, "outdated", UNDONE) for part in ["1200", "10240", "2400", "8400"]
+        (part, "open", None) for part in ["1200", "10240", "2400", "8400"]
     ]
-    assert isinstance(events[0], StepUndone)
-    assert events[0].undone.move_number == 11
-    assert events[1:] == [RecommendationsOutdated(count=4, cause="undo", round=2)]
+    [event] = events
+    assert isinstance(event, StepUndone)
+    assert event.undone.move_number == 11
 
 
 def _step_16(played: list[ScenarioStep], data: ImportData) -> None:
@@ -327,7 +329,10 @@ def _step_16(played: list[ScenarioStep], data: ImportData) -> None:
     assert replay(data, state.steps).current_locations["0100"] == "A-01-01-01"
     [rec] = [r for r in state.runs[0].recommendations if r.part == "0100"]
     assert (rec.status, rec.outdated) == ("outdated", UNDONE)
-    assert [e.type for e in events] == ["step_undone"]
+    assert [(r.part, r.status, r.outdated) for r in state.runs[-1].recommendations] == [
+        (part, "outdated", UNDONE) for part in ["1200", "10240", "2400", "8400"]
+    ]
+    assert events[1:] == [RecommendationsOutdated(count=4, cause="undo", round=2)]
     assert current_round(state) == 2
     assert state.next_move_number == 12
 

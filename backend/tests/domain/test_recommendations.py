@@ -295,7 +295,9 @@ def test_fr29_filled(run_1: PlanState, data: ImportData, analysis: Analysis) -> 
     state, events = _do(run_1, _manual("1200", "B-01-01-02", "A-01-01-03"), data, analysis)
 
     assert _rec(state, 1).status == "outdated"
-    assert _rec(state, 1).outdated == Outdated(cause="filled", location="A-01-01-03", move_number=1)
+    assert _rec(state, 1).outdated == Outdated(
+        cause="filled", location="A-01-01-03", move_number=1, step=1
+    )
     assert _outdated_events(events) == [(1, "filled")]
     row = _view(state, data, analysis).recommendations[0]
     assert row.status == "outdated"
@@ -311,7 +313,7 @@ def test_fr29_filled(run_1: PlanState, data: ImportData, analysis: Analysis) -> 
 def test_fr29_moved(run_1: PlanState, data: ImportData, analysis: Analysis) -> None:
     state, events = _do(run_1, _manual("1100", "C-01-01-01", "C-01-03-02"), data, analysis)
 
-    assert _rec(state, 1).outdated == Outdated(cause="moved")
+    assert _rec(state, 1).outdated == Outdated(cause="moved", step=1)
     assert _outdated_events(events) == [(1, "moved")]
     assert _rejected_cause(state, _rec(state, 1).id, data, analysis) == [{"cause": "moved"}]
 
@@ -319,7 +321,7 @@ def test_fr29_moved(run_1: PlanState, data: ImportData, analysis: Analysis) -> N
 def test_fr29_moved_beats_filled(run_1: PlanState, data: ImportData, analysis: Analysis) -> None:
     state, events = _do(run_1, _manual("1100", "C-01-01-01", "A-01-01-03"), data, analysis)
 
-    assert _rec(state, 1).outdated == Outdated(cause="moved")
+    assert _rec(state, 1).outdated == Outdated(cause="moved", step=1)
     assert _outdated_events(events) == [(1, "moved")]
 
 
@@ -336,7 +338,7 @@ def test_fr29_marks(run_1: PlanState, data: ImportData, analysis: Analysis) -> N
 def test_fr29_partner_aisle(run_1: PlanState, data: ImportData, analysis: Analysis) -> None:
     state, events = _do(run_1, _manual("8200", "C-01-02-01", "D-01-03-03"), data, analysis)
 
-    assert _rec(state, 6).outdated == Outdated(cause="partner_aisle")
+    assert _rec(state, 6).outdated == Outdated(cause="partner_aisle", step=1)
     assert _outdated_events(events) == [(1, "partner_aisle")]
     row = _view(state, data, analysis).recommendations[5]
     assert row.outdated is not None
@@ -356,7 +358,7 @@ def test_fr29_cause_order_moved_before_marks(
 
     applied = revalidate(data, analysis, state)
 
-    assert _rec(applied.state, 1).outdated == Outdated(cause="moved")
+    assert _rec(applied.state, 1).outdated == Outdated(cause="moved", step=1)
     assert _outdated_events(applied.events) == [(1, "moved"), (4, "marks")]
 
 
@@ -367,7 +369,7 @@ def test_fr29_filled_beats_marks(run_1: PlanState, data: ImportData, analysis: A
     applied = revalidate(data, analysis, state)
 
     assert _rec(applied.state, 1).outdated == Outdated(
-        cause="filled", location="A-01-01-03", move_number=1
+        cause="filled", location="A-01-01-03", move_number=1, step=1
     )
 
 

@@ -560,12 +560,7 @@ test("uj1 swaps by drag, undoes once and prints the move list", async ({ page, r
   const undo = main.getByRole("button", { name: "Undo last move", exact: true });
   await expect(undo).toHaveAccessibleDescription(`Undo move 2: ${back} ${to} → ${from}`);
   await undo.click();
-  await expect(
-    toasts(page).getByText(
-      "Undid move 2. Unapplied recommendations of round 1 are now outdated. Run recommendations to continue.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await expect(toasts(page).getByText("Undid move 2.", { exact: true })).toBeVisible();
   await expect(undo).toHaveAccessibleDescription(`Undo move 1: ${part} ${from} → ${to}`);
 
   // The rest of the swap prints as one plain Manual line: no swap text, no swap footnote.

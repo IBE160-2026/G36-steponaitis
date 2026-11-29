@@ -6,8 +6,10 @@ import { getJson, planVersion } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // Story 7.3 (FR-35, UX-DR38, UX-DR14): Undo last move in the Recommendations header names the move
-// it would undo, the undone toast uses the exact UX-DR38 sentences, the remaining recommendations
-// show "Outdated after undo.", and a move toast's Undo takes back that move.
+// it would undo and the undone toast uses the exact UX-DR38 sentences. Undoing a move made after
+// the latest run puts its recommendation back under Open with no new run; undoing a move older
+// than the latest run shows that run's recommendations as "Outdated after undo."; and a move
+// toast's Undo takes back that move.
 
 type Row = { id: string; number: number; rule: string; part: string; from_location: string; to_location: string; status: string };
 type View = { recommendations: Row[] };
@@ -54,32 +56,52 @@ test("uj3 undoes the last move", async ({ page, request }) => {
   await undo.hover();
   await expect(main.getByRole("tooltip").filter({ hasText: label })).toBeVisible();
   await undo.click();
-  await expect(
-    toasts(page).getByText(
-      "Undid move 1. Unapplied recommendations of round 1 are now outdated. Run recommendations to continue.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await expect(toasts(page).getByText("Undid move 1.", { exact: true })).toBeVisible();
   await expect(undo).toHaveAttribute("aria-disabled", "true");
   await expect(undo).toHaveAccessibleDescription("No moves to undo");
 
-  await main.getByRole("tab", { name: /^Outdated, / }).click();
-  await expect(list.getByRole("option").first()).toHaveAccessibleName(/, outdated, Outdated after undo\.$/);
+  // Move 1 was made after the run: the list is as it was before it, with no new run. The
+  // recommendation is back under Open and nothing is outdated.
+  const option = list.getByRole("option", { name: new RegExp(`^#${rec.number}, ${rec.part}, `) });
+  await expect(option).toBeVisible();
+  await expect(main.getByTestId("round-chip")).toHaveText("Round 1");
   const after = await getJson<View>(request, `/api/plans/${planId}/recommendations`);
-  expect(after.recommendations.every((row) => row.status === "outdated")).toBe(true);
+  expect(after.recommendations.map((row) => [row.id, row.status])).toEqual(
+    ran.recommendations.map((row) => [row.id, row.status]),
+  );
 
-  // A new round, apply again, then the toast's Undo takes back exactly that move (move 2).
+  // The same recommendation applies again (move 2); the toast's Undo takes back exactly that move.
+  await option.click();
+  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(toasts(page).getByText(/^Applied · move 2, round 1 · /)).toBeVisible();
+  await toasts(page).getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(toasts(page).getByText("Undid move 2.", { exact: true })).toBeVisible();
+  await expect(option).toBeVisible();
+  await expect(undo).toHaveAccessibleDescription("No moves to undo");
+
+  // A move older than the latest run: round 2 was run with move 3 in the planning copy, so
+  // undoing move 3 outdates round 2's recommendations until the next run.
+  await option.click();
+  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(toasts(page).getByText(/^Applied · move 3, round 1 · /)).toBeVisible();
   await command(request, planId, { type: "run" });
   const round2 = await getJson<View>(request, `/api/plans/${planId}/recommendations`);
-  const again = round2.recommendations.find((row) => row.status === "open")!;
-  expect(again).toBeDefined();
+  expect(round2.recommendations.some((row) => row.status === "open")).toBe(true);
   await page.goto(`/plans/${planId}/recommendations?tab=open`);
-  await list.getByRole("option", { name: new RegExp(`^#${again.number}, ${again.part}, `) }).click();
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(toasts(page).getByText(/^Applied · move 2, round 2 · /)).toBeVisible();
-  await toasts(page).getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(toasts(page).getByText(/^Undid move 2\. Unapplied recommendations of round 2 are now outdated\./)).toBeVisible();
+  await expect(main.getByTestId("round-chip")).toHaveText("Round 2");
+  await expect(undo).toHaveAccessibleDescription(label.replace("Undo move 1:", "Undo move 3:"));
+  await undo.click();
+  await expect(
+    toasts(page).getByText(
+      "Undid move 3. Unapplied recommendations of round 2 are now outdated. Run recommendations to continue.",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await expect(undo).toHaveAccessibleDescription("No moves to undo");
+  await main.getByRole("tab", { name: /^Outdated, / }).click();
+  await expect(list.getByRole("option").first()).toHaveAccessibleName(/, outdated, Outdated after undo\.$/);
+  const outdated = await getJson<View>(request, `/api/plans/${planId}/recommendations`);
+  expect(outdated.recommendations.every((row) => row.status === "outdated")).toBe(true);
   const summary = await getJson<Summary>(request, `/api/plans/${planId}`);
   expect(summary.undo_preview).toBeNull();
   expect(summary.current_round).toBe(2);

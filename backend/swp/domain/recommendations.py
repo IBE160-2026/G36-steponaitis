@@ -94,17 +94,23 @@ def _check(
     analysis: Analysis, state: PlanState, run: Run, rec: Recommendation, replayed: Replay
 ) -> Outdated | None:
     """AD-7's first true cause for `rec` of `run`, in order `moved`, `filled`, `marks`,
-    `partner_aisle`, given the replay of the state's steps; None while it still holds."""
+    `partner_aisle`, given the replay of the state's steps; None while it still holds. A
+    cause that comes from the steps records the log's last step, the one that made it true
+    (every command is revalidated), so that undoing that step can reopen `rec` (FR-35)."""
+    last = state.steps[-1].move_number if state.steps else None
     if any(
         step.part == rec.part and step.round == run.round and step.recommendation_id != rec.id
         for step in state.steps
     ):
-        return Outdated(cause="moved")
+        return Outdated(cause="moved", step=last)
     copy = replayed.copy
     if not is_empty(copy, rec.to_location):
         filling = [m.move_number for m in replayed.moves if m.to_location == rec.to_location]
         return Outdated(
-            cause="filled", location=rec.to_location, move_number=max(filling, default=None)
+            cause="filled",
+            location=rec.to_location,
+            move_number=max(filling, default=None),
+            step=last,
         )
     from_best = is_best(copy, rec.from_location, state.best_marks)
     to_best = is_best(copy, rec.to_location, state.best_marks)
@@ -112,7 +118,7 @@ def _check(
         return Outdated(cause="marks")
     if rec.rule == "rule_3" and rec.partner is not None:
         if current_aisle(copy, rec.partner) != aisle_of(copy, rec.to_location):
-            return Outdated(cause="partner_aisle")
+            return Outdated(cause="partner_aisle", step=last)
     return None
 
 
@@ -138,7 +144,8 @@ def revalidate(
 ) -> Applied:
     """Store `outdated(cause)` on every open, unapplied recommendation of the latest run
     that a cause of AD-7 now holds for (FR-29, AD-6). Outdated is sticky: it is never
-    cleared here, only replaced by the next run. Emits one `recommendations_outdated`
+    cleared here, only replaced by the next run or reopened by the undo of the step that
+    caused it (`domain.history`). Emits one `recommendations_outdated`
     per cause that newly outdated at least one recommendation, in cause order. `replayed`,
     when given, is the replay of the state's steps."""
     latest = latest_run(state)

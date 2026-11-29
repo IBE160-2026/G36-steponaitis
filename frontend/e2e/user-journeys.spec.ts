@@ -566,23 +566,23 @@ test.describe("user journeys from a logged-out browser", () => {
       `No space, ${plural(lastWeek.no_space.length, "part", "parts")}`,
     );
 
-    // Step 3: Undo last move: it names the manual move; the toast names it and the unapplied
-    // recommendations of the run turn outdated.
+    // Step 3: Undo last move: it names the manual move; the toast names it, and the
+    // recommendation that move had outdated is open again without a new run.
     const undo = main.getByRole("button", { name: "Undo last move", exact: true });
     await expect(undo).toHaveAccessibleDescription(`Undo move 2: ${filler.part} ${filler.from} → ${outdatedRec.to_location}`);
     await undo.click();
-    await expect(
-      toasts(page).getByText(
-        "Undid move 2. Unapplied recommendations of round 1 are now outdated. Run recommendations to continue.",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(toasts(page).getByText("Undid move 2.", { exact: true })).toBeVisible();
     await expect(undo).toHaveAccessibleDescription(
       `Undo move 1: ${appliedRec.part} ${appliedRec.from_location} → ${appliedRec.to_location}`,
     );
     const undone = await recommendationsOf(request, planId);
     const outdatedNow = undone.recommendations.filter((rec) => rec.status === "outdated").length;
-    expect(undone.recommendations.filter((rec) => rec.status === "open")).toEqual([]);
+    expect(outdatedNow).toBe(0);
+    expect(undone.recommendations.find((rec) => rec.id === outdatedRec.id)?.status).toBe("open");
+    // Everything but the applied move is as the run left it.
+    expect(undone.recommendations.map((rec) => [rec.id, rec.status])).toEqual(
+      ran.recommendations.map((rec) => [rec.id, rec.id === appliedRec.id ? "applied" : rec.status]),
+    );
     await expect(main.getByRole("tab", { name: /^Outdated, / })).toHaveAccessibleName(
       `Outdated, ${plural(outdatedNow, "recommendation", "recommendations")}`,
     );

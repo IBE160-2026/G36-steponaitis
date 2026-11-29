@@ -67,14 +67,20 @@ comes last: the undo command stores it itself and `revalidate` never produces it
 
 
 class Outdated(BaseModel):
-    """Why a recommendation is outdated (AD-7): sticky until the next run. `filled` records
-    the target `location` and the effective move that filled it (None when none did)."""
+    """Why a recommendation is outdated (AD-7): sticky until the next run, or until the
+    step that caused it is undone (FR-35). `filled` records the target `location` and the
+    effective move that filled it (None when none did)."""
 
     model_config = ConfigDict(frozen=True)
 
     cause: OutdatedCause
     location: str | None = None
     move_number: int | None = None
+    step: int | None = None
+    """The move number of the log's last step when a cause that comes from the steps
+    (`moved`, `filled`, `partner_aisle`) was stored: undoing that step stores the
+    recommendation open again. None for `marks` and `undo`, and on states stored before
+    2026-11-29."""
 
 
 class Recommendation(BaseModel):

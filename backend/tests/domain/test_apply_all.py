@@ -173,7 +173,10 @@ def test_fr30_apply_all_outdated_during_fold(data: ImportData, analysis: Analysi
     stored = latest_run(applied.state).recommendations[2]  # type: ignore[union-attr]
     assert stored.status == "outdated"
     assert stored.outdated == Outdated(
-        cause="filled", location=shared, move_number=move_of_2.move_number
+        cause="filled",
+        location=shared,
+        move_number=move_of_2.move_number,
+        step=move_of_2.move_number,
     )
 
 

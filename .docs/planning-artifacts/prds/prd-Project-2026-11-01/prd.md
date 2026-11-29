@@ -440,9 +440,9 @@ Each recommendation shows the part, part description, current location, suggeste
 A recommendation that a later change has made invalid is shown as outdated.
 
 **Consequences (testable):**
-- A recommendation becomes outdated when its part has been moved by another move in the same round; when its suggested location is no longer empty; when a change to the best-location marks means its rule no longer holds; for rule 3, when the partner is no longer in the suggested location's aisle; or after any undo (FR-35). Nothing else makes a recommendation outdated, and when several causes hold, the first in this list is the one shown (decision 2026-11-16, architecture).
+- A recommendation becomes outdated when its part has been moved by another move in the same round; when its suggested location is no longer empty; when a change to the best-location marks means its rule no longer holds; for rule 3, when the partner is no longer in the suggested location's aisle; or when a move made before the latest run is undone (FR-35). Nothing else makes a recommendation outdated, and when several causes hold, the first in this list is the one shown (decision 2026-11-16, architecture).
 - An applied recommendation whose move was removed because the part was moved back to its first from-location (FR-34) is shown as outdated, with "moved back" as the cause. Undoing the move-back shows it as applied again.
-- An outdated recommendation cannot be applied, and stays outdated until the next run.
+- An outdated recommendation cannot be applied. It stays outdated until the next run, with one exception: when a move made it outdated (its part was moved, its suggested location was filled, or its partner left the aisle), undoing that move makes it open again (FR-35, user decision 2026-11-29).
 
 ### 4.8 Planning copy and moves
 
@@ -502,7 +502,8 @@ The planner can undo moves and reset the planning copy.
 **Consequences (testable):**
 - Undo reverses the most recent move (an applied recommendation, a manual move, or the second step of a combination under FR-34, which restores the state before that step). It can be repeated back to the first move. A move in the middle cannot be removed on its own.
 - Undo does not reverse runs, best-location marks or keep-in-place marks; marks are removed by unmarking.
-- After any undo, all recommendations of the latest run that are not applied become outdated, and an undone recommendation does not come back until the next run.
+- Undoing a move made after the latest run needs no new run: the recommendations of that run are again as they were before the move. An undone recommendation is open again, and so is a recommendation that the move had made outdated; each is checked against the best-location marks as they are now (user decision 2026-11-29).
+- Undoing a move made before the latest run makes all recommendations of the latest run that are not applied outdated, because that run was made on a planning copy that no longer exists. They stay outdated until the next run, and the undone move's own recommendation, which belongs to an earlier run, does not come back.
 - A swap (FR-51) is not undone as one: undo reverses its moves one at a time, latest first, like any other moves (user decision 2026-11-14).
 - Reset asks for confirmation, then removes all moves, recommendations and "no space" parts; the current round becomes 0. Best-location marks and keep-in-place marks are kept.
 
@@ -829,6 +830,7 @@ No open questions remain. Both earlier questions were closed on 2026-11-11:
 - **Drag to move or swap in the core** (user decision 2026-11-14): drag-and-drop placement moves from "if time allows" into milestone 2 as FR-51. Dropping a part on an occupied location always asks Swap or Put together; the planner chooses which parts move when a location holds several; a swap is undone one move at a time; a swap with a part kept in place warns; swap lines are marked on the move list. Dragging is mouse-only, an exception to NFR-10's keyboard rule that manual moves cover.
 - **Before architecture, from the PRD and UX review** (decision 2026-11-16): milestone 1 stores plans as milestone 2 does and opens the most recently edited plan until the saved-plans list exists (FR-8, §7.1); best locations are marked from the locations list in milestone 1 (FR-21); a new glossary term, move number; FR-9 also keeps the undo history, run times and users, and swap membership, while view choices stay in the browser; NFR-12 allows a hosted store on the public deployment only.
 - **From the architecture spine** (decision 2026-11-16): FR-29 names two more causes of an outdated recommendation, the rule 3 partner leaving the suggested aisle and an applied move removed by a move-back (FR-34), and nothing else outdates one; UJ-2 no longer promises that every to-location is empty, since Put together and swaps can leave other parts there; FR-41 adds the change on top of the other user's changes instead of saving the whole plan (last save no longer wins).
+- **Undo keeps the recommendation list** (user decision 2026-11-29): undoing a move made after the latest run leaves that run's recommendations as they were before the move, so the planner does not have to run again after each undo. Only undoing a move made before the latest run still makes that run's unapplied recommendations outdated (FR-29, FR-35). Before this, every undo did.
 - **New detail decided while writing the PRD** (all confirmed by the author 2026-11-02; listed in §11): required columns and value checks, round 0 for manual moves before the first run, tie-breaks, "no space" handling, outdated recommendations, applying with another suggested location, combined moves, the answer-key cases.
 
 ## 11. Confirmed Assumptions

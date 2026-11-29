@@ -27,7 +27,7 @@ def _undo_body(
     }
 
 
-def test_fr35_undo_over_http_outdates_and_moves_preview(empty_tables: str) -> None:
+def test_fr35_undo_over_http_keeps_the_list_and_moves_preview(empty_tables: str) -> None:
     with TestClient(create_app()) as client:
         plan_id, rec_id = _answer_key_after_run(client)
         applied = _command(client, plan_id, _apply_body(rec_id, 3))  # move 1: 1100
@@ -43,21 +43,41 @@ def test_fr35_undo_over_http_outdates_and_moves_preview(empty_tables: str) -> No
     assert undone.status_code == 200, undone.text
     body = undone.json()
     assert body["version"] == 6
-    assert body["events"][0] == {"type": "step_undone", "undone": before["undo_preview"]}
-    [outdated] = body["events"][1:]
-    assert outdated["type"] == "recommendations_outdated"
-    assert outdated["cause"] == "undo"
-    assert outdated["round"] == 1
+    # Move 2 was made after run 1: undoing it outdates nothing, so no new run is needed.
+    assert body["events"] == [{"type": "step_undone", "undone": before["undo_preview"]}]
     rows = {r["id"]: r for r in view["recommendations"]}
     assert rows.pop(rec_id)["status"] == "applied"
-    assert outdated["count"] == len(rows)
-    assert {r["status"] for r in rows.values()} == {"outdated"}
-    assert {r["outdated"]["cause"] for r in rows.values()} == {"undo"}
+    assert {r["status"] for r in rows.values()} == {"open"}
     assert summary["version"] == 6
     assert summary["undo_preview"]["move_number"] == 1
     assert summary["undo_preview"]["part"] == "1100"
     assert summary["current_round"] == before["current_round"] == 1
     assert _state(plan_id).next_move_number == 3
+
+
+def test_fr35_undo_of_a_move_older_than_the_latest_run_outdates_over_http(
+    empty_tables: str,
+) -> None:
+    with TestClient(create_app()) as client:
+        plan_id, rec_id = _answer_key_after_run(client)
+        _command(client, plan_id, _apply_body(rec_id, 3))  # move 1 in round 1
+        run = {"type": "run", "command_id": str(uuid.uuid4()), "base_version": 4}
+        ran = _command(client, plan_id, run)  # round 2, made with move 1 in the planning copy
+        undone = _command(client, plan_id, _undo_body(1, 5))
+        view = client.get(f"/api/plans/{plan_id}/recommendations").json()
+
+    assert ran.status_code == 200, ran.text
+    assert undone.status_code == 200, undone.text
+    [outdated] = undone.json()["events"][1:]
+    assert outdated == {
+        "type": "recommendations_outdated",
+        "count": len(view["recommendations"]),
+        "cause": "undo",
+        "round": 2,
+    }
+    assert outdated["count"] > 0
+    assert {r["status"] for r in view["recommendations"]} == {"outdated"}
+    assert {r["outdated"]["cause"] for r in view["recommendations"]} == {"undo"}
 
 
 def test_fr35_undo_wrong_number_or_no_steps_over_http(empty_tables: str) -> None:
