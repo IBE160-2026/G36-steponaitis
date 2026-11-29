@@ -57,5 +57,14 @@ Verifisert:
 
 **Bekreftet av Justas (kl. 21:57):** Justas prøvde draget selv og skrev «all works fine». Han ba om commit og push; arbeidskopien var ren og `main` var alt pushet (`b4f6fcf`), så bare denne loggoppdateringen ble committet. CI-kjøring 46308496917 (`b4f6fcf`) er grønn.
 
+**Undersøkelse av Log out-feilen i WebKit (kl. 22:05):** Justas ba meg undersøke hvorfor `front-page.spec.ts:71` endte på `/login` i stedet for `/`. Ingen kode er endret.
+- Sporet fra feilen var borte (senere kjøringer tømmer `test-results`), så årsaken er funnet ved å lese koden og gjenskape feilen, ikke ved å lese den opprinnelige kjøringen.
+- Slik virker Log out: `logOutAndLeave` (`modules/auth/user-menu.tsx`) poster logout, tømmer cachen, setter sesjonen til utlogget og kaller `router.replace("/")`. Sideverktøyet (`modules/auth/auth-guard.tsx`) holder igjen sin egen omdirigering til `/login` i `LEAVE_HOLD_MS` = 5 s mens navigasjonen til `/` er på vei. Går det 5 s uten at `/` har åpnet, sender den brukeren til `/login`.
+- Gjenskapt med en midlertidig Playwright-test (slettet igjen) som forsinket én forespørsel om gangen i WebKit: forsinket logout-POST (1,5 s), forsinket `GET /api/plans` (3 s, svarer 401 etter utlogging, men spørringen er da fjernet og svaret ignoreres), forsinket sideinnlasting for `/plans` og alle API-kall 0,8 s ga alle `/`. Bare én ting ga `/login`: når innlastingen av `/` etter Log out tok over 5 s. Med 4 s forsinkelse besto testens egne steg 4 av 4; med 5,2 s og 6 s feilet de 8 av 8, og 6 av de 8 med nøyaktig gatens feilmelding (`Expected pattern: /\/$/`, `Received string: "http://localhost:3000/login"`).
+- 60 gjentakelser av testen alene i WebKit besto alle. Feilen krever altså at `/` er treg, slik den kan bli når fire nettlesere kjører hele porten mot én `next start`.
+- Konklusjon: ikke et kappløp i tilstanden og ikke noe særskilt for Safari. Det er den planlagte tidsgrensen på 5 s, som er like lang som testens egen ventetid på URL-en. En bruker treffer det bare hvis forsiden bruker over 5 s på å åpne etter Log out; da havner de på Log in i stedet for forsiden, og er utlogget uansett. At dette var årsaken i gate-kjøringen er sannsynlig (samme feilmelding), men ikke bevist uten sporet.
+- Mulig utbedring, ikke gjort: la ventetiden følge navigasjonen i stedet for en fast grense, eller øk `LEAVE_HOLD_MS` og gi testens URL-forventning samme tid.
+
 ### Åpne punkter
-- e2e-porten i fire nettlesere er ustabil under full kjøring: `manual-move.spec.ts:192` (Chromium, `ECONNRESET` på et API-kall) og `front-page.spec.ts:71` (WebKit, **Log out** ender på `/login` i stedet for `/`) feilet én gang hver i to fulle kjøringer og består alene (tredje kjøring var ren). Ikke undersøkt om Log out-feilen er et kappløp i appen som en bruker kan treffe i Safari.
+- `manual-move.spec.ts:192` feilet én gang i Chromium under full e2e-port med `ECONNRESET` på et API-kall og består alene. Ikke undersøkt.
+- Avgjør om Log out skal tåle at forsiden bruker over 5 s på å åpne (tidsgrensen `LEAVE_HOLD_MS` i `auth-guard.tsx`), slik at `front-page.spec.ts:71` ikke feiler når porten er tungt belastet. Se undersøkelsen over.
