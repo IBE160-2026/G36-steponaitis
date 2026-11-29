@@ -23,5 +23,14 @@ Verifisert: `npm run test:web` 798 bestått; `npm run typecheck`, `npm run lint`
 
 **Commit (kl. 08:16):** Justas ba meg committe. Kodeendringen og testene er commit `80214d7` på `main`. Ikke pushet.
 
+**Planleggingsdokumentene (kl. 08:25):** Justas spurte hva jeg anbefalte og sa at handlingslista måtte bort fordi den så ut som en feil. Jeg oppdaterte dokumentene (ikke committet):
+
+- `EXPERIENCE.md`: Launcher-radene i informasjonsarkitekturen og Interaction Primitives, Reset…-raden og UJ-8 steg 3 sier nå at kolonnene ikke lister handlinger (brukerbeslutning 2026-11-29), at handlingene finnes med søk, og at `↑`/`↓` gjelder Plans- og stage-2-gruppene i båndet.
+- `DESIGN.md`: Launcher-komponenten uten handlingsrader, og en linje under «superseded details» om at mockupen `features-menu.svg` fortsatt tegner handlingsrader under kolonnene. Mockupen er ikke tegnet om: den har handlingsrader under alle kolonner (appen hadde dem bare under REC), og `DESIGN.md` bruker allerede slike notater for mockuper som ikke er tegnet på nytt.
+- `epics.md`: UX-DR7, to kriterier i Story 6.5 og linjen i Story 7.4. `epic-7-context.md`: Reset…-linjen.
+- Ikke endret: `spec-6-5`, `spec-7-3` og `spec-7-4` (historikk for hvordan historiene ble bygget).
+
+Lukker punktet om planleggingsdokumentene i `issues.md`.
+
 ### Åpne punkter
-- Planleggingsdokumentene beskriver fortsatt handlinger i REC-kolonnen og piltaster innenfor en kolonne: `EXPERIENCE.md` (Launcher-radene i informasjonsarkitekturen og Interaction Primitives, Reset…-raden, UJ-8 steg 3), `epics.md` (UX-DR7, kriteriene i Story 6.5 og linjen om launcher-kolonnen i Epic 7) og mockupen `mockups/features-menu.svg`. Avgjør om de skal oppdateres.
+Ingen.
