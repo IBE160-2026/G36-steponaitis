@@ -13,7 +13,7 @@ Justas mente at fargepopoveren i Key viser for mye: fargekoder skal ikke vises, 
 - Forrige økt: [871 launcher-rec-kolonne-uten-handlinger](871-2026-11-29-08-15-16-launcher-rec-kolonne-uten-handlinger.md).
 
 ### Resultat
-Ikke committet (Justas ba ikke om commit); endringene ligger i arbeidskopien.
+Commit `a1ef281` (pushet, se nederst i Resultat).
 
 - `frontend/lib/colours/presets.ts`: ny `SHARED_PRESETS` (`#D87015` oransje, `#B28253` brun, `#73991B` lime, `#169D94` teal, `#1795CC` cyan, `#D160C8` magenta, `#EC5683` rosa). `COLOUR_PRESETS[oppføring]` er nå standardfargen pluss disse sju. Fargene er regnet ut slik at hver av de sju består kontrastsjekken for alle seks oppføringer (luminans ca. 0,26), og slik at alle forhåndsvalg er minst ΔE 30 fra hverandre og fra de fem andre standardfargene. Med de andre fargene på standard gir derfor ingen forhåndsvalg en advarsel.
 - `frontend/components/common/wall/colour-popover.tsx`: hex-feltet, feilteksten og `text`/`onText` er fjernet. Default-brikken viser bare fargeprikken og «Default». Fargevelgeren står under den med teksten «Other colour». Fokus starter på gjeldende forhåndsvalg, eller på det første når fargen ikke er et av de åtte (før: hex-feltet). Advarslene er knyttet til fargevelgeren med `aria-describedby`.
@@ -36,6 +36,8 @@ Merknad fra testingen: Playwright i Firefox krasjet siden på `radios.evaluateAl
 Verifisert på nytt: `npm run test:web` 807 bestått; `npm run typecheck` og `npm run lint` rene; `npm run e2e` (chromium, firefox, msedge) 456 bestått, 0 feilet, 0 flaky, 0 hoppet over. Fortsatt ikke committet.
 
 Lukker punktet om fargevelgeren i `issues.md`.
+
+**Commit, push og CI (kl. 09:46):** Justas ba meg committe og pushe. Kode, tester og dokumenter er én commit, `a1ef281`, på `main` (én commit fordi `fr42_colours.test.ts` leser forhåndsvalgene fra `DESIGN.md`). `617fd96..a1ef281` er pushet til `main`, med loggcommitene. CI-kjøring 46243550794 er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium.
 
 ### Åpne punkter
 Ingen.
