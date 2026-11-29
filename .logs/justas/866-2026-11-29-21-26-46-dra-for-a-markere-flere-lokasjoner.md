@@ -79,5 +79,9 @@ Verifisert:
 - Konklusjon: et kappløp i testoppsettet, ikke i appen. Det treffer når testen har latt API-klienten stå ledig i omtrent 6 s (UI-steg mellom to API-kall) og testarbeideren er opptatt akkurat da; i en full port med fire nettlesere skjer det av og til. Nettlesere prøver slike forespørsler på nytt selv, og Vercel bruker ikke `next start`, så brukere rammes ikke. Samme type feil ble rettet for uvicorn i Story 5.8 med `--timeout-keep-alive 75`.
 - Mulig utbedring, ikke gjort: start e2e-serverens Next med `--keepAliveTimeout 75000` (`e2e:frontend` i rot-`package.json`), slik uvicorn alt har.
 
+**Utbedring av `ECONNRESET` i e2e (kl. 22:41):** Justas ba meg gjøre endringen, committe og pushe. Commit `b646033` «test(e2e): the e2e Next server keeps idle connections for 75 s», pushet til `main` sammen med loggcommitene.
+- `e2e:frontend` i rot-`package.json` starter nå Next med `--keepAliveTimeout 75000`. Bare e2e-serveren er berørt (lokalt og i CI, og `npm run e2e:production`, som bruker samme `e2e:serve`); `npm run dev` og Vercel er uendret.
+- Verifisert: serveren startet med `npm run e2e:frontend` svarer `Keep-Alive: timeout=75` og holder en ledig forbindelse åpen etter 10 s (før: lukket etter 6,0 s). `manual-move.spec.ts` i fire nettlesere: 28 bestått; `npm run e2e:production`: 3 bestått. Hele e2e-porten er ikke kjørt på nytt etter denne endringen.
+
 ### Åpne punkter
-- Avgjør om e2e-serverens Next skal startes med `--keepAliveTimeout 75000` (`e2e:frontend` i rot-`package.json`), slik at testenes API-klient ikke får `ECONNRESET` på en forbindelse `next start` lukker etter 6 s. Se undersøkelsen over.
+Ingen.
