@@ -50,5 +50,13 @@ Bifunn: hele e2e-suiten kjørt én gang i WebKit før rettelsen ga 144 bestått 
 
 **Bekreftet (kl. 19:16):** Justas har prøvd i Safari og bekrefter at det virker. Punktet om bekreftelse i egen nettleser er lukket i `issues.md`.
 
+**Tidstesten (kl. 19:49): «fix the timing test issue and push».**
+- Målt på Justas' maskin, åtte ganger hver: handlingen (én `apply` pluss de seks planvisningene) tar 0,33–0,38 s på SQLite og 0,50–0,55 s på Postgres 17 (Docker). CI-forsøket som feilet brukte omtrent det dobbelte per forespørsel (1,09 s i sum), så den delte CI-maskinen ligger nær grensen, mens en vanlig bærbar (som NFR-8 gjelder) har god margin.
+- Rettet i `backend/tests/app/test_nfr8_timing.py`: `test_nfr8_command_plus_views_under_1_s` måler handlingen inntil `ACTION_ATTEMPTS = 5` ganger, hver gang en ny `apply` på første åpne anbefaling pluss visningene, og den raskeste teller; første forsøk innenfor budsjettet avslutter målingen. Annet arbeid på maskinen legger bare til tid, mens en reell forsinkelse er treg hver gang. Budsjettet `ACTION_BUDGET_S = 1.0` er uendret, og de andre tidstestene er ikke rørt (de har stor margin).
+- Sjekket at testen fortsatt feiler når handlingen faktisk er for treg: med budsjettet midlertidig satt til 0,05 s feilet den etter fem forsøk og listet alle fem tidene. Budsjettet er satt tilbake.
+- Verifisert: `npm run test:py` 1279 bestått, 2 hoppet over som før; timing-fila 4 bestått også på Postgres 17 lokalt; `npm run lint:py`, `ruff format --check`, `npm run lint:imports` og `npm run trace` rene.
+- Commit `6b6b546` «test(nfr8): the command-plus-views timing counts the fastest of up to five attempts», pushet til `main`. CI-kjøring 46296403876 er grønn i alle fire jobber, også `tests/app on Postgres 17`.
+- Punktet om tidstesten er lukket i `issues.md`. Én grønn kjøring beviser ikke at testen aldri feiler igjen; feiler den med fem forsøk, er det et reelt signal om at handlingen er blitt tregere.
+
 ### Åpne punkter
-- `test_nfr8_command_plus_views_under_1_s` feilet én gang i CI på Postgres 17 (1,09 s mot 1,0 s) og besto ved ny kjøring uten endringer. Avgjør om tidsbudsjettet i CI skal ha mer margin eller om testen skal måle på en annen måte.
+Ingen.
