@@ -83,5 +83,7 @@ Verifisert:
 - `e2e:frontend` i rot-`package.json` starter nå Next med `--keepAliveTimeout 75000`. Bare e2e-serveren er berørt (lokalt og i CI, og `npm run e2e:production`, som bruker samme `e2e:serve`); `npm run dev` og Vercel er uendret.
 - Verifisert: serveren startet med `npm run e2e:frontend` svarer `Keep-Alive: timeout=75` og holder en ledig forbindelse åpen etter 10 s (før: lukket etter 6,0 s). `manual-move.spec.ts` i fire nettlesere: 28 bestått; `npm run e2e:production`: 3 bestått. Hele e2e-porten er ikke kjørt på nytt etter denne endringen.
 
+**CI (kl. 22:46):** Justas ba meg sjekke CI. Kjøring 46313191146 (`996bb70`, som inneholder `b646033` med e2e-serverens keep-alive) er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium. Kjøring 46310945083 (`f1f9a17`, som inneholder `276bdfd` med Log out-tidsgrensen) er også grønn.
+
 ### Åpne punkter
 Ingen.
