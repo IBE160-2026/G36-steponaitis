@@ -55,5 +55,7 @@ Verifisert:
 
 **CI (kl. 21:47):** Justas ba meg sjekke CI. Kjøring 46306544647 (`64fd4cc`) og 46306616589 (`e6e335d`, med loggen) er grønne i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend (OpenAPI-diff, ESLint, typecheck, Vitest) og Playwright i Chromium.
 
+**Bekreftet av Justas (kl. 21:57):** Justas prøvde draget selv og skrev «all works fine». Han ba om commit og push; arbeidskopien var ren og `main` var alt pushet (`b4f6fcf`), så bare denne loggoppdateringen ble committet. CI-kjøring 46308496917 (`b4f6fcf`) er grønn.
+
 ### Åpne punkter
 - e2e-porten i fire nettlesere er ustabil under full kjøring: `manual-move.spec.ts:192` (Chromium, `ECONNRESET` på et API-kall) og `front-page.spec.ts:71` (WebKit, **Log out** ender på `/login` i stedet for `/`) feilet én gang hver i to fulle kjøringer og består alene (tredje kjøring var ren). Ikke undersøkt om Log out-feilen er et kappløp i appen som en bruker kan treffe i Safari.
