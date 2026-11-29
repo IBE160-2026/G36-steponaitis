@@ -1,5 +1,5 @@
 // The six Key colours (FR-42): their defaults, the fixed backgrounds they are checked against,
-// the derived-token defaults and the eight preset shades per entry, all from DESIGN.md.
+// the derived-token defaults and the eight preset colours per entry, all from DESIGN.md.
 
 export const KEY_COLOUR_ENTRIES = ["fast", "medium", "slow", "dead", "best", "selection"] as const;
 
@@ -15,14 +15,35 @@ export const DEFAULT_COLOURS: Readonly<KeyColours> = Object.freeze({
   selection: "#9466F0",
 });
 
-/** Eight shades per entry, lightest first, in DESIGN.md `components.colour-presets` order. */
+/**
+ * The seven presets every entry offers next to its own default, in the popover's order. Each is a
+ * different hue from the six defaults and from the other six, and passes every entry's contrast
+ * check, so the same seven work for all six entries.
+ */
+export const SHARED_PRESETS = Object.freeze([
+  { id: "orange", hex: "#D87015" },
+  { id: "brown", hex: "#B28253" },
+  { id: "lime", hex: "#73991B" },
+  { id: "teal", hex: "#169D94" },
+  { id: "cyan", hex: "#1795CC" },
+  { id: "magenta", hex: "#D160C8" },
+  { id: "pink", hex: "#EC5683" },
+] as const);
+
+export type SharedPreset = (typeof SHARED_PRESETS)[number]["id"];
+
+function presetsOf(entry: KeyColourEntry): readonly string[] {
+  return Object.freeze([DEFAULT_COLOURS[entry], ...SHARED_PRESETS.map((preset) => preset.hex)]);
+}
+
+/** Eight colours per entry, in DESIGN.md `components.colour-presets` order: its default, then the shared seven. */
 export const COLOUR_PRESETS: Readonly<Record<KeyColourEntry, readonly string[]>> = Object.freeze({
-  fast: Object.freeze(["#DFB19A", "#DF9AA5", "#E58C61", "#DF7267", "#D37382", "#E4586E", "#DB6024", "#D85144"]),
-  medium: Object.freeze(["#F7F083", "#FAED0F", "#EBB98E", "#F0B323", "#C7BE23", "#FBA255", "#D26304", "#8B8419"]),
-  slow: Object.freeze(["#98C6E1", "#5EB5E9", "#98A3E1", "#8A99EF", "#4C9AE6", "#378CBE", "#677AEA", "#417DDC"]),
-  dead: Object.freeze(["#B8BFC1", "#B3B5BD", "#A4A8AD", "#949C9E", "#8C939A", "#848890", "#798386", "#7C808D"]),
-  best: Object.freeze(["#9AE0A5", "#A3D6C4", "#73D483", "#53CAA0", "#3CC353", "#3DAE6B", "#459B7D", "#309C42"]),
-  selection: Object.freeze(["#A280E5", "#B45AF7", "#9466F0", "#7267E0", "#6658EF", "#9516F3", "#9034D5", "#5747F6"]),
+  fast: presetsOf("fast"),
+  medium: presetsOf("medium"),
+  slow: presetsOf("slow"),
+  dead: presetsOf("dead"),
+  best: presetsOf("best"),
+  selection: presetsOf("selection"),
 });
 
 /** Fixed backgrounds the colours are drawn on (DESIGN.md `colors`). */

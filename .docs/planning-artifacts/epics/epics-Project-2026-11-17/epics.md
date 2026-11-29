@@ -278,7 +278,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 - UX-DR46 `[M2]`: "Moves touching aisle A · Round 1 · N moves · N to decide" drawer under the Key: collapsed shows the selected move with Apply · Other location · Keep in place; "Show all N" opens the full table (Rule, Part, Class · picks, From, To, Status, Action) and "Open round 1".
 - UX-DR47 `[M2]`: Best-location marking on the wall: Whole aisle | Level (with "in this aisle | in all aisles") | Single location modes; hover/focus previews ("Mark level 1 in aisle A", or "Unmark …" when that exact mark exists); level labels are buttons and the rail hit area is the whole level row (≥24px); marks list with remove buttons; live counts; same outdated toast as UX-DR28.
 - UX-DR48 `[M2]`: Key under every wall, always visible, in fixed order with miniature graphics in current colours and glossary names (never colour words); six colour entries are buttons ("Fast-moving, change colour", `aria-haspopup="dialog"`, hover tint + palette icon); Empty and 2 parts are plain text. Every Key shows all six colour buttons, whether or not the wall draws that entry (decided 2026-11-26).
-- UX-DR49 `[M2]`: Colour popover (non-modal dialog, 264px): title with glyph, 8 preset shades as a radiogroup (from DESIGN.md `colour-presets`, default marked), Default chip with hex, hex field (`#RRGGBB` validation) plus native picker button, live preview while arrowing, contrast warnings per pair (classes vs wall and open slot; best vs wall, slot and ink text 4.5:1; selection vs casing and white) and "too alike" warning at CIELAB ΔE76 < 20, announced via `role="status"`; Reset this colour; Done / click outside keeps, `Esc` restores; focus returns to the entry; flips to stay in viewport at 200% zoom. Best's paper shade derived by darkening; selected tint derived from selection. Stored in localStorage `swp:colours`, applied before first paint; storage-blocked note "Colours can't be kept in this browser; changes last until you reload or close this page."
+- UX-DR49 `[M2]`: Colour popover (non-modal dialog, 264px): title with glyph, 8 preset colours as a radiogroup (from DESIGN.md `colour-presets`: the entry's default, then the same seven different colours for every entry, named by colour), Default chip with the default swatch; the eight presets are the only choices: no native colour picker, no colour code and no hex field (changed 2026-11-29); live preview while arrowing, contrast warnings per pair (classes vs wall and open slot; best vs wall, slot and ink text 4.5:1; selection vs casing and white) and "too alike" warning at CIELAB ΔE76 < 20, announced via `role="status"`; Reset this colour; Done / click outside keeps, `Esc` restores; focus returns to the entry; flips to stay in viewport at 200% zoom. Best's paper shade derived by darkening; selected tint derived from selection. Stored in localStorage `swp:colours`, applied before first paint; storage-blocked note "Colours can't be kept in this browser; changes last until you reload or close this page."
 - UX-DR50 `[M2]`: Drag on the wall (One aisle only, mouse-only, @dnd-kit): drag starts after >4px; dragged bin drawn lifted, vacated slot dashed; split label → the half under the pointer, three-plus → most picks; target feedback ("Move here" plus glyph / "Swap or put together" ⇄), no target on virtual, hatched or own slot; `Esc` or drop outside cancels; stays inside the open aisle. Drop on empty with one part → immediate move + toast "Moved 4410281: G-14-04-02 → G-14-01-04 (Manual, round 1)." (several parts moved: "Moved 2 parts: G-14-04-02 → G-14-01-04 (Manual, round 1)."). Otherwise the drop dialog popover: "Parts to move from …" checkboxes (when several), "Parts to move back to …" (Swap only, when several, all checked), Move / Swap / Put together / Cancel with disabled reasons, keep-in-place warning "4410297 is kept in place. Swap anyway?"; keyboard-operable; swap toast "Swapped A ↔ B · 2 manual moves, round 1."; previews and targets come from the server preview.
 
 **Before/after, move list, auth, demo**
@@ -2286,11 +2286,11 @@ So that I am warned before I pick a colour I can't read.
 
 **Given** the DESIGN.md `colour-presets`
 **When** they are loaded
-**Then** each of the six entries has its eight shades, lightest first, with the default among them.
+**Then** each of the six entries has eight different colours: its default first, then the same seven for every entry (orange, brown, lime, teal, cyan, magenta, pink), not shades of one hue (changed 2026-11-29).
 
 **Given** Vitest
 **When** the tests run
-**Then** `fr42_colours.test.ts` checks that all six defaults pass every pair with the ratios in DESIGN.md (fast 3.05 / 4.44, medium 6.59 / 9.58, slow 3.06 / 4.45, dead 3.98 / 5.79, best 4.40 / 6.40 / 5.95, selection 4.65 / 3.88, within ±0.02), that every preset passes its own entry's check, that default pairs are at least ΔE 37 apart, and that the best default derives `#267A4B`-compatible values.
+**Then** `fr42_colours.test.ts` checks that all six defaults pass every pair with the ratios in DESIGN.md (fast 3.05 / 4.44, medium 6.59 / 9.58, slow 3.06 / 4.45, dead 3.98 / 5.79, best 4.40 / 6.40 / 5.95, selection 4.65 / 3.88, within ±0.02), that every preset passes its own entry's check (the seven shared ones pass every entry's), that the eight presets of an entry are at least ΔE 30 from each other and from the other five defaults, that default pairs are at least ΔE 37 apart, and that the best default derives `#267A4B`-compatible values.
 
 ### Story 11.2: Key colours as live CSS variables kept in the browser
 
@@ -2334,20 +2334,21 @@ So that I can fix a hard-to-see colour in a few seconds (UJ-4).
 
 **Given** a click, `Enter` or `Space` on an entry
 **When** the colour popover opens above it
-**Then** it is a 264px non-modal `role="dialog"` labelled by its title ("Fast-moving ▲ colour", where ▲ is the entry's miniature drawn as a decorative SVG, so the accessible name is "Fast-moving colour"), with the eight presets as a `radiogroup` of named radios ("Fast-moving shade 3 of 8", the default named "Default") with the current one ringed and checked, a Default chip with the swatch and hex, a hex field with a swatch button that opens the native colour picker, **Reset this colour** (tertiary) and **Done** (primary) (UX-DR49)
-**And** focus starts on the current preset, and the popover flips or shifts to stay inside the viewport, also at 200% zoom.
+**Then** it is a 264px non-modal `role="dialog"` labelled by its title ("Fast-moving ▲ colour", where ▲ is the entry's miniature drawn as a decorative SVG, so the accessible name is "Fast-moving colour"), with the eight presets as a `radiogroup` ("Fast-moving colours") of radios named "Default", "Orange", "Brown", "Lime", "Teal", "Cyan", "Magenta" and "Pink" with the current one ringed and checked, a Default chip with the default swatch, **Reset this colour** (tertiary) and **Done** (primary) (UX-DR49)
+**And** the eight presets are the only colours that can be chosen: the popover has no colour picker, no colour code and no field for typing one (changed 2026-11-29)
+**And** focus starts on the current preset (the first one when the colour is none of the eight), and the popover flips or shifts to stay inside the viewport, also at 200% zoom.
 
 **Given** the presets
 **When** I move between them with arrow keys
-**Then** each shade previews live on the wall behind the popover.
+**Then** each colour previews live on the wall behind the popover.
 
-**Given** a hex value
-**When** it is not `#RRGGBB`
-**Then** the field gets `aria-invalid` and "Enter a colour as #RRGGBB"; a valid value previews at once.
+**Given** a colour kept in this browser that is none of the eight presets
+**When** the popover opens
+**Then** no preset is checked, focus starts on the first preset, and the colour stays until another one is chosen.
 
 **Given** a colour that fails a check
 **When** it is previewed
-**Then** a warning under the presets names the colour and background ("Slow-moving on the wall: 2.1:1 (3:1 or more recommended)") or the alike pair ("Slow-moving and Selection look alike (ΔE 12). Bins and the selection frame may be hard to tell apart."), linked to the hex field with `aria-describedby` and announced with `role="status"`; the planner can still keep it
+**Then** a warning under the presets names the colour and background ("Slow-moving on the wall: 2.1:1 (3:1 or more recommended)") or the alike pair ("Slow-moving and Selection look alike (ΔE 12). Bins and the selection frame may be hard to tell apart."), linked to the presets with `aria-describedby` and announced with `role="status"`; the planner can still keep it
 **And** a fresh browser with the defaults shows no warning.
 
 **Given** the popover

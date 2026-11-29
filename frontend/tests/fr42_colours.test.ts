@@ -9,6 +9,7 @@ import {
   DEFAULT_COLOURS,
   DEFAULT_SELECTED_TINT,
   KEY_COLOUR_ENTRIES,
+  SHARED_PRESETS,
   WHITE,
   checkContrast,
   contrastRatio,
@@ -54,7 +55,7 @@ function frontMatterBlock(name: string): string[] {
   return block;
 }
 
-/** `components.colour-presets` as entry → shades, from the 4-space keys under it. */
+/** `components.colour-presets` as entry → colours, from the 4-space keys under it. */
 function designPresets(): Record<string, string[]> {
   const block = frontMatterBlock("components");
   const start = block.indexOf("  colour-presets:");
@@ -213,22 +214,33 @@ describe("fr42 presets", () => {
     }
   });
 
-  it.each(KEY_COLOUR_ENTRIES)("fr42 %s has eight distinct valid shades, lightest first, with the default", (entry) => {
-    const shades = COLOUR_PRESETS[entry];
-    expect(shades).toHaveLength(8);
-    expect(new Set(shades).size).toBe(8);
-    for (const shade of shades) expect(shade).toMatch(/^#[0-9A-F]{6}$/);
-    expect(shades).toContain(DEFAULT_COLOURS[entry]);
-    shades.slice(1).forEach((shade, i) => {
-      expect(relativeLuminance(shade), `${shades[i]} → ${shade}`).toBeLessThanOrEqual(relativeLuminance(shades[i]));
+  it.each(KEY_COLOUR_ENTRIES)("fr42 %s has eight distinct valid colours: its default, then the shared seven", (entry) => {
+    const colours = COLOUR_PRESETS[entry];
+    expect(colours).toHaveLength(8);
+    expect(new Set(colours).size).toBe(8);
+    for (const colour of colours) expect(colour).toMatch(/^#[0-9A-F]{6}$/);
+    expect(colours[0]).toBe(DEFAULT_COLOURS[entry]);
+    expect(colours.slice(1)).toEqual(SHARED_PRESETS.map((preset) => preset.hex));
+  });
+
+  it.each(KEY_COLOUR_ENTRIES)("fr42 the eight %s presets are different colours, at least ΔE 30 apart", (entry) => {
+    const colours = COLOUR_PRESETS[entry];
+    colours.forEach((a, i) => {
+      for (const b of colours.slice(i + 1)) expect(deltaE(a, b), `${a} vs ${b}`).toBeGreaterThanOrEqual(30);
     });
   });
 
-  it.each(KEY_COLOUR_ENTRIES)("fr42 every %s preset is at least ΔE 22 from the other five defaults", (entry) => {
-    for (const shade of COLOUR_PRESETS[entry]) {
+  it.each(KEY_COLOUR_ENTRIES)("fr42 every %s preset is at least ΔE 30 from the other five defaults", (entry) => {
+    for (const colour of COLOUR_PRESETS[entry]) {
       for (const other of KEY_COLOUR_ENTRIES.filter((e) => e !== entry)) {
-        expect(deltaE(shade, DEFAULT_COLOURS[other]), `${shade} vs ${other}`).toBeGreaterThanOrEqual(22);
+        expect(deltaE(colour, DEFAULT_COLOURS[other]), `${colour} vs ${other}`).toBeGreaterThanOrEqual(30);
       }
+    }
+  });
+
+  it("fr42 every shared preset passes every entry's check", () => {
+    for (const { hex } of SHARED_PRESETS) {
+      for (const entry of KEY_COLOUR_ENTRIES) expect(checkContrast(entry, hex).passes, `${hex} as ${entry}`).toBe(true);
     }
   });
 

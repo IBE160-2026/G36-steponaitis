@@ -26,7 +26,7 @@ import type {
   WallMove,
   WarehouseCounts,
 } from "@/lib/api/plans";
-import type { ColourWarning, ContrastBackground, KeyColourEntry } from "@/lib/colours";
+import type { ColourWarning, ContrastBackground, KeyColourEntry, SharedPreset } from "@/lib/colours";
 import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
 
 /** The saved-plans list's title, also the label of New Plan's list of saved plans (FR-2, FR-8). */
@@ -478,31 +478,28 @@ export function colourPopoverTitle(label: string): string {
   return `${label} ${COLOUR_TITLE_WORD}`;
 }
 
-export const COLOUR_PRESET_COUNT = 8;
-
-/** The preset radiogroup: "Slow-moving shades". */
+/** The preset radiogroup: "Slow-moving colours". */
 export function colourPresetsName(label: string): string {
-  return `${label} shades`;
+  return `${label} colours`;
 }
 
-/** The preset that is the entry's default is named this instead of its shade number. */
+/** The preset that is the entry's default (always the first of the eight). */
 export const DEFAULT_PRESET_NAME = "Default";
 
-/** A preset radio: "Slow-moving shade 6 of 8" (`n` counts from 1, lightest first). */
-export function presetName(label: string, n: number): string {
-  return `${label} shade ${n} of ${COLOUR_PRESET_COUNT}`;
-}
+/** The seven other presets, the same in every popover. Colour words name these fixed swatches only, never a Key entry. */
+export const PRESET_NAMES: Readonly<Record<SharedPreset, string>> = {
+  orange: "Orange",
+  brown: "Brown",
+  lime: "Lime",
+  teal: "Teal",
+  cyan: "Cyan",
+  magenta: "Magenta",
+  pink: "Pink",
+};
 
 export const DEFAULT_CHIP_LABEL = "Default";
-export const COLOUR_CODE_LABEL = "Colour code";
-export const HEX_INVALID = "Enter a colour as #RRGGBB";
 export const RESET_THIS_COLOUR = "Reset this colour";
 export const DONE = "Done";
-
-/** The native colour picker's swatch: "Slow-moving, pick a colour". */
-export function colourPickerName(label: string): string {
-  return `${label}, pick a colour`;
-}
 
 /** Announced after Done or a click outside changed the colour: "Slow-moving colour changed". */
 export function colourChanged(label: string): string {

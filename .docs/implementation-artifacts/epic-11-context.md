@@ -4,7 +4,7 @@
 
 ## Goal
 
-The planner can change any of the six Key colours (Fast-moving, Medium-moving, Slow-moving, Dead stock, Best location, Selected) by clicking that entry in the Key under the wall. A popover offers preset shades, a hex field and a live preview on the real wall, and it warns when a colour is hard to read or too like another one. The choice is kept in this browser. This lets a planner fix a hard-to-see colour in a few seconds, for example on an old office monitor (UJ-4), without changing any plan, import or analysis. Meaning never depends on colour: glyphs, BEST text and frame shapes stay the same. The slice is frontend-only: `lib/colours` holds the colour maths, presets and storage, and `modules/key-colours` holds the Key buttons and the popover. It builds on the Epic 10 wall and its Key.
+The planner can change any of the six Key colours (Fast-moving, Medium-moving, Slow-moving, Dead stock, Best location, Selected) by clicking that entry in the Key under the wall. A popover offers eight different preset colours, the only choices, and a live preview on the real wall (no colour picker and no colour code; changed 2026-11-29), and it warns when a colour is hard to read or too like another one. The choice is kept in this browser. This lets a planner fix a hard-to-see colour in a few seconds, for example on an old office monitor (UJ-4), without changing any plan, import or analysis. Meaning never depends on colour: glyphs, BEST text and frame shapes stay the same. The slice is frontend-only: `lib/colours` holds the colour maths, presets and storage, and `modules/key-colours` holds the Key buttons and the popover. It builds on the Epic 10 wall and its Key.
 
 ## Stories
 
@@ -28,13 +28,13 @@ The planner can change any of the six Key colours (Fast-moving, Medium-moving, S
   - best 4.40 / 6.40 / 5.95 (wall / open slot / ink text)
   - selection 4.65 / 3.88 (casing / white)
   - Default pairs are at least ΔE 37 apart; slow-moving and selection are the closest.
-- **Presets:** the DESIGN.md `colour-presets` give eight shades per entry, lightest first, with the default among them. Every preset passes its own entry's contrast check.
+- **Presets:** the DESIGN.md `colour-presets` give eight different colours per entry: its default first, then the same seven for every entry (orange, brown, lime, teal, cyan, magenta, pink). Every preset passes its own entry's contrast check and is at least ΔE 30 from the other presets and the other five defaults (changed 2026-11-29; before, eight shades of one hue).
 - **Reset:** Reset this colour restores only that entry's default. For best location it also restores `best-on-light` `#267A4B`. Nothing resets all colours at once.
 - **Persistence:** colours are kept in this browser and survive a reload. They change no plan, import or analysis, and nothing about colours is ever sent to the server.
 - **Fixed elements:** the printed move list stays black and white, and glyphs, BEST text and frame shapes never change (no information by colour alone).
 - **Tests:**
   - Vitest `fr42_colours.test.ts` covers the default ratios, each preset passing its entry's check, the default ΔE ≥ 37 and the best-derivation values.
-  - A Playwright run of UJ-4 changes Slow-moving to shade 6, reloads, and checks the wall, mini-walls and crops use the new shade, ▼ is unchanged and the print preview has no colour.
+  - A Playwright run of UJ-4 changes Slow-moving to Teal, reloads, and checks the wall, mini-walls and crops use the new colour, ▼ is unchanged and the print preview has no colour.
   - Test names reference FR-42.
 
 ## Technical Decisions
@@ -50,7 +50,7 @@ The planner can change any of the six Key colours (Fast-moving, Medium-moving, S
 - **Frontend-only slice:** no backend endpoint, command or plan version is involved.
   - Frontend modules import only `components/*` and `lib/*`, never another module (ESLint). Colour maths and storage belong in `lib/colours`.
   - If the Key or wall primitives need changes to host the buttons, they are made in `components/common` and not duplicated.
-- **Copy:** English, sentence case, glossary names verbatim, never colour words or hex in accessible names, no emoji or exclamation marks.
+- **Copy:** English, sentence case, glossary names verbatim, never colour words or hex in a Key entry's accessible name (only the seven shared presets are named by their colour), no colour code anywhere in the popover, no emoji or exclamation marks.
 
 ## UX & Interaction Patterns
 
@@ -62,14 +62,13 @@ The planner can change any of the six Key colours (Fast-moving, Medium-moving, S
 - **Colour popover:**
   - It opens on click, `Enter` or `Space`, anchored above the entry.
   - It is a non-modal `role="dialog"`, 264px wide, labelled by its title with the glyph ("Fast-moving ▲ colour").
-  - The eight presets are a `radiogroup` of 22px round swatches with a 24px hit area, in two rows of 4. Each radio is named "Fast-moving shade 3 of 8", and the default one is named "Default". The current preset is ringed and checked.
-  - Next to the presets sits a Default chip with the default swatch and its hex.
-  - The hex field (104px) has a 22px swatch button that opens the native colour picker. The hex field and the presets are the guaranteed keyboard path.
+  - The eight presets are a `radiogroup` of 22px round swatches with a 24px hit area, in two rows of 4. The default one is named "Default" and the seven others by their colour ("Orange", "Teal"). The current preset is ringed and checked.
+  - Next to the presets sits a Default chip with the default swatch.
+  - The eight presets are the only colours that can be chosen: the popover has no colour picker, no colour code and no hex field (changed 2026-11-29).
   - It ends with **Reset this colour** (tertiary) and **Done** (primary).
 - **Behaviour:**
-  - Focus starts on the current preset, and arrow keys preview each shade live on the wall.
-  - A hex value that is not `#RRGGBB` sets `aria-invalid` and shows "Enter a colour as #RRGGBB". A valid value previews at once.
-  - Warnings appear under the presets only when a check fails. They are linked to the hex field with `aria-describedby` and announced with `role="status"`. Examples: "Slow-moving on the wall: 2.1:1 (3:1 or more recommended)" and "Slow-moving and Selection look alike (ΔE 12). Bins and the selection frame may be hard to tell apart."
+  - Focus starts on the current preset, and arrow keys preview each colour live on the wall.
+  - Warnings appear under the presets only when a check fails. They are linked to the presets with `aria-describedby` and announced with `role="status"`. Examples: "Slow-moving on the wall: 2.1:1 (3:1 or more recommended)" and "Slow-moving and Selection look alike (ΔE 12). Bins and the selection frame may be hard to tell apart."
   - **Done** or a click outside keeps and stores the pick, and announces "Fast-moving colour changed".
   - `Esc` restores the colour the entry had when the popover opened.
   - Either way, focus returns to the Key entry.

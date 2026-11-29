@@ -294,13 +294,13 @@ In the Best locations step the wall becomes the marking tool. **Whole aisle | Le
 
 **Change a colour from the Key (FR-42).** The only way to change a colour is to click its entry in the Key under the wall; there is no colours page and no colour entry in Settings. The six colour entries are Fast-moving, Medium-moving, Slow-moving, Dead stock, Best location and Selected; Empty and 2 parts are not clickable. Each entry is a button named by its glossary name, never by a colour ("Fast-moving, change colour"), with `aria-haspopup="dialog"` and `aria-expanded`. Clicking it, or pressing `Enter` or `Space` on it, opens a small colour popover above it, a non-modal `role="dialog"` labelled by its title:
 - a title naming what is being changed, with its fixed glyph or cue ("Fast-moving ▲ colour");
-- eight preset shades of that entry's hue (`{components.colour-presets}`), a `radiogroup` of named `radio` swatches ("Fast-moving shade 3 of 8", the default one "Default") with the current one ringed and checked; every preset passes that entry's contrast check;
-- a Default chip showing the default swatch and hex;
-- a hex field and a swatch button that opens the browser's own colour picker. The hex field and the presets are the guaranteed keyboard path, since the native picker is not keyboard-operable in every browser. An invalid value sets `aria-invalid` and shows "Enter a colour as #RRGGBB";
-- the contrast and likeness warnings for this colour (the checks below), shown under the presets only when a check fails, linked to the hex field with `aria-describedby` and announced with `role="status"`;
+- eight preset colours (`{components.colour-presets}`), a `radiogroup` ("Fast-moving colours") of named `radio` swatches with the current one ringed and checked. They are eight clearly different colours, not shades of one hue: the entry's default first ("Default"), then the same seven in every popover, named by their colour ("Orange", "Brown", "Lime", "Teal", "Cyan", "Magenta", "Pink"). These fixed swatches are the only place a colour word is used. Every preset passes that entry's contrast check, and with the other five colours at their defaults no preset gives a likeness warning;
+- a Default chip showing the default swatch;
+- nothing else to choose from: the eight presets are the only colours that can be chosen. The popover has no colour picker, no colour code and no field for typing a code (user decision 2026-11-29);
+- the contrast and likeness warnings for this colour (the checks below), shown under the presets only when a check fails, linked to the presets with `aria-describedby` and announced with `role="status"`. Since every preset passes its contrast check, a warning shows only when two entries are given the same or a similar colour, or for a colour kept in this browser before 2026-11-29 that is none of the eight;
 - **Reset this colour** (back to the default for this colour only) and **Done**.
 
-Focus starts on the current preset. Arrow keys move between presets and preview each one live on the wall behind the popover, so the choice is judged on the real wall. **Done** or a click outside keeps the pick and announces it ("Fast-moving colour changed"). `Esc` restores the colour the entry had when the popover opened, then closes. Either way focus returns to the Key entry. The popover flips or shifts to stay inside the viewport, also at 200% zoom.
+Focus starts on the current preset, or on the first one when the current colour is none of the eight. Arrow keys move between presets and preview each one live on the wall behind the popover, so the choice is judged on the real wall. **Done** or a click outside keeps the pick and announces it ("Fast-moving colour changed"). `Esc` restores the colour the entry had when the popover opened, then closes. Either way focus returns to the Key entry. The popover flips or shifts to stay inside the viewport, also at 200% zoom.
 
 **Key colours (FR-42).** Each of the six colours (fast-moving, medium-moving, slow-moving, dead stock, best location and selection) keeps its fixed glyph or cue (▲, ◆, ▼, slashed ring, the BEST tag, the selection frame) whatever its colour. A change applies at once to every wall, mini-wall, wall crop and class swatch; the printed move list stays black and white.
 
@@ -411,13 +411,13 @@ Justas, the warehouse planner, suspects the fast-moving parts have drifted to th
 ### UJ-4. Justas changes a colour from the Key
 
 1. On the Locations wall, Justas finds slow-moving bins and the violet selection frame hard to tell apart on the office's old monitor.
-2. Justas clicks **Slow-moving** in the Key under the wall. A popover opens above it: "Slow-moving ▼ colour", eight shades, the current one ringed.
-3. Justas arrows through the shades; each one previews live on the wall behind the popover.
-4. Shade 6 reads clearly and no warning shows. Justas clicks **Done**. "Slow-moving colour changed" is announced, and focus returns to the Key entry.
-5. **Climax:** every wall, mini-wall, wall crop and class swatch uses the new shade. The ▼ glyph is unchanged, and the printed move list stays black and white.
+2. Justas clicks **Slow-moving** in the Key under the wall. A popover opens above it: "Slow-moving ▼ colour", eight different colours, the current one ringed.
+3. Justas arrows through the colours; each one previews live on the wall behind the popover.
+4. Teal reads clearly and no warning shows. Justas clicks **Done**. "Slow-moving colour changed" is announced, and focus returns to the Key entry.
+5. **Climax:** every wall, mini-wall, wall crop and class swatch uses the new colour. The ▼ glyph is unchanged, and the printed move list stays black and white.
 6. **Resolution:** the next morning the colour is still there. It is kept in this browser; no plan changed.
 
-**Failure path:** Justas types a hex close to the selection violet. The popover warns "Slow-moving and Selection look alike (ΔE 12). Bins and the selection frame may be hard to tell apart." Justas presses `Esc`, and the colour returns to what it was when the popover opened.
+**Failure path:** Justas has changed Fast-moving to Orange and now tries Orange for Slow-moving too. The popover warns "Fast-moving and Slow-moving look alike (ΔE 0). Bins of the two classes may be hard to tell apart." Justas presses `Esc`, and the colour returns to what it was when the popover opened.
 
 ### UJ-5. An examiner tries the public demo
 
@@ -481,7 +481,7 @@ Justas, the warehouse planner, suspects the fast-moving parts have drifted to th
 6. **Move list:** blank Note column kept, A4 portrait.
 7. **Paper shade of a chosen best colour:** derived from the chosen hue, as drafted.
 8. **Colour popover `Esc`:** restores the colour from when the popover opened; Done or a click outside keeps the pick.
-9. **Colour presets:** eight shades per entry and the "too alike" warning below ΔE 20, as drafted.
+9. **Colour presets:** eight per entry and the "too alike" warning below ΔE 20, as drafted. Changed 2026-11-29 (user decision): the eight are different colours instead of shades of one hue, and they are the only choices: the popover has no colour picker, no colour code and no hex field.
 10–14. **Journeys:** drafted from the spine and the PRD and accepted as UJ-4 to UJ-8 (Key Flows).
 15. **Drag details (FR-51):** all kept as drafted: the drag stays inside the open aisle, the part with the most picks is dragged when there are three or more, all back-parts are checked in a swap, and a drag starts after 4px. The text spec is enough; no separate drag mock is drawn.
 16. **Recommendations details:** all kept as drafted: numbered 1, 2, 3 … across the round, Run recommendations secondary, Reset… in a "⋯" menu, actions only in the detail panel's action bar.

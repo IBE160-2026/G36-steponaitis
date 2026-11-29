@@ -2,8 +2,9 @@ import { expect, type Locator, type Page } from "./test";
 
 // Shared by the journeys that change a Key colour (key-colours.spec.ts, user-journeys.spec.ts).
 
-export const SHADE_6 = "#378CBE";
-export const SHADE_6_RGB = "rgb(55, 140, 190)";
+/** The Teal preset (the fifth of the eight in every Key colour popover). */
+export const TEAL = "#169D94";
+export const TEAL_RGB = "rgb(22, 157, 148)";
 export const DEFAULT_SLOW = "#417DDC";
 export const DEFAULT_SLOW_RGB = "rgb(65, 125, 220)";
 export const DEFAULT_FAST_RGB = "rgb(216, 81, 68)";

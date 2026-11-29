@@ -481,8 +481,8 @@ components:
     shadow: '0 8px 20px rgba(27,30,34,0.22)'
     width: '264px'
     presets: '8 round swatches, 22px with a 24px hit area, in two rows of 4, from {components.colour-presets} for the entry being changed; 1px black at 18% edge; the current colour has a 2px {colors.ink} ring at 14.5px radius and a check'
-    default-chip: 'right of the presets: Default label in {typography.meta}, a 16px swatch of the default and its hex in {typography.code}, {colors.ink-secondary}'
-    hex-field: '{components.input}, 104px, with a 22px swatch button that opens the browser colour picker'
+    default-chip: 'right of the presets: a 16px swatch of the default, then the Default label in {typography.caption}, {colors.ink-secondary}; no colour code'
+    choices: 'the eight presets are the only colours that can be chosen: no browser colour picker, no colour-code field and no colour code anywhere'
     warning: '{typography.caption}, {colors.ink}, warning-triangle icon, on {colors.error-tint}'
   print-move-list:
     paper: '{colors.print-paper}'
@@ -493,13 +493,13 @@ components:
     tick-box: '14px square, 1.5px {colors.print-ink}'
     rule-line: '1px {colors.print-ink}'
   colour-presets:
-    note: 'Eight shades of each entry own hue, lightest first; each passes that entry contrast check and is at least ΔE 22 from the other five defaults; the entry default is one of the eight'
-    fast: '#DFB19A #DF9AA5 #E58C61 #DF7267 #D37382 #E4586E #DB6024 #D85144'
-    medium: '#F7F083 #FAED0F #EBB98E #F0B323 #C7BE23 #FBA255 #D26304 #8B8419'
-    slow: '#98C6E1 #5EB5E9 #98A3E1 #8A99EF #4C9AE6 #378CBE #677AEA #417DDC'
-    dead: '#B8BFC1 #B3B5BD #A4A8AD #949C9E #8C939A #848890 #798386 #7C808D'
-    best: '#9AE0A5 #A3D6C4 #73D483 #53CAA0 #3CC353 #3DAE6B #459B7D #309C42'
-    selection: '#A280E5 #B45AF7 #9466F0 #7267E0 #6658EF #9516F3 #9034D5 #5747F6'
+    note: 'Eight different colours per entry, never shades of one hue: the entry default first, then the same seven for every entry (orange, brown, lime, teal, cyan, magenta, pink); each of the seven passes every entry contrast check; every preset is at least ΔE 30 from the other five defaults and from the other presets of its entry'
+    fast: '#D85144 #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
+    medium: '#F0B323 #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
+    slow: '#417DDC #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
+    dead: '#8C939A #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
+    best: '#3DAE6B #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
+    selection: '#9466F0 #D87015 #B28253 #73991B #169D94 #1795CC #D160C8 #EC5683'
   toast:
     background: '{colors.ink}'
     foreground: '{colors.surface}'
@@ -552,6 +552,8 @@ Mocks that have not been re-rendered since 2026-11-13 may still show these super
 - a violet plan-plate edge and violet input focus border (now ink and the fixed focus ring);
 - `#2C8A55` for best on paper (now `#267A4B`, and "best" in table text is ink);
 - presets that fail their own contrast check (presets now always pass).
+
+Components sheet 1 still draws the Key colour popover as it was before 2026-11-29: eight shades of one hue, a hex code in the Default chip and a hex field with a picker button. The presets are now eight different colours and the only choices: the popover has no colour picker, no colour code and no hex field.
 
 The 2026-11-14 mocks also still show two details dropped on 2026-11-16: the **Planning copy | Import** switch in the Locations header (the wall always shows the planning copy) and the **"If applied"** effect line in the recommendation detail (dropped to stay within FR-37).
 
@@ -687,7 +689,7 @@ Visual specs only. Behaviour lives in EXPERIENCE.md, Component Patterns.
 - **Lifted bin** (`{components.bin-lifted}`), **move arrow** (`{components.move-arrow}`), **move target** (`{components.move-target}`). The bin rises with the lift shadow. When its move is selected, it gets a 2px accent frame, a 3px accent arrow curving to the target slot, and a solid accent frame around the target, each inside a 1.5px dark casing. When not selected, the target is a dashed white outline with a plus glyph.
 - **Move marker** (`{components.move-marker}`). A 17px round chip with the move's number in the list. Variants: *recommended* (white, ink ring), *selected* (white, 2px accent ring, ink number), *manual* (ink fill, "M"), *applied* (ink fill, white check), *outdated* (white with a grey ring, dashed grey slot outline).
 - **Legend** (`{components.legend}`). It sits under every wall and is always visible. In the UI it is labelled **Key**. In order: Fast-moving ▲ · Medium-moving ◆ · Slow-moving ▼ · Dead stock ⊘ · Empty (open slot) · **Best location (frame, rail, BEST tag)** · **Selected (cased frame and marker)** · 2 parts (split label). Labels never name a colour, because the colours can be changed. Each entry pairs a miniature of the real graphic, drawn in the current colours, with its glossary name. It is never a colour dot alone. The six entries whose colour can be changed (the four movement classes, best location and selected) are buttons: on hover they get the selected tint and a small palette icon, and on focus the fixed focus ring. Empty and 2 parts are plain text, not buttons.
-- **Colour popover** (`{components.colour-popover}`). Clicking a colour entry in the Key opens it, anchored above the entry: a title with the entry's glyph ("Slow-moving ▼ colour"), eight preset shades of that entry's hue (`{components.colour-presets}`) with the current one ringed and checked, a Default chip with the default swatch and hex, the warning line (only when a check fails), the hex field with its picker button, and **Reset this colour** (tertiary) and **Done** (primary). → [components sheet 1](./mockups/components-sheet.svg), Key colour popover.
+- **Colour popover** (`{components.colour-popover}`). Clicking a colour entry in the Key opens it, anchored above the entry: a title with the entry's glyph ("Slow-moving ▼ colour"), eight preset colours (`{components.colour-presets}`: the entry's default, then orange, brown, lime, teal, cyan, magenta and pink, the same seven in every popover) with the current one ringed and checked, a Default chip with the default swatch, the warning line (only when a check fails), and **Reset this colour** (tertiary) and **Done** (primary). The eight presets are the only colours that can be chosen: the popover has no colour picker, no colour code and no field to type one in (user decision 2026-11-29). → [components sheet 1](./mockups/components-sheet.svg), Key colour popover.
 
 **Shell and navigation.**
 - **App toolbar** (`{components.app-toolbar}`). Louvre-panel graphite, 64px. From left to right: the product mark (a medium-moving bin in miniature, in the fixed brand yellow; it does not follow a changed class colour), the name "Smart Warehouse Planner" in Barlow 15px white, the plan plate, the flow bar, the launcher button (36px square, `{colors.flow-track}`, grid icon). From milestone 2 (login, FR-40) the avatar sits at the right end: the first two letters of the username in upper case (one letter for a one-letter username; "DE" for `demo`) in white on a 34px ink disc. It opens the user menu ("Logged in as", Log out). Milestone 1 has no avatar.

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { HEADLINE, logIn, PANELS, PASSWORD, signUp, turnDemoOn, uniqueUsername } from "./support/auth";
 import { aisleRow } from "./support/before-after";
 import { addAisleCategory, addRule, aisleCategoryList, removeCategories, ruleRow } from "./support/categories";
-import { DEFAULT_SLOW_RGB, expectSlowBin, printOffenders, rootSlow, SHADE_6, SHADE_6_RGB } from "./support/colours";
+import { DEFAULT_SLOW_RGB, expectSlowBin, printOffenders, rootSlow, TEAL, TEAL_RGB } from "./support/colours";
 import { dragOver, startDrag, targetFor } from "./support/drag";
 import { aislePairs, cardPairs, labelsOf } from "./support/labels";
 import { gridButton, launcher, planReady, searchField, STEPS } from "./support/launcher";
@@ -856,7 +856,7 @@ test.describe("user journeys of a logged-in planner", () => {
     await expect(picture.locator("[data-cell]").first()).toBeVisible();
     await expectSlowBin(picture, DEFAULT_SLOW_RGB);
 
-    // Step 2: Slow-moving in the Key opens a popover above it: eight shades, the current one ringed.
+    // Step 2: Slow-moving in the Key opens a popover above it: eight colours, the current one ringed.
     const entry = main.getByRole("button", { name: "Slow-moving, change colour" });
     await entry.click();
     const dialog = page.getByRole("dialog", { name: "Slow-moving colour" });
@@ -869,58 +869,65 @@ test.describe("user journeys of a logged-in planner", () => {
       (await entry.boundingBox())!.y,
     );
 
-    // Step 3: arrowing through the shades previews each one live on the wall.
+    // Step 3: arrowing through the presets previews each one live on the wall.
     let shown = await rootSlow(page);
-    for (let shade = 1; shade <= 6; shade += 1) {
+    for (const name of ["Orange", "Brown", "Lime", "Teal"]) {
       await page.keyboard.press("ArrowRight");
-      const radio = dialog.getByRole("radio", { name: `Slow-moving shade ${shade} of 8` });
+      const radio = dialog.getByRole("radio", { name, exact: true });
       await expect(radio).toBeChecked();
       await expect(radio).toBeFocused();
       const before = shown;
       await expect.poll(() => rootSlow(page)).not.toBe(before);
       shown = await rootSlow(page);
     }
-    await expect.poll(() => rootSlow(page)).toBe(SHADE_6);
-    await expectSlowBin(picture, SHADE_6_RGB);
+    await expect.poll(() => rootSlow(page)).toBe(TEAL);
+    await expectSlowBin(picture, TEAL_RGB);
 
-    // Step 4: shade 6, no warning; Done announces the change and focus returns to the Key entry.
+    // Step 4: Teal, no warning; Done announces the change and focus returns to the Key entry.
     await expect(dialog.getByRole("status")).toHaveText("");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
     await expect(main.locator("[data-key-announcer]")).toHaveText("Slow-moving colour changed");
     await expect(entry).toBeFocused();
 
-    // Step 5 (climax): the wall and the Key swatch use the new shade; the ▼ glyph is unchanged.
-    await expectSlowBin(picture, SHADE_6_RGB);
-    await expectSlowBin(main.locator('[data-key-swatch="slow"]'), SHADE_6_RGB);
+    // Step 5 (climax): the wall and the Key swatch use the new colour; the ▼ glyph is unchanged.
+    await expectSlowBin(picture, TEAL_RGB);
+    await expectSlowBin(main.locator('[data-key-swatch="slow"]'), TEAL_RGB);
 
     // Step 6 (resolution): after a reload the colour is still there; no plan changed.
     await page.reload();
     await expect(picture.locator("[data-cell]").first()).toBeVisible();
-    expect(await rootSlow(page)).toBe(SHADE_6);
-    await expectSlowBin(picture, SHADE_6_RGB);
+    expect(await rootSlow(page)).toBe(TEAL);
+    await expectSlowBin(picture, TEAL_RGB);
     expect((await summaryOf(request, planId)).version).toBe(version);
 
-    // Failure path: a hex close to the selection violet warns; Esc restores the colour from when
-    // the popover opened.
+    // Failure path: Fast-moving is changed to Orange; trying Orange for Slow-moving too warns;
+    // Esc restores the colour from when the popover opened. Only the eight presets can be chosen:
+    // the popover has no colour picker, no text field and no colour code.
+    await main.getByRole("button", { name: "Fast-moving, change colour" }).click();
+    const fastDialog = page.getByRole("dialog", { name: "Fast-moving colour" });
+    await fastDialog.getByRole("radio", { name: "Orange", exact: true }).click();
+    await fastDialog.getByRole("button", { name: "Done" }).click();
+    await expect(fastDialog).toBeHidden();
     await entry.click();
     await expect(dialog).toBeVisible();
-    const hex = dialog.getByRole("textbox", { name: "Colour code" });
-    await hex.fill("#9A6AF0");
-    await expect.poll(() => rootSlow(page)).toBe("#9A6AF0");
-    await expect(dialog.getByRole("status")).toContainText(
-      /Slow-moving and Selection look alike \(ΔE \d+\)\. Bins and the selection frame may be hard to tell apart\./,
+    await expect(dialog.locator('input:not([type="radio"])')).toHaveCount(0);
+    await expect(dialog).not.toContainText(/#[0-9A-F]{6}/i);
+    await dialog.getByRole("radio", { name: "Orange", exact: true }).click();
+    await expect.poll(() => rootSlow(page)).toBe("#D87015");
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Fast-moving and Slow-moving look alike (ΔE 0). Bins of the two classes may be hard to tell apart.",
     );
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(entry).toBeFocused();
-    expect(await rootSlow(page)).toBe(SHADE_6);
-    await expectSlowBin(picture, SHADE_6_RGB);
+    expect(await rootSlow(page)).toBe(TEAL);
+    await expectSlowBin(picture, TEAL_RGB);
 
     // Climax, on paper: the printed move list stays black and white.
     await openStep(page, planId, /^\d*Move list/, "print");
     await expect(main.locator("[data-move-line]").first()).toBeVisible();
-    expect(await printOffenders(page, SHADE_6_RGB)).toEqual([]);
+    expect(await printOffenders(page, TEAL_RGB)).toEqual([]);
   });
 
   test("uj6 fr19 fr20 fr26 fr28 fr37 checks which parts are picked together", async ({ page, request }) => {

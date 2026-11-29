@@ -6,11 +6,11 @@ import { colourWarnings, DEFAULT_COLOURS, type KeyColourEntry } from "@/lib/colo
 import {
   colourChanged,
   colourEntryName,
-  colourPickerName,
   colourPopoverTitle,
   colourWarningText,
+  colourPresetsName,
   keyEntryButtonName,
-  presetName,
+  PRESET_NAMES,
 } from "@/lib/copy";
 
 // FR-42 (UJ-4), Story 11.3: the Key colour popover. The warnings and copy are pure; the preview
@@ -83,8 +83,8 @@ describe("fr42 colour popover copy", () => {
   it("fr42 names and announcements", () => {
     expect(keyEntryButtonName("Fast-moving")).toBe("Fast-moving, change colour");
     expect(colourPopoverTitle("Fast-moving")).toBe("Fast-moving colour");
-    expect(presetName("Fast-moving", 3)).toBe("Fast-moving shade 3 of 8");
-    expect(colourPickerName("Slow-moving")).toBe("Slow-moving, pick a colour");
+    expect(colourPresetsName("Fast-moving")).toBe("Fast-moving colours");
+    expect(Object.values(PRESET_NAMES)).toEqual(["Orange", "Brown", "Lime", "Teal", "Cyan", "Magenta", "Pink"]);
     expect(colourChanged("Slow-moving")).toBe("Slow-moving colour changed");
     expect(colourEntryName("selection")).toBe("Selection");
     expect(colourEntryName("dead")).toBe("Dead stock");
@@ -189,7 +189,7 @@ describe("fr42 Key colour buttons and popover body", () => {
     expect(text(markup)).not.toMatch(/#[0-9A-F]{6}/i);
   });
 
-  function body(pick: string, textValue = pick, storageAvailable = true): string {
+  function body(pick: string, storageAvailable = true): string {
     return renderToStaticMarkup(
       <ColourPopoverBody
         entry="slow"
@@ -197,11 +197,9 @@ describe("fr42 Key colour buttons and popover body", () => {
         swatch={<KeySwatch entry="slow" />}
         titleId="title"
         pick={pick}
-        text={textValue}
         current={DEFAULT_COLOURS}
         storageAvailable={storageAvailable}
         onPick={() => {}}
-        onText={() => {}}
         onDone={() => {}}
       />,
     );
@@ -214,44 +212,54 @@ describe("fr42 Key colour buttons and popover body", () => {
     const radios = [...markup.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((match) => match[0]);
     expect(radios).toHaveLength(8);
     expect(radios.map((radio) => /aria-label="([^"]+)"/.exec(radio)?.[1])).toEqual([
-      "Slow-moving shade 1 of 8",
-      "Slow-moving shade 2 of 8",
-      "Slow-moving shade 3 of 8",
-      "Slow-moving shade 4 of 8",
-      "Slow-moving shade 5 of 8",
-      "Slow-moving shade 6 of 8",
-      "Slow-moving shade 7 of 8",
       "Default",
+      "Orange",
+      "Brown",
+      "Lime",
+      "Teal",
+      "Cyan",
+      "Magenta",
+      "Pink",
     ]);
+    expect(markup).toContain('aria-label="Slow-moving colours"');
     expect(radios.filter((radio) => radio.includes('aria-checked="true"'))).toHaveLength(1);
-    expect(radios[7]).toContain('aria-checked="true"');
+    expect(radios[0]).toContain('aria-checked="true"');
     expect(markup.match(/data-icon="check"/g)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Slow-moving, pick a colour"');
-    expect(markup).toContain('type="color"');
-    expect(markup).toContain('value="#417ddc"');
-    expect(markup).toMatch(/data-colour-default="">[\s\S]*Default[\s\S]*#417DDC/);
+    expect(markup).toMatch(/data-colour-default="">[\s\S]*Default/);
     expect(markup).toContain(">Reset this colour</button>");
     expect(markup).toContain(">Done</button>");
-    // No warning, no storage note, the field valid and described by the always-present status.
+    // No warning, no storage note, and the presets described by the always-present status.
     const status = /<div id="([^"]+)" role="status"[^>]*><\/div>/.exec(markup);
     expect(status).not.toBeNull();
-    expect(markup).toMatch(new RegExp(`aria-describedby="${status![1]}"`));
-    expect(markup).not.toContain("aria-invalid");
+    expect(markup).toMatch(new RegExp(`<div[^>]*role="radiogroup"[^>]*aria-describedby="${status![1]}"`));
     expect(markup).not.toContain("Colours can");
   });
 
-  it("fr42 a pick that is no preset checks no radio; an invalid hex is marked; blocked storage is said", () => {
-    const markup = body("#222222", "#12345", false);
+  it("fr42 only the eight presets can be chosen: no colour picker, no text field and no colour code", () => {
+    for (const pick of ["#417DDC", "#169D94", "#222222"]) {
+      const markup = body(pick);
+      expect(markup).not.toContain('type="text"');
+      expect(markup).not.toContain("data-colour-hex");
+      // The only inputs are the radios' own hidden ones.
+      expect(markup).not.toMatch(/<input\b(?![^>]*type="radio")/);
+      expect(markup).not.toContain("data-colour-picker");
+      expect(text(markup)).not.toMatch(/other colour/i);
+      expect(text(markup)).not.toMatch(/#[0-9A-F]{3,8}\b/i);
+      expect(text(markup)).not.toMatch(/colour code|RRGGBB|hex/i);
+    }
+  });
+
+  it("fr42 a shared preset is checked by its colour name", () => {
+    const markup = body("#169D94");
+    const radios = [...markup.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((match) => match[0]);
+    const checked = radios.filter((radio) => radio.includes('aria-checked="true"'));
+    expect(checked).toHaveLength(1);
+    expect(checked[0]).toContain('aria-label="Teal"');
+  });
+
+  it("fr42 a kept colour that is no preset checks no radio and warns; blocked storage is said", () => {
+    const markup = body("#222222", false);
     expect(markup).not.toContain('aria-checked="true"');
-    expect(markup).toContain('aria-invalid="true"');
-    expect(markup).toContain("Enter a colour as #RRGGBB");
-    // The field is described by the always-present status and by the error.
-    const statusId = /<div id="([^"]+)" role="status"/.exec(markup)?.[1];
-    const errorId = /<p id="([^"]+)"[^>]*>(?:(?!<\/p>).)*Enter a colour as #RRGGBB/.exec(markup)?.[1];
-    const describedBy = /<input[^>]*aria-describedby="([^"]+)"[^>]*data-colour-hex=""/.exec(markup)?.[1].split(" ");
-    expect(statusId).toBeDefined();
-    expect(errorId).toBeDefined();
-    expect(describedBy).toEqual(expect.arrayContaining([statusId, errorId]));
     expect(markup).toContain("Slow-moving on the wall: 1.2:1 (3:1 or more recommended)");
     expect(markup).toContain("Colours can&#x27;t be kept in this browser");
   });

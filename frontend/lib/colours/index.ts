@@ -25,10 +25,12 @@ export {
   INK,
   KEY_COLOUR_ENTRIES,
   OPEN_SLOT,
+  SHARED_PRESETS,
   WALL,
   WHITE,
   type KeyColourEntry,
   type KeyColours,
+  type SharedPreset,
 } from "./presets";
 export {
   GRAPHIC_CONTRAST,

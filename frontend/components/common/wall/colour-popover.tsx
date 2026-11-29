@@ -1,11 +1,12 @@
 "use client";
 
 // Key colour popover (Story 11.3, FR-42, UX-DR49): a Key colour entry as a button that opens a
-// non-modal popover above it. The popover is one editing session: the presets (arrow keys move
-// and preview), the hex field, the native picker and Reset this colour only preview the pending
-// pick on the real wall through the `--colour-*` variables; Done or a click outside keeps and
-// stores it (one write); `Esc` restores the colour the entry had when the popover opened. Either
-// way focus returns to the entry. Warnings never block keeping a colour.
+// non-modal popover above it. The popover is one editing session: the eight presets (arrow keys
+// move and preview) and Reset this colour only preview the pending pick on the real wall through
+// the `--colour-*` variables; Done or a click outside keeps and stores it (one write); `Esc`
+// restores the colour the entry had when the popover opened. Either way focus returns to the
+// entry. Warnings never block keeping a colour. The eight presets are the only colours that can
+// be chosen: there is no colour picker and no colour code.
 
 import { Popover, RadioGroup } from "radix-ui";
 import {
@@ -22,7 +23,6 @@ import {
 
 import { Button } from "@/components/common/button";
 import { Icon } from "@/components/common/icons";
-import { Input, InputError } from "@/components/common/input";
 import {
   COLOUR_PRESETS,
   colourWarnings,
@@ -33,31 +33,25 @@ import {
   isColourStorageAvailable,
   type KeyColourEntry,
   type KeyColours,
-  normaliseHex,
   previewKeyColour,
   setKeyColour,
+  SHARED_PRESETS,
   subscribeKeyColours,
   WHITE,
 } from "@/lib/colours";
 import {
-  COLOUR_CODE_LABEL,
   COLOUR_TITLE_WORD,
   colourChanged,
-  colourPickerName,
   colourPresetsName,
   colourWarningText,
   COLOURS_NOT_KEPT,
   DEFAULT_CHIP_LABEL,
   DEFAULT_PRESET_NAME,
   DONE,
-  HEX_INVALID,
   keyEntryButtonName,
-  presetName,
+  PRESET_NAMES,
   RESET_THIS_COLOUR,
 } from "@/lib/copy";
-
-/** The hex field accepts only `#RRGGBB` (any case); `normaliseHex` alone would also take `RRGGBB`. */
-const HEX_FIELD = /^#[0-9a-fA-F]{6}$/;
 
 /** Keys with which Radix moves focus inside the presets (and should check the focused radio). */
 const MOVE_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
@@ -96,38 +90,34 @@ export type ColourPopoverBodyProps = {
   titleId: string;
   /** The pending pick, uppercase `#RRGGBB`. */
   pick: string;
-  /** The hex field's text. */
-  text: string;
   /** The six colours now kept (the other five are checked against the pick). */
   current: Readonly<KeyColours>;
   storageAvailable: boolean;
   onPick: (hex: string) => void;
-  onText: (text: string) => void;
   onDone: () => void;
 };
 
-/** The popover's body: title, presets, Default chip, hex field and picker, warnings and actions. */
+/** The popover's body: title, presets, Default chip, warnings and actions. */
 export function ColourPopoverBody({
   entry,
   label,
   swatch,
   titleId,
   pick,
-  text,
   current,
   storageAvailable,
   onPick,
-  onText,
   onDone,
 }: ColourPopoverBodyProps) {
   const statusId = useId();
-  const errorId = useId();
-  const fieldId = useId();
-  const presets = COLOUR_PRESETS[entry];
   const fallback = DEFAULT_COLOURS[entry];
-  const invalid = !HEX_FIELD.test(text);
+  // The entry's default first, then the seven colours every entry shares.
+  const presets = [
+    { hex: fallback, name: DEFAULT_PRESET_NAME },
+    ...SHARED_PRESETS.map(({ id, hex }) => ({ hex, name: PRESET_NAMES[id] })),
+  ];
   const warnings = colourWarnings(entry, pick, current);
-  const checked = presets.includes(pick) ? pick : "";
+  const checked = COLOUR_PRESETS[entry].includes(pick) ? pick : "";
   // Radix checks a radio that arrow keys focus only while the key is still down (and never for
   // Home/End); the focus moves a tick later, so a quick press (or a test) can miss it. The group
   // remembers the key itself.
@@ -141,6 +131,7 @@ export function ColourPopoverBody({
       <div className="flex items-start gap-3">
         <RadioGroup.Root
           aria-label={colourPresetsName(label)}
+          aria-describedby={statusId}
           value={checked}
           onValueChange={onPick}
           className="grid shrink-0 grid-cols-4 gap-1"
@@ -150,13 +141,13 @@ export function ColourPopoverBody({
             arrowed.current = plain && MOVE_KEYS.includes(event.key);
           }}
         >
-          {presets.map((hex, i) => {
+          {presets.map(({ hex, name }, i) => {
             const isChecked = hex === checked;
             return (
               <RadioGroup.Item
                 key={hex}
                 value={hex}
-                aria-label={hex === fallback ? DEFAULT_PRESET_NAME : presetName(label, i + 1)}
+                aria-label={name}
                 className="grid size-6 place-items-center rounded-full"
                 data-colour-preset={i + 1}
                 onFocus={() => {
@@ -180,17 +171,14 @@ export function ColourPopoverBody({
             );
           })}
         </RadioGroup.Root>
-        <div className="flex min-w-0 flex-col gap-1 type-caption text-ink-secondary" data-colour-default="">
-          <span>{DEFAULT_CHIP_LABEL}</span>
-          <span className="flex items-center gap-1.5 type-code-table text-ink">
-            <span
-              aria-hidden="true"
-              className="size-4 shrink-0 rounded-full border border-border"
-              style={{ backgroundColor: fallback }}
-            />
-            {fallback}
-          </span>
-        </div>
+        <span className="flex h-6 min-w-0 items-center gap-1.5 type-caption text-ink-secondary" data-colour-default="">
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-full border border-border"
+            style={{ backgroundColor: fallback }}
+          />
+          {DEFAULT_CHIP_LABEL}
+        </span>
       </div>
       {/* Always present (an empty live region costs no space), so a new warning is announced. */}
       <div id={statusId} role="status" className="flex flex-col gap-1 empty:-mt-3" data-colour-warnings="">
@@ -203,38 +191,6 @@ export function ColourPopoverBody({
             </p>
           );
         })}
-      </div>
-      <div className="flex flex-col">
-        <label htmlFor={fieldId} className="type-caption font-medium text-ink">
-          {COLOUR_CODE_LABEL}
-        </label>
-        <div className="mt-1 flex items-center gap-2">
-          <Input
-            id={fieldId}
-            value={text}
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={7}
-            className="w-[104px] type-code-table"
-            errorId={invalid ? errorId : undefined}
-            aria-describedby={statusId}
-            data-colour-hex=""
-            onChange={(event) => onText(event.target.value)}
-            onKeyDown={(event) => {
-              // Esc restores the colour (the popover handles it); the field must not clear first.
-              if (event.key === "Escape") event.preventDefault();
-            }}
-          />
-          <input
-            type="color"
-            aria-label={colourPickerName(label)}
-            value={pick.toLowerCase()}
-            onChange={(event) => onPick(normaliseHex(event.target.value))}
-            className="size-[22px] shrink-0 cursor-pointer appearance-none overflow-hidden rounded-full border border-border bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-none [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-none [&::-webkit-color-swatch-wrapper]:p-0"
-            data-colour-picker=""
-          />
-        </div>
-        {invalid && <InputError id={errorId}>{HEX_INVALID}</InputError>}
       </div>
       {!storageAvailable && (
         <p className="type-caption text-ink-secondary" data-colours-not-kept="">
@@ -271,14 +227,12 @@ export function KeyColourButton({ entry, label, swatch }: KeyColourButtonProps) 
   const [open, setOpen] = useState(false);
   const [openColour, setOpenColour] = useState(current[entry]);
   const [pick, setPick] = useState(current[entry]);
-  const [text, setText] = useState(current[entry]);
 
   function start() {
     const colour = current[entry];
     escaped.current = false;
     setOpenColour(colour);
     setPick(colour);
-    setText(colour);
     setOpen(true);
   }
 
@@ -308,15 +262,6 @@ export function KeyColourButton({ entry, label, swatch }: KeyColourButtonProps) 
   }
 
   function preview(hex: string) {
-    setPick(hex);
-    setText(hex);
-    previewKeyColour(entry, hex);
-  }
-
-  function edit(value: string) {
-    setText(value);
-    if (!HEX_FIELD.test(value)) return;
-    const hex = normaliseHex(value);
     setPick(hex);
     previewKeyColour(entry, hex);
   }
@@ -350,9 +295,10 @@ export function KeyColourButton({ entry, label, swatch }: KeyColourButtonProps) 
           data-colour-popover={entry}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
+            // The current preset, or the first one when the colour is none of the eight.
             const first =
               content.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
-              content.current?.querySelector<HTMLElement>("[data-colour-hex]");
+              content.current?.querySelector<HTMLElement>('[role="radio"]');
             first?.focus();
           }}
           onEscapeKeyDown={() => {
@@ -369,11 +315,9 @@ export function KeyColourButton({ entry, label, swatch }: KeyColourButtonProps) 
             swatch={swatch}
             titleId={titleId}
             pick={pick}
-            text={text}
             current={current}
             storageAvailable={isColourStorageAvailable()}
             onPick={preview}
-            onText={edit}
             onDone={() => finish("keep")}
           />
         </Popover.Content>
