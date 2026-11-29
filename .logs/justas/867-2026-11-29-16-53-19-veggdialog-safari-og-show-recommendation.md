@@ -13,7 +13,7 @@ Justas meldte at i Locations, når han klikker på en del på veggen og får opp
 - Forrige økt om manuelt flytt: [868 manuelt-flytt-som-dra-og-slipp](868-2026-11-29-11-38-30-manuelt-flytt-som-dra-og-slipp.md).
 
 ### Resultat
-Ikke committet (Justas har ikke bedt om commit); endringene ligger i arbeidskopien.
+Committet og pushet senere i økten; se «Oppfølging» nederst i Resultat.
 
 **Årsak (gjenskapt i WebKit, ikke i Chromium):** Safari gir ikke en knapp eller lenke fokus ved museklikk. Ved musetrykket gikk fokus derfor fra dialogen til selve siden, veggen tolket det som «fokus forlot dialogen» og lukket den, og klikket traff ingenting. Det rammet alt i den festede boksen: Manual move…, Show recommendation og dellinjene. Manual move i delpanelet (Pick groups) har ingen slik lukking og virket derfor.
 
@@ -38,7 +38,16 @@ Ikke sjekket: jeg har ikke kjørt appen i ekte Safari, bare i Playwrights WebKit
 
 Bifunn: hele e2e-suiten kjørt én gang i WebKit før rettelsen ga 144 bestått og 10 feilet. To var denne feilen. De åtte andre er ikke undersøkt nærmere: sju venter fokus på et element etter klikk eller Tab (`app-shell.spec.ts:92`, `launcher.spec.ts:127`, `locations-table.spec.ts:19`, `manual-move.spec.ts:58`, `:192`, `:340`, `recommendations-page.spec.ts:222`), som Safari håndterer annerledes, og `new-plan.spec.ts:38` holder igjen opplastingen med `page.route` og kom aldri til Overview (andre tester som lager plan gjennom siden besto i WebKit).
 
+**Oppfølging (kl. 19:06): «fix issues and push».** Justas ba meg rette de åpne punktene og pushe. Jeg tolket det som punktene fra denne økten, ikke de to eldre åpne punktene i `issues.md` (etikettutskrift og de 17 retro-punktene).
+
+- **WebKit i e2e-porten:** `frontend/playwright.config.ts` har fått prosjektet `webkit` (Desktop Safari). `npm run e2e` kjører nå chromium, firefox, msedge og webkit. `AGENTS.md` (portbeskrivelsen, installasjonskommandoen og regelen om Tab og klikkfokus i Safari) og `README.md` er oppdatert. CI kjører fortsatt bare Chromium. `GOAL.md` og milepælkravene i planleggingsdokumentene (tre nettlesere) er ikke endret.
+- **De åtte WebKit-feilene:** ingen var feil i appen.
+  - Sju ventet fokus der Safari oppfører seg annerledes: Safari tar ikke knapper og lenker med i vanlig Tab-rekkefølge (Option+Tab når dem) og gir ikke en klikket knapp fokus. Nye hjelpere `isSafari(page)` og `pressTab(page, { shift })` i `frontend/e2e/support/test.ts`; brukt i `app-shell.spec.ts`, `launcher.spec.ts`, `manual-move.spec.ts` (`tabTo` og Tab til Swap), `recommendations-page.spec.ts` og `locations-table.spec.ts` (der sjekkes i Safari bare at raden ikke tar fokus tilbake).
+  - `new-plan.spec.ts:38`: import virker i WebKit (201 uten avskjæring). Testen holder igjen opplastingen med `page.route`, og Playwrights WebKit sender en tilbakeholdt multipart-forespørsel videre med tomme filer (serveren svarer 422 «can't be read as .xlsx or .csv»). I webkit-prosjektet kjører testen derfor uten å holde igjen; siden mens den er opptatt sjekkes i de tre andre nettleserne.
+- **Verifisert:** `npm run e2e` i fire nettlesere: 612 bestått, 0 feilet, 0 flaky, 0 hoppet over (20,5 min). Vitest 808 bestått, `npm run lint`, `npm run typecheck` og `npm run trace` rene. pytest ble ikke kjørt på nytt (ingen endring i backend siden kjøringen tidligere i økten, 1279 bestått).
+- **Commit og push:** `4112e2f` «fix(locations wall): the pinned location dialog answers a mouse click in Safari; Show recommendation stays on the page» (kode, tester, dokumenter) og `764b9ce` «test(e2e): run the gate in WebKit too (Safari's engine)» (konfigurasjon, hjelpere, tester, `AGENTS.md`, `README.md`), pushet til `main` (`5a8f3f7..764b9ce`) sammen med loggcommiten.
+- **CI:** kjøring 46291662138 (`764b9ce`). Første forsøk: tre jobber grønne, `tests/app on Postgres 17` feilet på `test_nfr8_command_plus_views_under_1_s` (1,09 s mot budsjettet 1,0 s). Commitene endrer ikke backend, så jeg kjørte jobben på nytt uten endringer; da var alle fire jobber grønne.
+
 ### Åpne punkter
 - Justas bekrefter i nettleseren han bruker at Manual move… og Show recommendation i boksen på veggen virker.
-- E2e-porten har ingen Safari/WebKit-kjøring, og denne feilen kan bare gjenskapes der. Avgjør om et `webkit`-prosjekt skal inn i `playwright.config.ts` (krever `playwright install webkit` hos alle og oppdatert portbeskrivelse i `AGENTS.md`).
-- Åtte e2e-tester feiler i WebKit av andre grunner (liste i loggen). Ikke undersøkt om noen av dem er feil brukeren merker i Safari; `new-plan.spec.ts:38` (import av eksempelfilene) bør prøves for hånd i Safari.
+- `test_nfr8_command_plus_views_under_1_s` feilet én gang i CI på Postgres 17 (1,09 s mot 1,0 s) og besto ved ny kjøring uten endringer. Avgjør om tidsbudsjettet i CI skal ha mer margin eller om testen skal måle på en annen måte.
