@@ -65,6 +65,10 @@ Verifisert:
 - Konklusjon: ikke et kappløp i tilstanden og ikke noe særskilt for Safari. Det er den planlagte tidsgrensen på 5 s, som er like lang som testens egen ventetid på URL-en. En bruker treffer det bare hvis forsiden bruker over 5 s på å åpne etter Log out; da havner de på Log in i stedet for forsiden, og er utlogget uansett. At dette var årsaken i gate-kjøringen er sannsynlig (samme feilmelding), men ikke bevist uten sporet.
 - Mulig utbedring, ikke gjort: la ventetiden følge navigasjonen i stedet for en fast grense, eller øk `LEAVE_HOLD_MS` og gi testens URL-forventning samme tid.
 
+**Utbedring av Log out-tidsgrensen (kl. 22:13):** Justas ba meg gjøre endringen, committe og pushe. Commit `276bdfd` «fix(log out): the page guard waits 15 s for the page Log out opens, not 5 s», pushet til `main` sammen med loggcommitene.
+- `LEAVE_HOLD_MS` i `frontend/modules/auth/auth-guard.tsx` er økt fra 5 s til 15 s. Siden som forlates er blank mens sideverktøyet venter; åpner ikke målsiden innen 15 s, går brukeren til Log in som før.
+- Ny `LOG_OUT_OPENS_MS` (15 s) i `frontend/e2e/support/auth.ts`, brukt på URL-forventningen etter Log out i `front-page.spec.ts`, `user-journeys.spec.ts` (to steder) og `production/demo-front-page.spec.ts`.
+- Verifisert: med en midlertidig test (slettet) åpner forsiden etter Log out når innlastingen er forsinket 6 s og 12 s, og 17 s gir Log in. Vitest 818 bestått (`auth.test.tsx` 48, som bruker konstanten); `npm run lint` og `npm run typecheck` rene; `front-page`, `user-journeys`, `login`, `demo-version` og `session-expiry` i fire nettlesere: 112 bestått; `npm run e2e:production`: 3 bestått. Hele e2e-porten er ikke kjørt på nytt etter denne endringen, og pytest heller ikke (ingen endring i backend).
+
 ### Åpne punkter
 - `manual-move.spec.ts:192` feilet én gang i Chromium under full e2e-port med `ECONNRESET` på et API-kall og består alene. Ikke undersøkt.
-- Avgjør om Log out skal tåle at forsiden bruker over 5 s på å åpne (tidsgrensen `LEAVE_HOLD_MS` i `auth-guard.tsx`), slik at `front-page.spec.ts:71` ikke feiler når porten er tungt belastet. Se undersøkelsen over.
