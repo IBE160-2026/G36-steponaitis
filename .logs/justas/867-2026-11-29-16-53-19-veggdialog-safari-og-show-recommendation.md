@@ -48,6 +48,7 @@ Bifunn: hele e2e-suiten kjørt én gang i WebKit før rettelsen ga 144 bestått 
 - **Commit og push:** `4112e2f` «fix(locations wall): the pinned location dialog answers a mouse click in Safari; Show recommendation stays on the page» (kode, tester, dokumenter) og `764b9ce` «test(e2e): run the gate in WebKit too (Safari's engine)» (konfigurasjon, hjelpere, tester, `AGENTS.md`, `README.md`), pushet til `main` (`5a8f3f7..764b9ce`) sammen med loggcommiten.
 - **CI:** kjøring 46291662138 (`764b9ce`). Første forsøk: tre jobber grønne, `tests/app on Postgres 17` feilet på `test_nfr8_command_plus_views_under_1_s` (1,09 s mot budsjettet 1,0 s). Commitene endrer ikke backend, så jeg kjørte jobben på nytt uten endringer; da var alle fire jobber grønne.
 
+**Bekreftet (kl. 19:16):** Justas har prøvd i Safari og bekrefter at det virker. Punktet om bekreftelse i egen nettleser er lukket i `issues.md`.
+
 ### Åpne punkter
-- Justas bekrefter i nettleseren han bruker at Manual move… og Show recommendation i boksen på veggen virker.
 - `test_nfr8_command_plus_views_under_1_s` feilet én gang i CI på Postgres 17 (1,09 s mot 1,0 s) og besto ved ny kjøring uten endringer. Avgjør om tidsbudsjettet i CI skal ha mer margin eller om testen skal måle på en annen måte.
