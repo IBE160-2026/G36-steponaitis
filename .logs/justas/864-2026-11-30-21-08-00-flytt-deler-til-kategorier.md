@@ -66,3 +66,39 @@ Verifisert:
 ### Åpne punkter
 - `user-journeys.spec.ts:649` (uj5, WebKit) feilet én gang i full e2e-port: New Plan fikk tomme filer. Samme Playwright-WebKit-oppførsel som i `new-plan.spec.ts:38` (logg 867): en multipart-forespørsel sendes videre med tomme filer når `page.route` er i bruk, her fra `turnDemoOn`. Avgjør om testen skal skjermes i webkit-prosjektet.
 - En svært stor liste gjør planen treg: på en plan i maksimal størrelse (25 000 deler) gir Apply all 12 500 steg, og hver visning bruker deretter rundt 5 s, fordi `replay` (`_fold_move` i `domain/planning.py`) er kvadratisk i antall steg. Det gjelder alle planer med mange tusen steg, ikke bare kategoriflytt. Målt i domenet, ikke over HTTP.
+
+## 2026-11-30 kl. 22:23 — Justas
+
+### Oppgave
+Justas ba meg løse de åpne punktene («solve issues»). Jeg tolket det som de to punktene fra denne økten: WebKit-feilen i e2e-porten og treg plan med mange tusen steg. De to eldre punktene i `issues.md` (Print på etikettsiden og de 17 retro-punktene) er ikke rørt.
+
+### Plan
+- WebKit: gjenskape feilen før jeg retter den, slik at rettelsen kan vises å virke.
+- Treg plan: gjøre foldingen av steg til effektive flytt (FR-34) lineær i antall steg uten å endre resultatet, og vise at resultatet er likt det gamle.
+- Kjøre alle portene på nytt, siden kjernen i domenet er endret.
+
+### Resultat
+Ikke committet (Justas har ikke bedt om commit av disse endringene): `backend/swp/domain/planning.py`, `backend/tests/domain/test_replay.py` og `frontend/e2e/user-journeys.spec.ts`.
+
+**WebKit-feilen (`user-journeys.spec.ts:649`, uj5):**
+- Gjenskapt: 12 gjentakelser av testen i WebKit med 6 arbeidere ga 2 feil der New Plan fikk tomme filer («can't be read as .xlsx or .csv»).
+- Årsak: `turnDemoOn` slår på `page.route`, og Playwrights WebKit kan da sende sidens multipart-opplasting videre med tomme filer. Det er samme oppførsel som `new-plan.spec.ts:38` allerede skjermer seg mot. Appen er ikke feil.
+- Rettet i testen: i webkit-prosjektet tas rutene av før opplastingen (`page.unrouteAll`) og slås på igjen etterpå (`turnDemoOn`). De tre andre nettleserne kjører som før.
+- Etter rettelsen: 28 gjentakelser (12 med 6 arbeidere, 16 med 4) uten én tom opplasting.
+- Bifunn: under de 12 samtidige gjentakelsene feilet testen også på andre steg (Demo version ble stående på forsiden; Log out endte på `/login`). Alle gjentakelsene logger inn som samme `demo`-konto samtidig, noe porten aldri gjør i det omfanget. Ikke undersøkt videre; se åpent punkt.
+
+**Treg plan med mange tusen steg:**
+- `_fold_move` i `domain/planning.py` så gjennom alle effektive flytt for hvert steg. Den er erstattet av klassen `_OpenMoves`, som holder flyttene i rekkefølge og slår dem opp på del, runde og hvor flyttet ender. Reglene i FR-34 er uendret.
+- Likt resultat: den gamle og den nye foldingen ga identiske effektive flytt, siste utfall og beholdning på 61 278 tilfeldige stegrekker (sammenlignet før den gamle koden ble fjernet). I testene ligger nå en enkel referansefolding som den nye sammenlignes med.
+- Målt i domenet på en plan i maksimal størrelse (25 000 deler) etter 12 500 kategoriflytt: visningen 4,8 s → 0,65 s, Cancel all 4,5 s → 0,32 s. Med en kjøring (400 anbefalinger) og 10 000 kategoriflytt: selve kommandoen 0,57 s, `revalidate` 0,49 s, anbefalingsvisningen 0,20 s.
+- Nye tester i `backend/tests/domain/test_replay.py`: `test_fr34_replay_matches_a_plain_fold_on_random_logs` og `test_nfr8_fr34_replay_time_grows_with_the_log_not_with_its_square` (åtte ganger så mange steg skal ta under 40 ganger så lang tid; målt 15–19 ganger nå, den gamle koden lå rundt 64).
+
+Begge punktene er lukket i `issues.md`.
+
+Verifisert:
+- `npm run test:py`: 1 343 bestått, 2 hoppet over som før. `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene.
+- `npm run e2e` (chromium, firefox, msedge, webkit): 636 bestått, 0 feilet, 0 flaky, 0 hoppet over (26,5 min), i første kjøring.
+- Ikke kjørt: `npm run test:web` (ingen endring i appens frontend, bare i en e2e-test) og `npm run e2e:production`. CI er ikke kjørt: endringene er ikke pushet.
+
+### Åpne punkter
+- uj5 (`user-journeys.spec.ts:649`) feilet på Demo version og på Log out da 12 kopier av testen logget inn som `demo` samtidig i WebKit. Porten kjører aldri så mange samtidig, og feilene er ikke sett i en vanlig kjøring; ikke undersøkt om innloggingsstrupingen eller belastningen er årsaken.
