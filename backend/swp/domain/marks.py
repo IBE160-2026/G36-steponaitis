@@ -4,7 +4,9 @@ from typing import assert_never
 
 from swp.domain.commands import (
     Applied,
+    ClearBestMarks,
     CommandContext,
+    Event,
     MarkRemoved,
     MarkSet,
     RemoveBestMark,
@@ -15,7 +17,7 @@ from swp.domain.commands import (
 from swp.domain.errors import DomainError
 from swp.domain.import_data import ImportData
 from swp.domain.planning import mark_covers
-from swp.domain.state import BestMark, PlanState
+from swp.domain.state import BestMark, LevelMark, PlanState
 
 
 def _covers_nothing(mark: BestMark) -> str:
@@ -93,3 +95,58 @@ def set_best_marks(
 def remove_best_marks(state: PlanState, command: RemoveBestMarks, _ctx: CommandContext) -> Applied:
     """Remove every mark the plan has, as one change; marks that do not exist are skipped."""
     return _remove(state, command.marks)
+
+
+def _in_aisle(mark: BestMark, aisle: str, levels: set[str], data: ImportData) -> bool:
+    """Whether `mark` makes a location of `aisle` best (`levels`: the levels of the aisle).
+    An aisle mark or a one-aisle level mark of `aisle` always counts."""
+    match mark.kind:
+        case "aisle":
+            return mark.aisle == aisle
+        case "level" if mark.aisle is None:
+            return mark.level in levels
+        case "level":
+            return mark.aisle == aisle
+        case "location":
+            location = data.locations.get(mark.location)
+            return location is not None and location.aisle == aisle
+        case _:
+            assert_never(mark)
+
+
+def clear_best_marks(
+    state: PlanState, command: ClearBestMarks, _ctx: CommandContext, data: ImportData
+) -> Applied:
+    """Reset the best locations as one change. Without `aisle`: remove every mark. With
+    `aisle`: remove every mark that makes a location of that aisle best, so none of its
+    locations is best afterwards. A level mark in all aisles that covers the aisle is replaced,
+    in its place, by one level mark for each other aisle with that level, so the other aisles
+    keep their best locations. Nothing to remove is a no-op."""
+    if command.aisle is None:
+        return _remove(state, state.best_marks)
+    aisle = command.aisle
+    levels = {loc.level for loc in data.locations.values() if loc.aisle == aisle}
+    have = set(state.best_marks)
+    marks: list[BestMark] = []
+    events: list[Event] = []
+    for mark in state.best_marks:
+        if not _in_aisle(mark, aisle, levels, data):
+            marks.append(mark)
+            continue
+        events.append(MarkRemoved(mark=mark))
+        if mark.kind != "level" or mark.aisle is not None:
+            continue
+        others = dict.fromkeys(
+            loc.aisle
+            for loc in data.locations.values()
+            if loc.level == mark.level and loc.aisle != aisle
+        )
+        for other in others:
+            split = LevelMark(level=mark.level, aisle=other)
+            if split not in have:
+                have.add(split)
+                marks.append(split)
+                events.append(MarkSet(mark=split))
+    if not events:
+        return Applied(state=state)
+    return Applied(state=state.model_copy(update={"best_marks": marks}), events=events)

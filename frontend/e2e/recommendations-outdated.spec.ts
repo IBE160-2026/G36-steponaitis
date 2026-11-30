@@ -5,8 +5,8 @@ import { type APIRequestContext, expect, test, toasts } from "./support/test";
 import { getJson, planVersion } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
-// UJ-1 (Story 5.5; FR-29, AD-7, UX-DR14, UX-DR28): after a run, removing a best-location mark
-// outdates recommendations; the toast counts them and **View** opens the Outdated tab.
+// UJ-1 (Story 5.5; FR-29, AD-7, UX-DR14, UX-DR28): after a run, removing a best-location mark (a
+// click on the marked aisle's wall) outdates recommendations; the toast counts them and **View** opens the Outdated tab.
 
 type Recommendations = {
   version: number;
@@ -32,7 +32,8 @@ test("uj1 sees recommendations outdated by a mark change", async ({ page, reques
 
   await page.goto(`/plans/${planId}/best-locations`);
   const main = page.getByRole("main");
-  await main.getByRole("button", { name: "Remove mark Aisle A" }).click();
+  await main.getByRole("radiogroup", { name: "Marking mode" }).getByRole("radio", { name: "Whole aisle" }).click();
+  await main.getByRole("grid", { name: "Aisle A bin wall" }).locator("[data-grid-cell]").first().click();
 
   // The toast shows once the command is confirmed, so the server already holds the outdated status.
   const toast = toasts(page).getByText(/^Best-location marks changed · /);

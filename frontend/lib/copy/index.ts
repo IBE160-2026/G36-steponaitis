@@ -686,6 +686,36 @@ export function markRangePreviewText(count: number, remove: boolean): string {
 /** Beside the Marking mode control in Single location mode on the wall. */
 export const MARK_RANGE_HINT = "Click a location, or drag across several.";
 
+// Reset of the best locations (FR-21): the Marks panel's Reset menu, its destructive confirm
+// (UX-DR16) and the reasons it cannot be used. Marks have no Undo, so the confirm says what is lost.
+
+/** The Marks panel's menu button. */
+export const RESET_MARKS = "Reset";
+/** The menu item that resets every aisle. */
+export const RESET_MARKS_ALL = "All locations";
+/** The menu item for the chosen aisle: "All locations in aisle A" (no aisle chosen: "… in the chosen aisle"). */
+export function resetMarksAisleItem(aisle: string | undefined): string {
+  return aisle === undefined ? "All locations in the chosen aisle" : `All locations in aisle ${aisle}`;
+}
+/** The confirm dialog's title. */
+export const RESET_MARKS_TITLE = "Reset best locations";
+/** The confirm question for one aisle, or for the whole plan (`null`). */
+export function resetMarksQuestion(aisle: string | null): string {
+  return aisle === null
+    ? "Reset removes every best-location mark in the plan. No location is best afterwards. This cannot be undone."
+    : `Reset removes the best-location marks in aisle ${aisle}. No location in aisle ${aisle} is best afterwards; the other aisles keep their best locations. This cannot be undone.`;
+}
+/** The confirm dialog's destructive button: "Reset aisle A" or "Reset all locations". */
+export function resetMarksConfirm(aisle: string | null): string {
+  return aisle === null ? "Reset all locations" : `Reset aisle ${aisle}`;
+}
+/** Why Reset is disabled while the plan has no best location. */
+export const NO_BEST_TO_RESET = "No best locations to reset.";
+/** Why the aisle item is disabled: "Aisle A has no best locations." */
+export function noBestInAisle(aisle: string): string {
+  return `Aisle ${aisle} has no best locations.`;
+}
+
 /** The wall grid's accessible name: "Aisle A bin wall". */
 export function wallGridLabel(aisle: string): string {
   return `Aisle ${aisle} bin wall`;

@@ -137,6 +137,40 @@ def test_fr21_set_and_remove_several_marks_over_http_are_one_version_each(
     assert plans.require(plan_id).state.best_marks == [AisleMark(aisle="A")]
 
 
+def test_fr21_clear_marks_over_http_is_one_version(empty_tables: str) -> None:
+    plan_id = _create("Marks", CREATED)
+    location = {"kind": "location", "location": "A-01"}
+    run_command(plan_id, _set(AisleMark(aisle="A")), now=NOW)
+    run_command(plan_id, _set(LocationMark(location="A-01"), base_version=2), now=NOW)
+
+    def body(base_version: int, **extra: Any) -> dict[str, Any]:
+        return {
+            "type": "clear_best_marks",
+            "command_id": str(uuid.uuid4()),
+            "base_version": base_version,
+            **extra,
+        }
+
+    with TestClient(create_app()) as client:
+        url = f"/api/plans/{plan_id}/commands"
+        other = client.post(url, json=body(3, aisle="ZZ"), headers=SAME_ORIGIN)
+        cleared = client.post(url, json=body(3, aisle="A"), headers=SAME_ORIGIN)
+        again = client.post(url, json=body(4), headers=SAME_ORIGIN)
+        summary = client.get(f"/api/plans/{plan_id}")
+
+    assert other.status_code == 200, other.text
+    assert other.json() == {"version": 3, "events": []}
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json() == {
+        "version": 4,
+        "events": [{"type": "mark_removed", "mark": mark} for mark in (AISLE_A, location)],
+    }
+    assert again.json() == {"version": 4, "events": []}
+    assert summary.json()["version"] == 4
+    assert summary.json()["best_locations"] == 0
+    assert plans.require(plan_id).state.best_marks == []
+
+
 @pytest.mark.parametrize(
     ("mark", "message"),
     [

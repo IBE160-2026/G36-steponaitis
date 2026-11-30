@@ -121,7 +121,7 @@ flowchart LR
 - **Prevents:** parallel save paths; lost updates and reused move numbers under concurrency; a retry applied twice; the UI reconstructing what a command did.
 - **Rule:**
   - **Endpoint and command list.** Plan changes go only through `POST /api/plans/{id}/commands`, with body `{command_id, base_version, type, …}`. The complete list of types (closed: a new one is added here first):
-    - marks: `set_best_mark`, `remove_best_mark`, `set_best_marks`, `remove_best_marks` (several marks as one change: a drag over the marking wall; all or nothing, at most 10,000 marks, one `mark_set` or `mark_removed` per mark changed), `set_keep`, `remove_keep`;
+    - marks: `set_best_mark`, `remove_best_mark`, `set_best_marks`, `remove_best_marks` (several marks as one change: a drag over the marking wall; all or nothing, at most 10,000 marks, one `mark_set` or `mark_removed` per mark changed), `clear_best_marks` (Reset: every mark, or with `aisle` every mark that makes a location of that aisle best; a level mark in all aisles is then replaced by one level mark per other aisle with that level; one change, `mark_removed` / `mark_set` per mark changed, a no-op when nothing is removed), `set_keep`, `remove_keep`;
     - runs and recommendations: `run`, `apply`, `apply_all`, `apply_other_location`;
     - moves: `manual_move`, `move_parts`, `put_together`, `swap`;
     - history: `undo`, `reset`.

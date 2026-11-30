@@ -42,7 +42,7 @@ The planner marks whole aisles, levels (in one aisle or in all aisles) and singl
   - Whole aisle marks the aisle chosen in the aisle filter.
   - Level offers a level picker with "in this aisle | in all aisles".
   - Single location adds a **Mark** / **Unmark** button to each row.
-- **Beside the table:** the list of current marks, each with a remove button (at least 24 × 24px, × icon, labelled e.g. "Remove mark Level 1 in aisle A"), and live counts like "174 best · 7 empty".
+- **Beside the table:** live counts like "174 best · 7 empty" and **Reset** (the filter's aisle or all locations, after a destructive confirm). The single marks are not listed; the mode's button unmarks an exactly equal mark (changed 2026-11-30).
 - **Toast after a confirmed mark change:** "Best-location marks changed." with no Undo (undo never reverses marks). Epic 5 later adds the outdated-recommendation count and a **View** action.
 - **Empty state:** "No best locations yet. The tool never guesses: mark a whole aisle, a level or single locations."
 - **Save status:** "Saved automatically" in the plan plate tooltip after each confirmed change; failures in the `GlobalNotice` strip under the toolbar (warning triangle, body-strong text); status announced `aria-live="polite"`.

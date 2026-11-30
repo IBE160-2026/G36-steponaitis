@@ -76,7 +76,9 @@ test.describe("uj3 fr40 the logged-in user and session expiry", () => {
     // The held change's toast first: it shows for 10 s, so it is read before the slower checks.
     await expect(toasts(page).getByText("Best-location marks changed.", { exact: true }).last()).toBeVisible();
     await expect(page).toHaveURL(planUrl);
-    await expect(main.getByRole("list", { name: "Best-location marks" }).getByText("Aisle A", { exact: true })).toBeVisible();
+    // The page opened again with all aisles shown; with aisle A chosen its button now unmarks.
+    await main.getByRole("combobox", { name: "Aisle" }).selectOption("A");
+    await expect(main.getByRole("button", { name: "Unmark aisle A", exact: true })).toBeVisible();
 
     // Saved once, by this user.
     const view = (await (await request.get(`/api/plans/${plan.id}/locations`)).json()) as { marks: unknown[] };

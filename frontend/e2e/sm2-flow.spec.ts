@@ -46,17 +46,16 @@ test("uj1 uj2 sm2 fr38 nfr9 milestone 2 flow on the sample data", async ({ page,
   // The step opens as the marking wall (Story 10.7); Open as list shows the milestone 1 table.
   await main.getByRole("button", { name: "Open as list", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/best-locations\\?aisle=A&mode=list$`));
-  const marks = main.getByRole("list", { name: "Best-location marks" });
   await main.getByRole("combobox", { name: "Aisle" }).selectOption("A");
   await main.getByRole("button", { name: "Mark aisle A", exact: true }).click();
-  await expect(marks.getByText("Aisle A", { exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Unmark aisle A", exact: true })).toBeVisible();
   const modes = main.getByRole("radiogroup", { name: "Marking mode" });
   await modes.getByRole("radio", { name: "Level" }).click();
   await expect(modes.getByRole("radio", { name: "Level" })).toHaveAttribute("aria-checked", "true");
   await main.getByRole("combobox", { name: "Level" }).selectOption("1");
   await main.getByRole("radiogroup", { name: "Level scope" }).getByRole("radio", { name: "in all aisles" }).click();
   await main.getByRole("button", { name: "Mark level 1 in all aisles", exact: true }).click();
-  await expect(marks.getByText("Level 1 in all aisles", { exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Unmark level 1 in all aisles", exact: true })).toBeVisible();
   await expect(main.getByText("Saving the last change…")).toHaveCount(0);
 
   // Recommendations: run round 1 and apply the first one.

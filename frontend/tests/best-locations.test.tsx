@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextRadioIndex, SegmentedControl } from "@/components/common/segmented-control";
 import type { BestMark, CommandEvent, LocationRow, LocationsView, PlanSummary } from "@/lib/api/plans";
 import { SAVING_REASON } from "@/lib/commands";
-import { MARKS_CHANGED } from "@/lib/copy";
+import { MARKS_CHANGED, NO_BEST_TO_RESET } from "@/lib/copy";
 import { recommendationsTabHref } from "@/lib/view-state/urls";
 import { bestLocationsModeKey, readStored, writeStored } from "@/lib/view-state/storage";
 import {
@@ -15,12 +15,13 @@ import {
   NO_MARKS,
   outdatedCount,
   readMode,
+  resetAisleReason,
   sendMarkChange,
 } from "@/modules/best-locations/best-locations-page";
 import { markLabel } from "@/lib/copy";
 import { bestCountsLine, hasLocationMark, levelsInAisle, sameMark } from "@/modules/best-locations/marks";
 
-// Story 3.4: the Best locations step (FR-21, FR-22, UX-DR: segmented control, marks list, counts,
+// Story 3.4: the Best locations step (FR-21, FR-22, UX-DR: segmented control, counts and Reset,
 // remembered mode). Rendered to static markup; Vitest has no DOM, so keyboard logic is a pure helper.
 
 const PLAN = "3f2b8c1e-9a4d-4e2f-8b7a-1c2d3e4f5a6b";
@@ -56,11 +57,13 @@ function view(marks: BestMark[] = [], locations?: LocationRow[]): LocationsView 
 
 const SUMMARY = { version: 4, best_locations: 1_234, empty_best_locations: 7 } as unknown as PlanSummary;
 
-function render(props: { marks?: BestMark[]; locations?: LocationRow[]; disabledReason?: string } = {}) {
+function render(
+  props: { marks?: BestMark[]; locations?: LocationRow[]; disabledReason?: string; summary?: PlanSummary } = {},
+) {
   return renderToStaticMarkup(
     <BestLocationsView
       planId={PLAN}
-      summary={SUMMARY}
+      summary={props.summary ?? SUMMARY}
       view={view(props.marks, props.locations)}
       disabledReason={props.disabledReason}
       onSend={async () => ({ outcome: "confirmed", events: [] })}
@@ -155,26 +158,33 @@ describe("uxdr segmented control", () => {
 describe("uxdr best locations step", () => {
   it("fr21_empty_state_and_counts", () => {
     vi.stubGlobal("localStorage", storage({}));
-    const plain = text(render());
+    const markup = render({ summary: { ...SUMMARY, best_locations: 0, empty_best_locations: 0 } });
+    const plain = text(markup);
     expect(plain).toContain("Best locations");
     expect(plain).toContain(NO_MARKS);
     expect(NO_MARKS).toBe(
       "No best locations yet. The tool never guesses: mark a whole aisle, a level or single locations.",
     );
-    expect(plain).toContain("1,234 best · 7 empty");
+    expect(plain).toContain("0 best · 0 empty");
+    // Nothing to reset: Reset is disabled and says why.
+    expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Reset<\/button>/);
+    expect(plain).toContain(NO_BEST_TO_RESET);
     expect(MARKS_CHANGED).toBe("Best-location marks changed.");
   });
 
-  it("fr21_marks_list_labels_and_remove_buttons", () => {
+  it("fr21_marks_panel_has_counts_and_reset_and_no_list_of_marks", () => {
     vi.stubGlobal("localStorage", storage({}));
     const markup = render({ marks: [AISLE_A, LEVEL_1_ALL, LEVEL_1_A, LOC_B] });
-    expect(text(markup)).not.toContain(NO_MARKS);
-    for (const label of ["Aisle A", "Level 1 in all aisles", "Level 1 in aisle A", "Location B-01-02"]) {
-      expect(markup).toContain(`<span>${label}</span>`);
-      expect(markup).toContain(`aria-label="Remove mark ${label}"`);
+    const plain = text(markup);
+    expect(plain).not.toContain(NO_MARKS);
+    expect(plain).toContain("1,234 best · 7 empty");
+    for (const label of ["Level 1 in all aisles", "Level 1 in aisle A", "Location B-01-02"]) {
+      expect(plain).not.toContain(label);
     }
-    expect(markup.match(/data-icon="close"/g)).toHaveLength(4);
-    expect(markup).toContain("w-control-sm");
+    expect(markup).not.toContain("Remove mark");
+    expect(markup).not.toContain('aria-label="Best-location marks"');
+    expect(markup).not.toContain('data-icon="close"');
+    expect(markup).toMatch(/<button(?![^>]*aria-disabled)[^>]*>Reset<\/button>/);
   });
 
   it("fr21_mark_aisle_needs_an_aisle", () => {
@@ -185,32 +195,45 @@ describe("uxdr best locations step", () => {
     expect(CHOOSE_AISLE).toBe("Choose an aisle in the aisle filter.");
   });
 
-  it("fr21_mark_button_actions_and_already_marked", () => {
-    expect(aisleAction("A", [])).toEqual({ mark: AISLE_A, text: "Mark aisle A", reason: undefined });
-    expect(aisleAction("A", [AISLE_A]).reason).toBe("Aisle A is already marked.");
-    expect(aisleAction("", [])).toEqual({ mark: null, text: "Mark aisle", reason: CHOOSE_AISLE });
+  it("fr21_mark_button_marks_or_unmarks_an_exactly_equal_mark", () => {
+    expect(aisleAction("A", [])).toEqual({ mark: AISLE_A, remove: false, text: "Mark aisle A" });
+    expect(aisleAction("A", [AISLE_A])).toEqual({ mark: AISLE_A, remove: true, text: "Unmark aisle A" });
+    expect(aisleAction("", [])).toEqual({ mark: null, remove: false, text: "Mark aisle", reason: CHOOSE_AISLE });
     expect(levelAction("1", "all", "", [])).toEqual({
       mark: LEVEL_1_ALL,
+      remove: false,
       text: "Mark level 1 in all aisles",
-      reason: undefined,
     });
-    expect(levelAction("1", "all", "B", [LEVEL_1_ALL]).reason).toBe("Level 1 in all aisles is already marked.");
+    expect(levelAction("1", "all", "B", [LEVEL_1_ALL])).toEqual({
+      mark: LEVEL_1_ALL,
+      remove: true,
+      text: "Unmark level 1 in all aisles",
+    });
     expect(levelAction("2", "aisle", "B", [])).toEqual({
       mark: { kind: "level", level: "2", aisle: "B" },
+      remove: false,
       text: "Mark level 2 in aisle B",
-      reason: undefined,
     });
-    expect(levelAction("1", "aisle", "A", [LEVEL_1_ALL]).reason).toBeUndefined();
+    // A level mark in all aisles is not the aisle's own level mark.
+    expect(levelAction("1", "aisle", "A", [LEVEL_1_ALL]).remove).toBe(false);
+    expect(levelAction("1", "aisle", "A", [LEVEL_1_A]).text).toBe("Unmark level 1 in aisle A");
     expect(levelAction("1", "aisle", "", []).reason).toBe(CHOOSE_AISLE);
+  });
+
+  it("fr21_reset_needs_an_aisle_with_a_best_location_for_its_aisle_item", () => {
+    const rows = [row("A-01-01", "A", "1", [AISLE_A]), row("B-01-02", "B", "2")];
+    expect(resetAisleReason(undefined, rows)).toBe(CHOOSE_AISLE);
+    expect(resetAisleReason("A", rows)).toBeUndefined();
+    expect(resetAisleReason("B", rows)).toBe("Aisle B has no best locations.");
   });
 
   it("fr10_saving_disables_every_mark_control", () => {
     vi.stubGlobal("localStorage", storage({ [bestLocationsModeKey(PLAN)]: "single" }));
     const markup = render({ marks: [AISLE_A], disabledReason: SAVING_REASON });
-    expect(markup).toMatch(/aria-disabled="true"[^>]*aria-label="Remove mark Aisle A"/);
+    expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Reset<\/button>/);
     expect(markup).toMatch(/aria-disabled="true"[^>]*aria-label="Mark A-01-01"/);
     expect(markup).toContain(SAVING_REASON);
-    expect(markup).not.toMatch(/<button(?![^>]*aria-disabled)[^>]*aria-label="(Mark|Unmark|Remove mark) /);
+    expect(markup).not.toMatch(/<button(?![^>]*aria-disabled)[^>]*aria-label="(Mark|Unmark) /);
   });
 
   it("fr21_single_mode_shows_mark_and_unmark", () => {

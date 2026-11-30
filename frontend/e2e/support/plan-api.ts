@@ -27,6 +27,24 @@ export async function locationRows(request: APIRequestContext, planId: string): 
   return (await getJson<{ locations: LocationRow[] }>(request, `/api/plans/${planId}/locations`)).locations;
 }
 
+type SavedMark = { kind: "aisle" | "level" | "location"; aisle?: string | null; level?: string; location?: string };
+
+/**
+ * The plan's saved best-location marks as labels, in server order: "Aisle A", "Level 1 in all
+ * aisles", "Level 2 in aisle A", "Location A-01-01-01". The Marks panel does not list the marks, so
+ * the journeys read them here and check the page through the wall, the table and the counts.
+ */
+export async function markLabels(request: APIRequestContext, planId: string): Promise<string[]> {
+  const view = await getJson<{ marks: SavedMark[] }>(request, `/api/plans/${planId}/locations`);
+  return view.marks.map((mark) =>
+    mark.kind === "aisle"
+      ? `Aisle ${mark.aisle}`
+      : mark.kind === "level"
+        ? `Level ${mark.level} in ${mark.aisle == null ? "all aisles" : `aisle ${mark.aisle}`}`
+        : `Location ${mark.location}`,
+  );
+}
+
 export type CommandResult = { version: number; events: { type: string }[] };
 
 /**

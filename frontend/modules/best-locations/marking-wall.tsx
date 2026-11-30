@@ -3,9 +3,10 @@
 // The Best locations marking wall (Story 10.7, FR-21, FR-29, FR-42, UX-DR14/47): the default view
 // of the Best locations step. Aisle tabs, the open aisle's wall with its Key, the Marking mode
 // (Whole aisle | Level | Single location, with "in this aisle | in all aisles" in Level mode), a
-// visible preview and the marks panel with the live counts. A hover or focus on a cell (or, in
-// Level mode, on a level row's button) previews the mark; a click or `Enter` sets it, or removes an
-// exactly equal mark, through lib/commands. Marking replaces pinning: no dialog, no moves.
+// visible preview and the marks panel with the live counts and Reset (this aisle, or every aisle).
+// A hover or focus on a cell (or, in Level mode, on a level row's button) previews the mark; a click
+// or `Enter` sets it, or removes an exactly equal mark, through lib/commands. Marking replaces
+// pinning: no dialog, no moves.
 // In Single location mode a drag from one cell across others, in any direction, marks (or, from a
 // marked cell, unmarks) every location it covers as one change; the preview counts them.
 //
@@ -37,7 +38,14 @@ import {
 import { type AisleLayout, type LayoutView, useImportLayout } from "@/lib/api/imports";
 import { type BestMark, usePlanWall, type WallLocation, type WallView } from "@/lib/api/plans";
 import { type CommandBody, type SendResult, usePlanCommands } from "@/lib/commands";
-import { aisleHeading, MARK_RANGE_HINT, OPEN_AS_LIST, OPENING_AISLE_REASON, wallAisleLine } from "@/lib/copy";
+import {
+  aisleHeading,
+  MARK_RANGE_HINT,
+  noBestInAisle,
+  OPEN_AS_LIST,
+  OPENING_AISLE_REASON,
+  wallAisleLine,
+} from "@/lib/copy";
 import { bestLocationsModeKey, writeStored } from "@/lib/view-state/storage";
 import { type LocationParams, planStepHref, recommendationsTabHref } from "@/lib/view-state/urls";
 
@@ -301,11 +309,12 @@ export function MarkingWall({
       </p>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <MarksPanel
-          marks={view.marks}
           best={view.warehouse.best}
           emptyBest={view.warehouse.empty_best}
-          disabledReason={disabledReason}
-          onRemove={(mark) => change({ type: "remove_best_mark", mark })}
+          aisle={aisle}
+          aisleReason={counts?.best === 0 ? noBestInAisle(aisle) : undefined}
+          disabledReason={markReason}
+          onReset={(target) => change({ type: "clear_best_marks", aisle: target })}
         />
         <section
           role="tabpanel"

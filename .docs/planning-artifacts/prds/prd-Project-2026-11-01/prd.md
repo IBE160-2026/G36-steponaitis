@@ -359,6 +359,7 @@ The planner can set and remove best-location marks in a plan.
 - A mark that covers no location of the import is refused with `validation_failed` (422) and changes nothing; the Best locations step is ticked only when the marks cover at least one location.
 - Marks can be set and removed from the locations list (FR-14), which is the marking surface in milestone 1, and from milestone 2 also in the warehouse view (FR-42) (decision 2026-11-16).
 - In the warehouse view, when marking single locations, the planner can click one location at a time or drag across several in any direction. The drag does to every location it covers what a click on its first location does: started on a location without a mark of its own it marks those without one, started on a location marked on its own it removes those marks. A drag is saved as one change (decision 2026-11-29).
+- The planner can reset the best locations of one aisle or of the whole plan, after a confirmation. Resetting an aisle leaves no location of that aisle best and every other aisle as it was: a level marked in all aisles stays marked in each of the other aisles. A reset is saved as one change. The single marks are not listed in the step; the locations list and the warehouse view show which locations are best, and the step shows the counts of FR-22 (decision 2026-11-30).
 
 #### FR-22: Show best locations
 

@@ -10,6 +10,7 @@ from pydantic import TypeAdapter, ValidationError
 from swp.domain.apply import apply
 from swp.domain.commands import (
     MAX_MARKS,
+    ClearBestMarks,
     Command,
     CommandContext,
     Event,
@@ -219,6 +220,71 @@ def test_fr21_set_marks_limits_code_length_and_remove_marks_does_not() -> None:
     ]
 
 
+def _clear(aisle: str | None = None) -> ClearBestMarks:
+    return ClearBestMarks(command_id=uuid.uuid4(), base_version=1, aisle=aisle)
+
+
+def test_fr21_clear_marks_removes_every_mark_as_one_change() -> None:
+    marks = [AisleMark(aisle="A"), LevelMark(level="1"), LocationMark(location="B-2-2")]
+    state = _state(*marks)
+
+    applied = apply(state, _clear(), CTX, DATA, ANALYSIS)
+
+    assert applied.state.best_marks == []
+    assert applied.events == [MarkRemoved(mark=mark) for mark in marks]
+    assert state.best_marks == marks
+
+
+def test_fr21_clear_marks_of_an_aisle_keeps_the_other_aisles_marks() -> None:
+    kept = [AisleMark(aisle="B"), LevelMark(level="2", aisle="B"), LocationMark(location="B-1-1")]
+    gone = [AisleMark(aisle="A"), LevelMark(level="2", aisle="A"), LocationMark(location="A-1-2")]
+    state = _state(kept[0], gone[0], kept[1], gone[1], kept[2], gone[2])
+
+    applied = apply(state, _clear("A"), CTX, DATA, ANALYSIS)
+
+    assert applied.state.best_marks == kept
+    assert applied.events == [MarkRemoved(mark=mark) for mark in gone]
+    assert not {code for code in _best(_small(), applied.state.best_marks) if code[0] == "A"}
+
+
+def test_fr21_clear_marks_of_an_aisle_splits_a_level_mark_in_all_aisles() -> None:
+    everywhere = LevelMark(level="1")
+    first, last = LocationMark(location="B-2-1"), LocationMark(location="B-2-2")
+    state = _state(first, everywhere, last)
+    before = _best(_small(), state.best_marks)
+
+    applied = apply(state, _clear("A"), CTX, DATA, ANALYSIS)
+
+    in_b = LevelMark(level="1", aisle="B")
+    assert applied.state.best_marks == [first, in_b, last]
+    assert applied.events == [MarkRemoved(mark=everywhere), MarkSet(mark=in_b)]
+    after = _best(_small(), applied.state.best_marks)
+    assert after == {code for code in before if code[0] == "B"}
+    assert after == {"B-1-1", "B-1-2", "B-2-1", "B-2-2"}
+
+
+def test_fr21_clear_marks_of_an_aisle_does_not_repeat_a_mark_the_plan_has() -> None:
+    in_b = LevelMark(level="1", aisle="B")
+    state = _state(in_b, LevelMark(level="1"))
+
+    applied = apply(state, _clear("A"), CTX, DATA, ANALYSIS)
+
+    assert applied.state.best_marks == [in_b]
+    assert applied.events == [MarkRemoved(mark=LevelMark(level="1"))]
+
+
+@pytest.mark.parametrize("aisle", [None, "A", "ZZ"])
+def test_fr21_clear_marks_with_nothing_to_remove_is_noop(aisle: str | None) -> None:
+    state = (
+        _state() if aisle is None else _state(AisleMark(aisle="B"), LocationMark(location="B-1-1"))
+    )
+
+    applied = apply(state, _clear(aisle), CTX, DATA, ANALYSIS)
+
+    assert applied.events == []
+    assert applied.state == state
+
+
 def test_fr21_level_mark_with_and_without_aisle_are_different_values() -> None:
     state = _state(LevelMark(level="1", aisle=None))
 
@@ -248,6 +314,7 @@ def test_fr10_command_union_is_closed() -> None:
         "remove_best_mark",
         "set_best_marks",
         "remove_best_marks",
+        "clear_best_marks",
         "manual_move",
         "move_parts",
         "put_together",

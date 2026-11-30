@@ -18,7 +18,15 @@ import { dragOver, startDrag, targetFor } from "./support/drag";
 import { aislePairs, cardPairs, labelsOf } from "./support/labels";
 import { gridButton, launcher, planReady, searchField, STEPS } from "./support/launcher";
 import { isMoveListGet, printCount, printedGenerated, stubPrint } from "./support/move-list";
-import { getJson, locationRows, moveFromPanel, partDetail, postCommand, type Ref } from "./support/plan-api";
+import {
+  getJson,
+  locationRows,
+  markLabels,
+  moveFromPanel,
+  partDetail,
+  postCommand,
+  type Ref,
+} from "./support/plan-api";
 import {
   plural,
   type RecRow,
@@ -314,8 +322,7 @@ test.describe("user journeys from a logged-out browser", () => {
     await page.keyboard.press("Enter");
     await expectMarksSaved(page);
     await expect(level1).toHaveAccessibleName("Unmark level 1 in all aisles");
-    const marks = main.getByRole("list", { name: "Best-location marks" });
-    await expect(marks.getByRole("listitem")).toHaveText(["Aisle A", "Level 1 in all aisles"]);
+    expect(await markLabels(api, planId)).toEqual(["Aisle A", "Level 1 in all aisles"]);
     await expect(picture.locator('[data-level="1"] [data-best-tag="BEST"]').first()).toBeAttached();
     await main.getByRole("tab", { name: /^B/ }).click();
     await expect(main.locator('[data-wall-panel="B"] [data-level="1"] [data-rail]').first()).toBeAttached();
@@ -674,7 +681,8 @@ test.describe("user journeys from a logged-out browser", () => {
     await main.getByRole("radiogroup", { name: "Marking mode" }).getByRole("radio", { name: "Whole aisle" }).click();
     await main.getByRole("grid", { name: "Aisle A bin wall" }).locator("[data-grid-cell]").first().click();
     await expectMarksSaved(page);
-    await expect(main.getByRole("list", { name: "Best-location marks" }).getByRole("listitem")).toHaveText(["Aisle A"]);
+    await expect(main.getByRole("tab", { name: /^A/ }).locator("[data-best-tag]")).toHaveText("BEST");
+    expect(await markLabels(page.request, planId)).toEqual(["Aisle A"]);
     await openStep(page, planId, /^\d*Recommendations/, "recommendations");
     await runRound(page, 1);
 
@@ -1506,15 +1514,30 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
   const PLAN_CHANGED_TEXT =
     "Someone saved this plan after you opened it. Reload it to see their changes, or keep going and your change is added on top of theirs.";
 
-  /** Opens Best locations in Level · in all aisles mode; returns the marks list. */
-  async function openLevelMarking(page: Page, planId: string): Promise<Locator> {
+  /** Opens Best locations in Level · in all aisles mode. */
+  async function openLevelMarking(page: Page, planId: string) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/plans/${planId}/best-locations`);
     const main = page.getByRole("main");
     await expect(main.getByRole("grid", { name: "Aisle A bin wall" })).toBeVisible();
     await main.getByRole("radiogroup", { name: "Marking mode" }).getByRole("radio", { name: "Level", exact: true }).click();
     await main.getByRole("radiogroup", { name: "Level scope" }).getByRole("radio", { name: "in all aisles" }).click();
-    return main.getByRole("list", { name: "Best-location marks" });
+  }
+
+  /**
+   * The levels the page shows as marked in all aisles: its level buttons named "Unmark level N in
+   * all aisles" (the Marks panel does not list the marks).
+   */
+  async function expectMarkedLevels(page: Page, levels: number[]) {
+    const marked = async () => {
+      const names = await page
+        .getByRole("main")
+        .locator("[data-level-mark]")
+        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? ""));
+      const found = names.flatMap((name) => /^Unmark level (\d+) in all aisles$/.exec(name)?.[1] ?? []);
+      return [...new Set(found)].map(Number).sort((a, b) => a - b);
+    };
+    await expect.poll(marked).toEqual(levels);
   }
 
   /** Marks `level` in all aisles from the keyboard (the dialog's focus returns to this button). */
@@ -1532,14 +1555,14 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
     const contextB = await browser.newContext({ storageState });
     try {
       const pageB = await contextB.newPage();
-      const marksA = await openLevelMarking(page, planId);
-      const marksB = await openLevelMarking(pageB, planId);
-      await expect(marksA.getByRole("listitem")).toHaveCount(0);
+      await openLevelMarking(page, planId);
+      await openLevelMarking(pageB, planId);
+      await expectMarkedLevels(page, []);
 
       // B saves a change; A, still on the older version, then changes the plan: the dialog.
       await markLevel(pageB, 1);
       await expectMarksSaved(pageB);
-      await expect(marksB.getByRole("listitem")).toHaveText(["Level 1 in all aisles"]);
+      await expectMarkedLevels(pageB, [1]);
       await markLevel(page, 2);
       const dialog = page.getByRole("alertdialog", { name: "This plan has changed" });
       await expect(dialog).toBeVisible();
@@ -1547,17 +1570,17 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       await expect(dialog.getByRole("button")).toHaveText(["Reload plan", "Keep going"]);
       await expect(dialog.getByRole("button", { name: "Reload plan" })).toBeFocused();
       // The change is held: nothing of B's or A's shows in A yet.
-      await expect(marksA.getByRole("listitem")).toHaveCount(0);
+      await expectMarkedLevels(page, []);
 
       // Keep going: A's change is added after B's, and both are visible.
       await dialog.getByRole("button", { name: "Keep going" }).click();
       await expect(dialog).toHaveCount(0);
       await expectMarksSaved(page);
-      await expect(marksA.getByRole("listitem")).toHaveText(["Level 1 in all aisles", "Level 2 in all aisles"]);
+      await expectMarkedLevels(page, [1, 2]);
 
       // Second round: B (opened again) saves another change; A changes again and chooses Reload plan.
       await openLevelMarking(pageB, planId);
-      await expect(marksB.getByRole("listitem")).toHaveText(["Level 1 in all aisles", "Level 2 in all aisles"]);
+      await expectMarkedLevels(pageB, [1, 2]);
       await markLevel(pageB, 3);
       await expectMarksSaved(pageB);
       await markLevel(page, 4);
@@ -1566,11 +1589,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       await dialog.getByRole("button", { name: "Reload plan" }).click();
       await expect(dialog).toHaveCount(0);
       // B's change shows, A's does not.
-      await expect(marksA.getByRole("listitem")).toHaveText([
-        "Level 1 in all aisles",
-        "Level 2 in all aisles",
-        "Level 3 in all aisles",
-      ]);
+      await expectMarkedLevels(page, [1, 2, 3]);
       await expect(page.getByRole("main").locator('[data-level-mark="4"]').first()).toHaveAccessibleName(
         "Mark level 4 in all aisles",
       );
@@ -1585,13 +1604,13 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       await unmark1.focus();
       await pageB.keyboard.press("Enter");
       await expectMarksSaved(pageB);
-      await expect(marksB.getByRole("listitem")).toHaveText(["Level 2 in all aisles", "Level 3 in all aisles"]);
+      await expectMarkedLevels(pageB, [2, 3]);
       await markLevel(page, 4);
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Reload plan" })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
-      await expect(marksA.getByRole("listitem")).toHaveText(["Level 2 in all aisles", "Level 3 in all aisles"]);
+      await expectMarkedLevels(page, [2, 3]);
       await expect(page.getByRole("main").locator('[data-level-mark="4"]').first()).toHaveAccessibleName(
         "Mark level 4 in all aisles",
       );

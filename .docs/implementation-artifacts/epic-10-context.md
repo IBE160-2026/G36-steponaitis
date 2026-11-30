@@ -97,7 +97,7 @@ The planner sees each aisle as a graphite shelf wall, with sections across, leve
   - In Single location mode a drag across cells in any direction marks (or, from a cell with its own mark, unmarks) every location it covers as one change (`set_best_marks` / `remove_best_marks`); a click still marks one (added 2026-11-29).
   - Hover or focus previews the mark ("Mark level 1 in aisle A"), and `Enter` or a click sets or removes it.
   - In Level mode the level labels are buttons and the hit area covers the whole level row (≥24px).
-  - The marks list has ≥24px remove buttons, and the live counts read "174 best · 7 empty".
+  - Beside the wall the live counts read "174 best · 7 empty" and **Reset** resets the open aisle or all locations after a destructive confirm (`clear_best_marks`, one change); the single marks are not listed (changed 2026-11-30).
   - The toast reads "Best-location marks changed · N recommendations are now outdated", with View and no Undo.
   - No drag happens in this step.
 - **Copy and focus:** English, sentence case, glossary terms verbatim, with no emoji and no exclamation marks. The focus ring is fixed: on graphite, a dark inner ring and a white outer ring.

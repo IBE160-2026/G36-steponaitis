@@ -12,6 +12,7 @@ from swp.domain.commands import (
     ApplyAll,
     ApplyOtherLocation,
     ApplyRecommendation,
+    ClearBestMarks,
     Command,
     CommandContext,
     ManualMove,
@@ -100,6 +101,8 @@ def _dispatch(
             return marks.set_best_marks(state, command, ctx, data)
         case RemoveBestMarks():
             return marks.remove_best_marks(state, command, ctx)
+        case ClearBestMarks():
+            return marks.clear_best_marks(state, command, ctx, data)
         case ManualMove():
             return moves.manual_move(state, command, ctx, data)
         case MoveParts():

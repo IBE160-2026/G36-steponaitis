@@ -3,9 +3,10 @@
 // Best locations step (FR-21, FR-22, UX-DR, Story 3.4). By default it is the marking wall (Story
 // 10.7, `marking-wall.tsx`); **Open as list** (`?mode=list`) shows the milestone 1 table: the
 // Locations table in marking mode. A segmented control picks Whole aisle | Level | Single location
-// (remembered per plan in this browser); beside the table, the plan's marks with remove buttons and
-// the "N best · M empty" counts. Every change goes through lib/commands; best status, counts and
-// marks come only from the refetched server views, rendered as one version-consistent set.
+// (remembered per plan in this browser); the mode's button marks, or unmarks an exactly equal mark.
+// Beside the table, the "N best · M empty" counts and Reset (the filter's aisle, or every aisle).
+// Every change goes through lib/commands; best status, counts and marks come only from the
+// refetched server views, rendered as one version-consistent set.
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useId, useState } from "react";
@@ -31,10 +32,18 @@ import {
   usePlanSummary,
 } from "@/lib/api/plans";
 import { type CommandBody, type SendResult, useConsistentPlanQueries, usePlanCommands } from "@/lib/commands";
-import { markLabel, OPEN_AS_WALL } from "@/lib/copy";
+import { noBestInAisle, OPEN_AS_WALL } from "@/lib/copy";
 import { bestLocationsModeKey, writeStored } from "@/lib/view-state/storage";
 import { type LocationParams, parseLocationParams, planStepHref, recommendationsTabHref } from "@/lib/view-state/urls";
-import { hasLocationMark, type LevelScope, levelsInAisle, type MarkingMode, sameMark } from "./marks";
+import {
+  hasLocationMark,
+  type LevelScope,
+  levelMark,
+  levelsInAisle,
+  markCommand,
+  type MarkingMode,
+  markPreview,
+} from "./marks";
 import { MarksPanel } from "./marks-panel";
 import { MODES, SCOPES, readMode, sendMarkChange } from "./marking";
 import { BestLocationsWall } from "./marking-wall";
@@ -44,26 +53,37 @@ export { NO_MARKS } from "./marks-panel";
 export { MODES, outdatedCount, readMode, SCOPES, sendMarkChange } from "./marking";
 export const CHOOSE_AISLE = "Choose an aisle in the aisle filter.";
 
-/** The mark the mode's Mark button sets, its button text, and why it cannot (if so). */
-export type MarkAction = { mark: BestMark | null; text: string; reason?: string };
+/**
+ * What the mode's button does: the mark it sets, or removes (`remove`) when the plan has exactly
+ * that mark; its text ("Mark aisle A" / "Unmark aisle A") and why it cannot (if so).
+ */
+export type MarkAction = { mark: BestMark | null; remove: boolean; text: string; reason?: string };
 
-function alreadyMarked(marks: readonly BestMark[], mark: BestMark): string | undefined {
-  return marks.some((existing) => sameMark(existing, mark)) ? `${markLabel(mark)} is already marked.` : undefined;
+function toggle(mark: BestMark, marks: readonly BestMark[]): MarkAction {
+  const preview = markPreview(mark, marks);
+  return { mark, remove: preview.remove, text: preview.text };
 }
 
 export function aisleAction(aisle: string, marks: readonly BestMark[]): MarkAction {
-  if (aisle === ALL_AISLES) return { mark: null, text: "Mark aisle", reason: CHOOSE_AISLE };
-  const mark: BestMark = { kind: "aisle", aisle };
-  return { mark, text: `Mark aisle ${aisle}`, reason: alreadyMarked(marks, mark) };
+  if (aisle === ALL_AISLES) return { mark: null, remove: false, text: "Mark aisle", reason: CHOOSE_AISLE };
+  return toggle({ kind: "aisle", aisle }, marks);
 }
 
 export function levelAction(level: string, scope: LevelScope, aisle: string, marks: readonly BestMark[]): MarkAction {
   if (scope === "aisle" && aisle === ALL_AISLES) {
-    return { mark: null, text: `Mark level ${level} in this aisle`, reason: CHOOSE_AISLE };
+    return { mark: null, remove: false, text: `Mark level ${level} in this aisle`, reason: CHOOSE_AISLE };
   }
-  const mark: BestMark = { kind: "level", level, aisle: scope === "all" ? null : aisle };
-  const where = scope === "all" ? "in all aisles" : `in aisle ${aisle}`;
-  return { mark, text: `Mark level ${level} ${where}`, reason: alreadyMarked(marks, mark) };
+  return toggle(levelMark(level, scope, aisle), marks);
+}
+
+/** Why Reset cannot reset the filter's aisle: none chosen, or it has no best location (server data). */
+export function resetAisleReason(
+  aisle: string | undefined,
+  rows: readonly Pick<LocationRow, "location">[],
+): string | undefined {
+  if (aisle === undefined) return CHOOSE_AISLE;
+  const hasBest = rows.some((row) => row.location.aisle === aisle && row.location.is_best);
+  return hasBest ? undefined : noBestInAisle(aisle);
 }
 
 export function BestLocationsView({
@@ -99,6 +119,7 @@ export function BestLocationsView({
   const [level, setLevel] = useState("");
   const levelSelect = useId();
 
+  const chosenAisle = filters.aisle === ALL_AISLES ? undefined : filters.aisle;
   const levelOptions = scope === "aisle" ? levelsInAisle(view.levels, view.locations, filters.aisle) : view.levels;
   const chosenLevel = levelOptions.includes(level) ? level : (levelOptions[0] ?? "");
 
@@ -186,18 +207,19 @@ export function BestLocationsView({
           size="md"
           className="w-fit"
           disabledReason={action.reason ?? disabledReason}
-          onClick={() => action.mark && void change({ type: "set_best_mark", mark: action.mark })}
+          onClick={() => action.mark && void change(markCommand({ mark: action.mark, remove: action.remove }))}
         >
           {action.text}
         </Button>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <MarksPanel
-          marks={view.marks}
           best={summary.best_locations}
           emptyBest={summary.empty_best_locations}
+          aisle={chosenAisle}
+          aisleReason={resetAisleReason(chosenAisle, view.locations)}
           disabledReason={disabledReason}
-          onRemove={(mark) => void change({ type: "remove_best_mark", mark })}
+          onReset={(aisle) => void change({ type: "clear_best_marks", aisle })}
         />
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
           <LocationsTable

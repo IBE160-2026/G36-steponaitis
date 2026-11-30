@@ -85,6 +85,16 @@ class RemoveBestMarks(BaseModel):
     marks: list[BestMark] = Field(min_length=1, max_length=MAX_MARKS)
 
 
+class ClearBestMarks(BaseModel):
+    """Reset the best locations as one change (FR-21): every mark of the plan, or with `aisle`
+    only what makes a location of that aisle best. No code limit, as for `RemoveBestMark`."""
+
+    type: Literal["clear_best_marks"] = "clear_best_marks"
+    command_id: uuid.UUID
+    base_version: int
+    aisle: str | None = None
+
+
 class ManualMove(BaseModel):
     """Move all of `part`'s stock at `from` to `to` (FR-33); on the wire `from` and `to`."""
 
@@ -222,6 +232,7 @@ Command = Annotated[
     | RemoveBestMark
     | SetBestMarks
     | RemoveBestMarks
+    | ClearBestMarks
     | ManualMove
     | MoveParts
     | PutTogether

@@ -854,6 +854,27 @@ export interface components {
             min_picks: number;
         };
         /**
+         * ClearBestMarks
+         * @description Reset the best locations as one change (FR-21): every mark of the plan, or with `aisle`
+         *     only what makes a location of that aisle best. No code limit, as for `RemoveBestMark`.
+         */
+        ClearBestMarks: {
+            /** Aisle */
+            aisle?: string | null;
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "clear_best_marks";
+        };
+        /**
          * CombinesWith
          * @description The move lands in effective move `move_number`, which keeps its number (FR-34).
          */
@@ -3484,7 +3505,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
+                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ClearBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
             };
         };
         responses: {

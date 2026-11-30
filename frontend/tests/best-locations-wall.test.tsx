@@ -20,7 +20,7 @@ import {
 import type { AisleLayout, LayoutCell, LayoutView } from "@/lib/api/imports";
 import type { AisleCounts, BestMark, LocationsView, PlanSummary, WallLocation, WallView } from "@/lib/api/plans";
 import { SAVING_REASON } from "@/lib/commands";
-import { MARK_RANGE_HINT, markPreviewText } from "@/lib/copy";
+import { MARK_RANGE_HINT, markPreviewText, OPENING_AISLE_REASON } from "@/lib/copy";
 import { bestLocationsModeKey } from "@/lib/view-state/storage";
 import { BestLocationsView } from "@/modules/best-locations/best-locations-page";
 import { cellPreview, levelRowBoxes, markingAisle, MarkingWall, wallMarking } from "@/modules/best-locations/marking-wall";
@@ -411,8 +411,11 @@ describe("fr21 marking wall step", () => {
     expect(markup).not.toContain('aria-label="Level scope"');
     expect(markup).toContain("Open as list");
     expect(markup).toMatch(/data-testid="best-counts"[^>]*>174 best · 7 empty</);
-    expect(markup).toContain('aria-label="Remove mark Aisle A"');
-    expect(markup).toContain('aria-label="Remove mark Level 1 in all aisles"');
+    // The single marks are not listed; the panel has the counts and Reset.
+    expect(markup).not.toContain("Remove mark");
+    expect(markup).not.toContain('aria-label="Best-location marks"');
+    expect(text(markup)).not.toContain("Level 1 in all aisles");
+    expect(markup).toMatch(/<button(?![^>]*aria-disabled)[^>]*>Reset<\/button>/);
     expect(markup).toMatch(/data-aisle-tab="A"[\s\S]*?data-best-tag=""/);
     expect(markup).toMatch(/<p[^>]*data-mark-preview=""><\/p>/);
     expect(markup).toContain('data-grid-cell="A-01-01-01"');
@@ -443,7 +446,7 @@ describe("fr21 marking wall step", () => {
 
   it("fr10_saving_disables_remove_and_level_buttons", () => {
     const markup = renderWall({ mode: "level", marks: [AISLE_A], disabledReason: SAVING_REASON });
-    expect(markup).toMatch(/aria-label="Remove mark Aisle A"[^>]*aria-disabled="true"|aria-disabled="true"[^>]*aria-label="Remove mark Aisle A"/);
+    expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Reset<\/button>/);
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-level-mark="1"/);
   });
 
@@ -462,6 +465,9 @@ describe("fr21 marking wall step", () => {
     );
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-level-mark="1"/);
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-level-mark="2"/);
+    // Reset is held back too: its aisle item would name the aisle that is still drawn.
+    expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Reset<\/button>/);
+    expect(markup).toContain(OPENING_AISLE_REASON);
     expect(renderWall({ mode: "level" })).not.toMatch(/aria-disabled="true"[^>]*data-level-mark/);
   });
 

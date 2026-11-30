@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Locator, type Page, test, toasts } from "./support/test";
 
-import { getJson, planVersion, postCommand } from "./support/plan-api";
+import { getJson, markLabels, planVersion, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1 step 4 (Story 10.7; FR-21, FR-29, FR-42, UX-DR14/47): the Best locations step opens as a
 // marking wall. Hover previews the mark, a click or `Enter` sets or removes it, Level mode marks a
-// whole level row, and the rails, frames, BEST tags, marks list and counts redraw from the server's
-// wall view. In Single location mode a drag across cells marks or unmarks them as one change.
-// Runs in Chromium, Firefox, Edge and WebKit.
+// whole level row, and the rails, frames, BEST tags and counts redraw from the server's wall view.
+// In Single location mode a drag across cells marks or unmarks them as one change. The Marks panel
+// does not list the marks (the saved marks are read from the API); its Reset resets the open aisle
+// or every aisle after a confirm. Runs in Chromium, Firefox, Edge and WebKit.
 
 type Wall = {
   version: number;
@@ -143,25 +144,25 @@ test("uj1 step 4 marks aisle A and level 1 in all aisles on the wall, then a sin
   await expect(grid).toBeVisible();
   await expect(modes.getByRole("radio", { name: "Level", exact: true })).toHaveAttribute("aria-checked", "true");
 
-  // A pointer click on a level row's label (no cell there) marks that level in aisle A; then remove it.
-  const marks = main.getByRole("list", { name: "Best-location marks" });
+  // A pointer click on a level row's label (no cell there) marks that level in aisle A; a second
+  // click removes it.
   const level2 = main.locator('[data-level-mark="2"]').first();
   await expect(level2).toHaveAccessibleName("Mark level 2 in aisle A");
   const level2Box = await level2.boundingBox();
   await level2.click({ position: { x: 10, y: level2Box!.height / 2 } });
   await expectSaved(page);
-  await expect(marks.getByText("Level 2 in aisle A", { exact: true })).toBeVisible();
-  await main.getByRole("button", { name: "Remove mark Level 2 in aisle A" }).click();
+  await expect(level2).toHaveAccessibleName("Unmark level 2 in aisle A");
+  expect(await markLabels(request, planId)).toContain("Level 2 in aisle A");
+  await level2.click({ position: { x: 10, y: level2Box!.height / 2 } });
   await expectSaved(page);
-  await expect(marks.getByText("Level 2 in aisle A", { exact: true })).toHaveCount(0);
+  await expect(level2).toHaveAccessibleName("Mark level 2 in aisle A");
 
-  await expect(marks.getByRole("listitem")).toHaveText(["Aisle A", "Level 1 in all aisles"]);
+  // The Marks panel has the counts and Reset, and no list of the marks.
+  expect(await markLabels(request, planId)).toEqual(["Aisle A", "Level 1 in all aisles"]);
+  await expect(main.getByRole("list", { name: "Best-location marks" })).toHaveCount(0);
+  await expect(main.getByText("Level 1 in all aisles", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
   await expectCounts(main, page, planId);
-  for (const remove of await main.getByRole("button", { name: /^Remove mark / }).all()) {
-    const size = await remove.boundingBox();
-    expect(size!.width).toBeGreaterThanOrEqual(24);
-    expect(size!.height).toBeGreaterThanOrEqual(24);
-  }
 
   // Tab B: a rail on L1 with its BEST tag, nothing else railed.
   await main.getByRole("tab", { name: /^B/ }).click();
@@ -182,13 +183,13 @@ test("uj1 step 4 marks aisle A and level 1 in all aisles on the wall, then a sin
   await expectSaved(page);
   await expect(pictureB.locator(`[data-cell="${target.code}"]`)).toHaveAttribute("data-best", "frame");
   await expect(pictureB.locator(`[data-level="${target.level}"] [data-best-tag="BEST 1"]`).first()).toBeAttached();
-  await expect(marks.getByText(`Location ${target.code}`, { exact: true })).toBeVisible();
+  expect(await markLabels(request, planId)).toContain(`Location ${target.code}`);
   await expect(preview).toHaveText(`Unmark ${target.code}`);
   await page.keyboard.press("Enter");
   await expectSaved(page);
   await expect(pictureB.locator(`[data-cell="${target.code}"]`)).toHaveAttribute("data-best", "none");
   await expect(pictureB.locator('[data-best-tag="BEST 1"]')).toHaveCount(0);
-  await expect(marks.getByRole("listitem")).toHaveText(["Aisle A", "Level 1 in all aisles"]);
+  expect(await markLabels(request, planId)).toEqual(["Aisle A", "Level 1 in all aisles"]);
   await expectCounts(main, page, planId);
 });
 
@@ -237,7 +238,8 @@ test("uj1 fr21 a drag in single location mode marks or unmarks every location it
   const grid = main.getByRole("grid", { name: "Aisle A bin wall" });
   const picture = main.locator('[data-wall-panel="A"]');
   const preview = main.locator("[data-mark-preview]");
-  const marks = main.getByRole("list", { name: "Best-location marks" });
+  // The cells the wall frames as best through their own location mark.
+  const framed = picture.locator('[data-cell][data-best="frame"]');
   const targets = page.locator("[data-range-target]");
   await expect(grid).toBeVisible();
   await expect(main.locator("[data-mark-range-hint]")).toHaveCount(0);
@@ -266,7 +268,8 @@ test("uj1 fr21 a drag in single location mode marks or unmarks every location it
   await page.mouse.up();
   await expectSaved(page);
   await expect(targets).toHaveCount(0);
-  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+  await expect(framed).toHaveCount(block.length);
+  expect((await markLabels(request, planId)).sort()).toEqual(block.map((code) => `Location ${code}`).sort());
   for (const code of block) {
     await expect(picture.locator(`[data-cell="${code}"]`)).toHaveAttribute("data-best", "frame");
   }
@@ -283,22 +286,23 @@ test("uj1 fr21 a drag in single location mode marks or unmarks every location it
   await page.keyboard.press("Escape");
   await expect(targets).toHaveCount(0);
   await page.mouse.up();
-  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+  await expect(framed).toHaveCount(block.length);
   expect(await version()).toBe(before + 1);
 
   // A click is still a click: it unmarks the one location, and the next drag from an unmarked cell
   // marks only the locations without their own mark.
   await grid.locator(`[data-grid-cell="${start.code}"]`).click();
   await expectSaved(page);
-  await expect(marks.getByRole("listitem")).toHaveCount(block.length - 1);
-  await expect(marks.getByText(`Location ${start.code}`, { exact: true })).toHaveCount(0);
+  await expect(framed).toHaveCount(block.length - 1);
+  await expect(picture.locator(`[data-cell="${start.code}"]`)).toHaveAttribute("data-best", "none");
+  expect(await markLabels(request, planId)).not.toContain(`Location ${start.code}`);
   await page.mouse.move(0, 0);
   await dragTo(page, start.box, end.box);
   await expect(preview).toHaveText(`Mark ${start.code}`);
   await expect(targets).toHaveCount(1);
   await page.mouse.up();
   await expectSaved(page);
-  await expect(marks.getByRole("listitem")).toHaveCount(block.length);
+  await expect(framed).toHaveCount(block.length);
 
   // Up and to the left, from a marked cell: the drag unmarks the block as one version.
   const marked = await version();
@@ -324,6 +328,92 @@ test("uj1 fr21 a drag in single location mode marks or unmarks every location it
   await expect(page.locator("[data-mark-range]")).toHaveCount(0);
   await page.mouse.up();
   expect(await version()).toBe(marked + 1);
+});
+
+test("uj1 fr21 reset on the wall resets the open aisle or every aisle after a confirm", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall reset ${randomUUID().slice(0, 8)}`)).id;
+  const version = () => planVersion(request, planId);
+  const bestCodes = async (aisle: string) =>
+    (await wallOf(page, planId, aisle)).locations.filter((row) => row.location.is_best).map((row) => row.location.code);
+  // Aisle A, level 1 in all aisles, and one location of B above level 1.
+  const single = (await wallOf(page, planId, "B")).locations.find((row) => row.location.level !== "1")!.location.code;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } });
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "level", level: "1", aisle: null } });
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "location", location: single } });
+  const bestInB = await bestCodes("B");
+  expect(bestInB).toContain(single);
+  expect((await bestCodes("A")).length).toBeGreaterThan(0);
+
+  await page.goto(`/plans/${planId}/best-locations?aisle=A`);
+  const main = page.getByRole("main");
+  const picture = main.locator('[data-wall-panel="A"]');
+  const reset = main.getByRole("button", { name: "Reset", exact: true });
+  const dialog = page.getByRole("alertdialog", { name: "Reset best locations" });
+  await expect(main.getByRole("grid", { name: "Aisle A bin wall" })).toBeVisible();
+  await expect.poll(() => railLevels(picture)).not.toEqual([]);
+
+  // Reset offers the open aisle and all locations. `Esc` in the confirm resets nothing and
+  // returns the focus to Reset.
+  const before = await version();
+  await reset.click();
+  await expect(page.getByRole("menuitem")).toHaveText(["All locations in aisle A", "All locations"]);
+  await page.getByRole("menuitem", { name: "All locations in aisle A", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAccessibleDescription(
+    "Reset removes the best-location marks in aisle A. No location in aisle A is best afterwards; the other aisles keep their best locations. This cannot be undone.",
+  );
+  await expect(dialog.getByRole("button")).toHaveText(["Cancel", "Reset aisle A"]);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(reset).toBeFocused();
+  expect(await version()).toBe(before);
+
+  // Reset aisle A: one change. No location of A is best; B keeps level 1 and its single location.
+  await reset.click();
+  await page.getByRole("menuitem", { name: "All locations in aisle A", exact: true }).click();
+  await dialog.getByRole("button", { name: "Reset aisle A" }).click();
+  await expectSaved(page);
+  await expect(reset).toBeFocused();
+  expect(await version()).toBe(before + 1);
+  await expect.poll(() => railLevels(picture)).toEqual([]);
+  await expect(picture.locator('[data-cell]:not([data-best="none"])')).toHaveCount(0);
+  await expect(main.getByRole("tab", { name: /^A/ }).locator("[data-best-tag]")).toHaveCount(0);
+  expect(await bestCodes("A")).toEqual([]);
+  expect(await bestCodes("B")).toEqual(bestInB);
+  const labels = await markLabels(request, planId);
+  expect(labels).toContain("Level 1 in aisle B");
+  expect(labels).toContain(`Location ${single}`);
+  expect(labels.filter((label) => /aisle A$|all aisles$/i.test(label))).toEqual([]);
+  await expectCounts(main, page, planId);
+
+  // Aisle A has no best location left: its item says so; All locations can still be chosen.
+  await reset.click();
+  const aisleItem = page.getByRole("menuitem", { name: "All locations in aisle A", exact: true });
+  await expect(aisleItem).toHaveAttribute("aria-disabled", "true");
+  await expect(aisleItem).toHaveAttribute("title", "Aisle A has no best locations.");
+  await page.getByRole("menuitem", { name: "All locations", exact: true }).click();
+  await expect(dialog).toHaveAccessibleDescription(
+    "Reset removes every best-location mark in the plan. No location is best afterwards. This cannot be undone.",
+  );
+  await dialog.getByRole("button", { name: "Reset all locations" }).click();
+  await expectSaved(page);
+  expect(await version()).toBe(before + 2);
+  expect(await markLabels(request, planId)).toEqual([]);
+  await expect(main.getByTestId("best-counts")).toHaveText("0 best · 0 empty");
+  await expect(main.getByText("No best locations yet.", { exact: false })).toBeVisible();
+  await expect(main.getByRole("tablist").locator("[data-best-tag]")).toHaveCount(0);
+
+  // Nothing is best: Reset is disabled and says why.
+  await expect(reset).toHaveAttribute("aria-disabled", "true");
+  await expect(reset).toHaveAccessibleDescription("No best locations to reset.");
+  await expect(reset).not.toHaveAttribute("disabled");
+  // Forced: Playwright waits on an aria-disabled button, and the press must open no menu.
+  await reset.click({ force: true });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  expect(await version()).toBe(before + 2);
 });
 
 test("uj1 unmarking an aisle on the wall outdates recommendations with View and no Undo", async ({
