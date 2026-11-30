@@ -195,40 +195,65 @@ class _Stock:
         return tuple(line for lines in self._lines.values() for line in lines)
 
 
-def _fold_move(moves: list[_Open], step: Step, target_was_empty: bool, at: int) -> StepOutcome:
-    """Add `step` to the effective moves (FR-34): combine it with the part's latest move in
-    the same round that ends where the step starts, when that move's target held none of
-    the part; drop the move when it returns to its first from-location. "Latest" is by
-    the step that last set the move's target, not by the move's place in the list.
-    Return which of the three it did."""
-    latest = max(
-        (
-            index
-            for index, item in enumerate(moves)
-            if item.move.part == step.part
-            and item.move.round == step.round
-            and item.move.to_location == step.from_location
-        ),
-        key=lambda index: moves[index].set_at,
-        default=None,
-    )
-    if latest is not None and moves[latest].target_was_empty:
-        first = moves[latest].move
-        if step.to_location == first.from_location:
-            del moves[latest]
-            return StepOutcome(step, "restores_removed_move", first.move_number)
-        combined = first.model_copy(
-            update={
-                "to_location": step.to_location,
-                "rule": "manual",
-                "swap_id": None,
-                "steps": (*first.steps, step.move_number),
-            }
+_Ending = tuple[str, int, str]
+"""What the fold looks an open move up by: its part, its round and where it ends."""
+
+
+class _OpenMoves:
+    """The effective moves while folding, in the order they were made (FR-34).
+
+    A move keeps its place when a later step is combined into it and leaves the order when a
+    step removes it. The moves are also indexed by `_Ending`, so folding a step looks at the
+    few moves of its part that end where it starts, not at every move: a log of thousands of
+    steps folds in time proportional to its length.
+    """
+
+    def __init__(self) -> None:
+        self._by_entry: dict[int, _Open] = {}  # insertion order is the moves' order
+        self._ending: dict[_Ending, list[int]] = {}
+        self._next_entry = 0
+
+    def _index(self, entry: int, item: _Open) -> None:
+        move = item.move
+        self._ending.setdefault((move.part, move.round, move.to_location), []).append(entry)
+
+    def _unindex(self, entry: int, key: _Ending) -> None:
+        entries = self._ending[key]
+        entries.remove(entry)
+        if not entries:
+            del self._ending[key]
+
+    def fold(self, step: Step, target_was_empty: bool, at: int) -> StepOutcome:
+        """Add `step` to the effective moves (FR-34): combine it with the part's latest move
+        in the same round that ends where the step starts, when that move's target held none
+        of the part; drop the move when it returns to its first from-location. "Latest" is by
+        the step that last set the move's target, not by the move's place in the order.
+        Return which of the three it did."""
+        key = (step.part, step.round, step.from_location)
+        latest = max(
+            self._ending.get(key, ()),
+            key=lambda entry: self._by_entry[entry].set_at,
+            default=None,
         )
-        moves[latest] = _Open(combined, target_was_empty, at)
-        return StepOutcome(step, "splits_combined_move", first.move_number)
-    moves.append(
-        _Open(
+        if latest is not None and self._by_entry[latest].target_was_empty:
+            first = self._by_entry[latest].move
+            self._unindex(latest, key)
+            if step.to_location == first.from_location:
+                del self._by_entry[latest]
+                return StepOutcome(step, "restores_removed_move", first.move_number)
+            combined = first.model_copy(
+                update={
+                    "to_location": step.to_location,
+                    "rule": "manual",
+                    "swap_id": None,
+                    "steps": (*first.steps, step.move_number),
+                }
+            )
+            item = _Open(combined, target_was_empty, at)
+            self._by_entry[latest] = item  # the same key: the move keeps its place
+            self._index(latest, item)
+            return StepOutcome(step, "splits_combined_move", first.move_number)
+        item = _Open(
             EffectiveMove(
                 move_number=step.move_number,
                 part=step.part,
@@ -243,8 +268,15 @@ def _fold_move(moves: list[_Open], step: Step, target_was_empty: bool, at: int) 
             target_was_empty,
             at,
         )
-    )
-    return StepOutcome(step, "reverts_move", step.move_number)
+        entry = self._next_entry
+        self._next_entry += 1
+        self._by_entry[entry] = item
+        self._index(entry, item)
+        return StepOutcome(step, "reverts_move", step.move_number)
+
+    def moves(self) -> tuple[EffectiveMove, ...]:
+        """The effective moves in order."""
+        return tuple(item.move for item in self._by_entry.values())
 
 
 class _CurrentLocations(Mapping[str, str | None]):
@@ -281,7 +313,7 @@ class StepFold:
     def __init__(self, data: ImportData, steps: Sequence[Step] = ()) -> None:
         self._data = data
         self._stock = _Stock(data.inventory)
-        self._moves: list[_Open] = []
+        self._moves = _OpenMoves()
         self._count = 0
         self._last: StepOutcome | None = None
         for step in steps:
@@ -291,7 +323,7 @@ class StepFold:
         """Fold the next step of the log."""
         target_was_empty = self._stock.quantity(step.part, step.to_location) == 0
         self._stock.move(step.part, step.from_location, step.to_location)
-        self._last = _fold_move(self._moves, step, target_was_empty, self._count)
+        self._last = self._moves.fold(step, target_was_empty, self._count)
         self._count += 1
 
     def replay(self) -> Replay:
@@ -301,7 +333,7 @@ class StepFold:
         parts = dict.fromkeys([*data.parts, *(line.part for line in data.inventory)])
         return Replay(
             copy=copy,
-            moves=tuple(item.move for item in self._moves),
+            moves=self._moves.moves(),
             current_locations=_CurrentLocations(copy, tuple(parts)),
             last=self._last,
         )

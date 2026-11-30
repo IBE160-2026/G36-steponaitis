@@ -1,6 +1,7 @@
 """AD-5/FR-33/FR-34/FR-36: the step log, `replay` and the planning copy (domain only)."""
 
 import random
+import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -13,7 +14,7 @@ from swp.domain.analysis import AnalysisSettings, build_analysis
 from swp.domain.apply import check_step_invariants
 from swp.domain.classify import classify_parts
 from swp.domain.commands import Applied, CommandContext, SetBestMark
-from swp.domain.import_data import ImportData
+from swp.domain.import_data import ImportData, InventoryLine, LocationData
 from swp.domain.pick_groups import find_pick_groups
 from swp.domain.planning import (
     EffectiveMove,
@@ -549,3 +550,174 @@ def test_ad5_undo_preview_reads_only_the_last_step(data: ImportData) -> None:
     assert preview["effect"] == {"kind": "reverts_move", "move_number": 3}
     fold = StepFold(data, steps)
     assert fold.replay().last == replay(data, steps).last
+
+
+def _small_import(rng: random.Random, parts: int, locations: int) -> ImportData:
+    """A few parts in a few locations, so random steps often combine and move back."""
+    codes = [f"L{n}" for n in range(locations)]
+    return ImportData(
+        locations={
+            code: LocationData(
+                walk_path=Decimal(n), aisle="A", level="1", section=None, position=None
+            )
+            for n, code in enumerate(codes)
+        },
+        inventory=[
+            InventoryLine(
+                part=f"P{part}", location=rng.choice(codes), quantity=Decimal(rng.choice([0, 1, 5]))
+            )
+            for part in range(parts)
+            for _ in range(rng.choice([1, 1, 2]))
+        ],
+        parts={f"P{part}": "Part" for part in range(parts)},
+        transactions=[],
+    )
+
+
+def _reference_moves(data: ImportData, steps: Sequence[Step]) -> list[tuple[object, ...]]:
+    """FR-34 written out plainly, looking at every open move for each step: the part's
+    latest move (by the step that last set its target) in the step's round that ends where
+    the step starts takes the step when its target held none of the part; a step back to that
+    move's from-location removes the move."""
+    stock: dict[tuple[str, str], Decimal] = {}
+    for line in data.inventory:
+        key = (line.part, line.location)
+        stock[key] = stock.get(key, Decimal(0)) + line.quantity
+    moves: list[dict[str, object]] = []
+    for at, step in enumerate(steps):
+        target_was_empty = stock.get((step.part, step.to_location), Decimal(0)) == 0
+        moved = stock.pop((step.part, step.from_location), Decimal(0))
+        held = stock.get((step.part, step.to_location), Decimal(0))
+        stock[(step.part, step.to_location)] = held + moved
+        ending = [
+            move
+            for move in moves
+            if (move["part"], move["round"], move["to"])
+            == (step.part, step.round, step.from_location)
+        ]
+        latest = max(ending, key=lambda move: move["set_at"], default=None)  # type: ignore[arg-type,return-value]
+        if latest is not None and latest["target_was_empty"]:
+            if step.to_location == latest["from"]:
+                moves.remove(latest)
+                continue
+            latest.update(
+                to=step.to_location,
+                rule="manual",
+                swap_id=None,
+                steps=(*latest["steps"], step.move_number),  # type: ignore[misc]
+                target_was_empty=target_was_empty,
+                set_at=at,
+            )
+            continue
+        moves.append(
+            {
+                "number": step.move_number,
+                "part": step.part,
+                "from": step.from_location,
+                "to": step.to_location,
+                "rule": step.rule,
+                "round": step.round,
+                "recommendation_id": step.recommendation_id,
+                "swap_id": step.swap_id,
+                "steps": (step.move_number,),
+                "target_was_empty": target_was_empty,
+                "set_at": at,
+            }
+        )
+    return [
+        (
+            move["number"],
+            move["part"],
+            move["from"],
+            move["to"],
+            move["rule"],
+            move["round"],
+            move["recommendation_id"],
+            move["swap_id"],
+            move["steps"],
+        )
+        for move in moves
+    ]
+
+
+def test_fr34_replay_matches_a_plain_fold_on_random_logs() -> None:
+    rules: list[Rule] = ["manual", "rule_1", "rule_2", "rule_3"]
+    checked = 0
+    for seed in range(300):
+        rng = random.Random(seed)
+        parts, locations = rng.randint(1, 4), rng.randint(2, 5)
+        data = _small_import(rng, parts, locations)
+        steps: list[Step] = []
+        round_now = 0
+        for number in range(1, rng.randint(1, 40) + 1):
+            if rng.random() < 0.12:
+                round_now += 1
+            a, b = rng.sample(range(locations), 2)
+            steps.append(
+                Step(
+                    move_number=number,
+                    part=f"P{rng.randrange(parts)}",
+                    from_location=f"L{a}",
+                    to_location=f"L{b}",
+                    rule=rng.choice(rules),
+                    round=round_now,
+                    recommendation_id=rng.choice([None, f"rec-{number}"]),
+                    swap_id=rng.choice([None, None, f"swap-{number}"]),
+                )
+            )
+            replayed = replay(data, steps)
+            got = [
+                (
+                    m.move_number,
+                    m.part,
+                    m.from_location,
+                    m.to_location,
+                    m.rule,
+                    m.round,
+                    m.recommendation_id,
+                    m.swap_id,
+                    m.steps,
+                )
+                for m in replayed.moves
+            ]
+            assert got == _reference_moves(data, steps), (seed, number)
+            checked += 1
+    assert checked > 5_000
+
+
+def _replay_seconds(steps: int) -> float:
+    """The fastest of three replays of `steps` moves of `steps` parts, each to its own free
+    location (so every step stays its own effective move)."""
+    codes = [f"L{n:05}" for n in range(2 * steps)]
+    data = ImportData(
+        locations={
+            code: LocationData(
+                walk_path=Decimal(n), aisle="A", level="1", section=None, position=None
+            )
+            for n, code in enumerate(codes)
+        },
+        inventory=[
+            InventoryLine(part=f"P{n:05}", location=codes[n], quantity=Decimal(1))
+            for n in range(steps)
+        ],
+        parts={f"P{n:05}": "Part" for n in range(steps)},
+        transactions=[],
+    )
+    log = [_step(n + 1, f"P{n:05}", codes[n], codes[steps + n], rnd=0) for n in range(steps)]
+    fastest = float("inf")
+    for _ in range(3):
+        started = time.perf_counter()
+        replayed = replay(data, log)
+        fastest = min(fastest, time.perf_counter() - started)
+        assert len(replayed.moves) == steps
+    return fastest
+
+
+def test_nfr8_fr34_replay_time_grows_with_the_log_not_with_its_square() -> None:
+    # Eight times the steps. A fold that looks only at the part's own moves takes 8 to 20 times
+    # as long (measured 15 to 19); one that looks at every move for each step takes about 64
+    # times as long. 40 sits between the two with room on both sides.
+    short = _replay_seconds(4_000)
+    long = _replay_seconds(32_000)
+
+    assert long < 40 * short, (short, long)

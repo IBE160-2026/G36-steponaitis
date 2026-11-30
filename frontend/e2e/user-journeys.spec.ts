@@ -36,7 +36,7 @@ import {
   visibleOpen,
 } from "./support/recommendations";
 import { chooseSampleFiles, createSamplePlan, newPlanThroughUi, SAMPLE, SAMPLE_FILES } from "./support/sample-plan";
-import { type APIRequestContext, expect, type Locator, type Page, test, toasts } from "./support/test";
+import { type APIRequestContext, expect, isSafari, type Locator, type Page, test, toasts } from "./support/test";
 
 // The user journeys UJ-1 to UJ-8 (EXPERIENCE.md "Key Flows"; SM-7), one end-to-end walk each through
 // the real UI on `data/sample/`. Each test walks its journey's numbered steps, climax, resolution
@@ -671,7 +671,12 @@ test.describe("user journeys from a logged-out browser", () => {
     // Step 3: New Plan with the three files from data/sample/; the plan opens on the overview.
     await main.getByRole("link", { name: "New Plan", exact: true }).click();
     await expect(page).toHaveURL(/\/plans\/new$/);
+    // Playwright's WebKit can send the upload of a page with routes on with empty files (the server
+    // answers 422 "can't be read", as in new-plan.spec). In the webkit project the demo routes
+    // therefore come off for the upload and go back on after it.
+    if (isSafari(page)) await page.unrouteAll({ behavior: "wait" });
     const planId = await newPlanThroughUi(page, `Examiner ${randomUUID().slice(0, 8)}`);
+    if (isSafari(page)) await turnDemoOn(page);
     await expect(main.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
 
     // Step 4: as in UJ-1 step 3: the Locations wall, a best-location mark, Run recommendations.
