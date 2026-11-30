@@ -104,3 +104,46 @@ Verifisert:
 
 ### Åpne punkter
 - uj5 (`user-journeys.spec.ts:649`) feilet på Demo version og på Log out da 12 kopier av testen logget inn som `demo` samtidig i WebKit. Porten kjører aldri så mange samtidig, og feilene er ikke sett i en vanlig kjøring; ikke undersøkt om innloggingsstrupingen eller belastningen er årsaken.
+
+## 2026-11-30 kl. 22:54 — Justas
+
+### Oppgave
+Justas ba meg igjen løse de åpne punktene («solve issues»). Denne gangen gikk jeg gjennom alle de sju åpne punktene i `issues.md` og løste dem jeg kan løse uten et menneske.
+
+### Plan
+- Gå gjennom hvert åpne punkt og avgjøre om det kan løses nå.
+- uj5 med mange samtidige `demo`-innlogginger: finne årsaken før rettelsen.
+- Print på etikettsiden: bruke samme flyt som flyttelista (AD-17), i felles kode.
+- Retro-punktene: bygge ett (regelen er ett per økt), det neste i rekken, punkt 49.
+- Kjøre alle portene én gang for alt sammen.
+
+### Resultat
+Tre commits, pushet til `main`: `d102a7e` (Print på etikettsiden), `2226af4` (`demo`-innlogging i testhjelperen) og `874804c` (retro-punkt 49); se nederst i Resultat.
+
+**CI for forrige push:** kjøring 46516368957 (`94b6096`) og 46516396023 (`0727265`, med loggen) er grønne i alle fire jobber.
+
+**uj5 med mange samtidige `demo`-innlogginger (lukket):**
+- Årsak: innloggingsstrupingen. E2E-serveren kjører med `FEATURE_DEMO` av, og testen står inn for Demo version ved å logge inn som `demo`/`demo` (`turnDemoOn` i `frontend/e2e/support/auth.ts`). Med mange innlogginger på samme brukernavn samtidig svarer serveren 429 `login_locked` en kort stund. Den ekte Demo version har ingen struping, så appen er ikke feil.
+- Rettet i testhjelperen: en strupet `demo`-innlogging sendes på nytt (inntil 10 ganger med 500 ms mellom), både for `/api/auth/demo` og for `/api/auth/login` med `demo`/`demo`.
+- Etter rettelsen: 12 av 12 samtidige gjentakelser av uj5 i WebKit besto (før: 1 av 12 feilet), og demo-, forside-, innloggings- og uj5-testene besto i alle fire nettlesere (44 bestått).
+
+**Print på etikettsiden henter ikke på nytt (lukket, fra logg 875):**
+- Flyten «hent på nytt, skriv ut først når de nye dataene er tegnet, ikke skriv ut hvis hentingen feiler» er flyttet fra flyttelista til felles kode i `frontend/lib/print/index.ts` (`createPrintFlow`, `usePrintAfterRender`). `move-list-page.tsx` og `labels-page.tsx` bruker begge den.
+- Nye tester: `fr48_print_asks_the_page_to_print`, `fr48_ad17_print_fetches_again_and_prints_only_after_the_new_labels_are_rendered` og `fr48_ad17_a_failed_refetch_never_prints` i `frontend/tests/labels.test.tsx`; i `frontend/e2e/labels-print.spec.ts` «uj2 fr48 ad17 print fetches the labels again, so another planner's move is on the printout» og «uj2 fr48 ad17 print does not print when the labels cannot be fetched again».
+- Dokumenter: AD-17 i `ARCHITECTURE-SPINE.md` nevner nå etikettene, to linjer i arkitekturens `.memlog.md`, Story 14.1 i `epics.md`, og punktet i `deferred-work.md` er merket `resolved: 2026-11-30`.
+
+**Retro-punkt 49 (epic 6, R1 og R14): en GET på en plan kunne gi 500 når den siste planen ble slettet samtidig.**
+- `get_plan` i `backend/swp/store/plans.py` leste planen og importen i to spørringer. Slettes planen (og dermed importen) mellom de to, fant den andre spørringen ingen import, og en `assert` ga 500 i stedet for `plan_not_found`. Nå leses plan og import i én spørring med join.
+- Nye tester i `backend/tests/app/test_delete_plan.py`: `test_fr12_get_plan_reads_the_plan_and_its_import_in_one_statement` og `test_fr12_get_plan_holds_when_a_last_plan_delete_commits_during_the_read` (sletter planen rett etter første spørring). Begge feiler på den gamle koden, den siste med nettopp `AssertionError` fra retro-funnet, og består nå.
+- `sprint-status.yaml`: punkt 49 er satt til `done`. 16 retro-punkter står igjen som `open`; neste er punkt 39.
+
+Verifisert:
+- `npm run test:py`: 1 345 bestått, 2 hoppet over som før. `tests/app` på Postgres 17 (midlertidig docker-container, samme kommando som CI): 488 bestått, 3 hoppet over (låsetestene som bare gjelder SQLite).
+- `npm run test:web`: 858 bestått. `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene.
+- `npm run e2e` (chromium, firefox, msedge, webkit): 644 bestått, 0 feilet, 0 flaky, 0 hoppet over (23,0 min), i første hele kjøring. En tidligere kjøring ble stoppet av meg halvveis for at én kjøring skulle dekke punkt 49 også.
+- Ikke kjørt: `npm run e2e:production`.
+
+**Commit og push (kl. 23:18):** Justas ba meg committe og pushe mens e2e-porten gikk. Jeg committet med en gang og pushet da porten var ren: `d102a7e` «fix(labels): Print fetches the labels again and prints only what is saved now», `2226af4` «test(e2e): the Demo version stand-in retries a throttled demo login» og `874804c` «fix(plans): read a plan and its import in one statement» (`0727265..874804c`), sammen med loggcommiten. CI for disse er ikke ferdig når dette skrives.
+
+### Åpne punkter
+- Ingen nye. Disse står fortsatt åpne i `issues.md` og trenger et menneske eller er noe å følge med på: tidsgrensen på 3 s for låser på Postgres (følg med), de to øyekontrollene av utskrift i Firefox (Story 8.4), og at noen andre kjører README-flyten før innlevering (SM-2). 16 retro-punkter gjenstår, ett per økt; neste er punkt 39.
