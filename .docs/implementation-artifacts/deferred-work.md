@@ -39,3 +39,4 @@
 - source_spec: `.docs/implementation-artifacts/spec-14-1-label-qr-gives-the-part-number.md`
   summary: Label Print does not refetch before printing as the move list does (AD-17), so a save by another planner is on the labels only after the next refetch.
   evidence: `frontend/modules/labels/labels-page.tsx` disables Print while its query fetches or after a failed refetch, but calls `window.print()` on the cached data otherwise; `usePrintAfterRender` in `frontend/modules/move-list/move-list-page.tsx:76` is private to that module and would have to move to a common folder first.
+  resolved: 2026-11-30 — the print flow moved to `frontend/lib/print` (`createPrintFlow`, `usePrintAfterRender`) and the labels page uses it: Print refetches the labels and prints after the new response is rendered; a failed refetch prints nothing. Covered by `fr48_ad17_*` in `frontend/tests/labels.test.tsx` and two `uj2 fr48 ad17` tests in `frontend/e2e/labels-print.spec.ts`.

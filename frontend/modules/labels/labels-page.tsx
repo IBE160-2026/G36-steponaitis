@@ -6,9 +6,10 @@
 // and the part number in small text (decided 2026-11-28). Aisles and their labels render exactly
 // in response order: the server owns membership, Walk Path order and part order, and the client
 // never sorts, filters or parses codes (AD-3). The labels are a plan view: a confirmed command
-// refetches them, and Print prints what the page shows. So Print is disabled while they are being
-// fetched, after a failed refetch (its error shows above the stale paper) and on an aisle without
-// labels. In print media only the paper prints: the toolbar and the error are `print:hidden`, the
+// refetches them. Print fetches them again and calls `window.print()` only after the new response
+// has been rendered (AD-17, lib/print, as the move list does), so the labels never miss another
+// planner's latest save. Print is disabled while they are being fetched, after a failed refetch
+// (its error shows above the stale paper, and nothing prints) and on an aisle without labels. In print media only the paper prints: the toolbar and the error are `print:hidden`, the
 // paper drops its gutter and shadow, and each row of 3 labels avoids a page break; `@page` is in
 // globals.css.
 
@@ -31,6 +32,7 @@ import {
   NO_LABELS_TO_PRINT,
   PRINT_LABEL,
 } from "@/lib/copy";
+import { usePrintAfterRender } from "@/lib/print";
 import { parseLocationParams, planLabelsHref, planStepHref } from "@/lib/view-state/urls";
 import { QrCode } from "@/modules/labels/qr-code";
 
@@ -59,16 +61,13 @@ function rows<T>(items: readonly T[]): T[][] {
   return result;
 }
 
-export function printLabels(): void {
-  window.print();
-}
-
 export type LabelsViewProps = {
   planId: string;
   labels: LabelsData;
   /** The aisle on the paper; one of `labels.aisles`. */
   aisle: AisleLabels;
   onAisleChange?: (aisle: string) => void;
+  /** Print: the page refetches and prints after the new labels are rendered (lib/print). */
   onPrint?: () => void;
   /** True while the labels are being fetched: the paper may be older than the plan, so Print waits. */
   fetching?: boolean;
@@ -82,7 +81,7 @@ export function LabelsView({
   labels,
   aisle,
   onAisleChange,
-  onPrint = printLabels,
+  onPrint,
   fetching = false,
   error = null,
 }: LabelsViewProps) {
@@ -191,6 +190,7 @@ export function LabelsPage({ planId }: { planId: string }) {
   const router = useRouter();
   const { aisle: requested } = parseLocationParams(useSearchParams());
   const labels = usePlanLabels(planId);
+  const { busy, print } = usePrintAfterRender(labels.refetch, labels.data ? labels.dataUpdatedAt : 0, LABELS_LOAD_FAILED);
   const aisle = labels.data ? chooseAisle(labels.data.aisles, requested) : undefined;
   const replaceWith = aisle !== undefined && aisle.aisle !== requested ? aisle.aisle : undefined;
   useEffect(() => {
@@ -214,7 +214,8 @@ export function LabelsPage({ planId }: { planId: string }) {
       labels={labels.data}
       aisle={aisle}
       onAisleChange={(next) => router.replace(planLabelsHref(planId, next), { scroll: false })}
-      fetching={labels.isFetching}
+      onPrint={() => void print()}
+      fetching={labels.isFetching || busy}
       error={labels.error}
     />
   );

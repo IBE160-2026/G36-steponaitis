@@ -15,6 +15,7 @@ import {
   labelsHeading,
   NO_LABELS_TO_PRINT,
 } from "@/lib/copy";
+import { createPrintFlow } from "@/lib/print";
 import { planLabelsHref } from "@/lib/view-state/urls";
 import { chooseAisle, LabelsLoadFailed, LabelsView } from "@/modules/labels/labels-page";
 
@@ -241,15 +242,39 @@ describe("fr48 location labels", () => {
     expect(Object.keys(importsApi).filter((name) => /labels/i.test(name))).toEqual([]);
   });
 
-  it("fr48_print_calls_window_print", () => {
+  it("fr48_print_asks_the_page_to_print", () => {
+    // Print is the one primary button; the page refetches and prints after the render (below).
+    const onPrint = vi.fn();
+    const button = printButton({ onPrint });
+    expect(button.props.children).toBe("Print");
+    (button.props.onClick as () => void)();
+    expect(onPrint).toHaveBeenCalledTimes(1);
+  });
+
+  it("fr48_ad17_print_fetches_again_and_prints_only_after_the_new_labels_are_rendered", async () => {
     const print = vi.fn();
-    vi.stubGlobal("window", { print });
-    const tree = LabelsView({ planId: PLAN, labels: LABELS, aisle: LABELS.aisles[0] });
-    const primaries = elements(tree).filter((element) => element.props.variant === "primary");
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0].props.children).toBe("Print");
-    (primaries[0].props.onClick as () => void)();
+    const flow = createPrintFlow(print, LABELS_LOAD_FAILED);
+    // The labels on screen were fetched at 100; Print refetches and gets labels fetched at 200.
+    flow.committed(100);
+    expect(print).not.toHaveBeenCalled();
+    expect(await flow.request(async () => ({ isSuccess: true, dataUpdatedAt: 200, error: null }))).toBeNull();
+    flow.committed(100);
+    expect(print).not.toHaveBeenCalled();
+    flow.committed(200);
     expect(print).toHaveBeenCalledTimes(1);
+    // A later render (a command's refetch) prints nothing more.
+    flow.committed(300);
+    expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  it("fr48_ad17_a_failed_refetch_never_prints", async () => {
+    const print = vi.fn();
+    const flow = createPrintFlow(print, LABELS_LOAD_FAILED);
+    const error = await flow.request(async () => ({ isSuccess: false, dataUpdatedAt: 100, error: null }));
+    expect(error?.message).toBe(LABELS_LOAD_FAILED);
+    flow.committed(100);
+    flow.committed(500);
+    expect(print).not.toHaveBeenCalled();
   });
 
   it("fr48_plan_labels_href", () => {

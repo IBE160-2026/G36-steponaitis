@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, type Locator, test } from "./support/test";
+import { expect, type Locator, type Page, test } from "./support/test";
 
 import { aislePairs, cardPairs, labelsOf } from "./support/labels";
+import { locationRows, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-2 / NFR-9 (Story 14.1, FR-48): the location labels of one aisle printed in every Playwright
@@ -219,4 +220,83 @@ test("uj2 fr48 location labels show a load error when the labels request fails",
   const main = page.getByRole("main");
   await expect(main.getByRole("alert")).toBeVisible();
   await expect(main.locator("[data-paper]")).toHaveCount(0);
+});
+
+/** Replaces `window.print` with a recorder of whether the label of (`code`, `part`) is on the paper at each print. */
+async function recordPrints(page: Page, code: string, part: string): Promise<void> {
+  await page.evaluate(
+    ([location, number]) => {
+      const target = window as unknown as { __labelPrints: boolean[] };
+      target.__labelPrints = [];
+      window.print = () => {
+        const label = document.querySelector(`[data-label="${location}"][data-label-part="${number}"]`);
+        target.__labelPrints.push(label !== null);
+      };
+    },
+    [code, part],
+  );
+}
+
+function recordedPrints(page: Page): Promise<boolean[]> {
+  return page.evaluate(() => (window as unknown as { __labelPrints: boolean[] }).__labelPrints);
+}
+
+test("uj2 fr48 ad17 print fetches the labels again, so another planner's move is on the printout", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Labels fresh ${randomUUID().slice(0, 8)}`)).id;
+  const aisle = (await labelsOf(request, planId)).aisles.find((entry) => entry.labels.length > 0);
+  expect(aisle, "an aisle with labels").toBeDefined();
+  if (!aisle) return;
+  const { location, part } = aisle.labels[0];
+  const empty = (await locationRows(request, planId)).find((row) => !row.occupied && row.location.aisle === aisle.aisle);
+  expect(empty, `an empty location in aisle ${aisle.aisle}`).toBeDefined();
+  if (!empty) return;
+  const to = empty.location.code;
+
+  await page.goto(`/plans/${planId}/labels?aisle=${aisle.aisle}`);
+  const main = page.getByRole("main");
+  const before = main.locator(`[data-label="${location.code}"][data-label-part="${part}"]`);
+  const after = main.locator(`[data-label="${to}"][data-label-part="${part}"]`);
+  await expect(before).toHaveCount(1);
+  await expect(after).toHaveCount(0);
+
+  // Another planner moves the part within the aisle (through the API): this page is not told.
+  await postCommand(request, planId, { type: "manual_move", part, from: location.code, to });
+  await recordPrints(page, to, part);
+
+  // Print fetches the labels again and prints only once the new labels are on the paper.
+  const fetched = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/plans/${planId}/labels`) && response.request().method() === "GET",
+  );
+  await main.getByRole("button", { name: "Print", exact: true }).click();
+  await fetched;
+  await expect.poll(() => recordedPrints(page)).toEqual([true]);
+  await expect(after).toHaveCount(1);
+  await expect(before).toHaveCount(0);
+});
+
+test("uj2 fr48 ad17 print does not print when the labels cannot be fetched again", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Labels stale ${randomUUID().slice(0, 8)}`)).id;
+  await page.goto(`/plans/${planId}/labels`);
+  const main = page.getByRole("main");
+  const print = main.getByRole("button", { name: "Print", exact: true });
+  await expect(main.locator("[data-label]").first()).toBeVisible();
+  await expect(print).not.toHaveAttribute("aria-disabled", "true");
+
+  await page.route(`**/api/plans/${planId}/labels`, (route) =>
+    route.fulfill({ status: 500, contentType: "text/plain", body: "Internal Server Error" }),
+  );
+  await recordPrints(page, "", "");
+  await print.click();
+
+  // The error shows above the stale paper, Print waits, and nothing was printed.
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(print).toHaveAttribute("aria-disabled", "true");
+  expect(await recordedPrints(page)).toEqual([]);
 });

@@ -2692,6 +2692,7 @@ So that locations are easy to find and a phone scan gives the part the plan puts
 **Given** the print
 **When** I click **Print** (primary) on the screen preview
 **Then** the app shell is hidden, labels print black on white on A4 in a fixed grid without splitting a label across pages, nothing is clipped in a label, and nothing depends on printed backgrounds (NFR-9)
+**And** **Print** fetches the labels again and prints only after the new labels are rendered, as the move list does (AD-17), so another planner's latest save is on the printout; when that fetch fails, nothing prints and the error shows above the paper (added 2026-11-30).
 **And** a Playwright print check runs in `chromium`, `firefox` and `msedge`, and a QR code printed from Chrome scans to its part number with a standard phone camera app (checked by hand and noted in the session log).
 
 ## Epic 15: Concurrent-edit warning

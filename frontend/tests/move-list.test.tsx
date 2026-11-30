@@ -12,10 +12,18 @@ import {
   planMoveListKey,
   planRootKey,
 } from "@/lib/api/plans";
-import { moveListDataLine, moveListGeneratedLine, RULE_LABELS, ruleCellText, swapLocationsText } from "@/lib/copy";
+import {
+  MOVE_LIST_LOAD_FAILED,
+  moveListDataLine,
+  moveListGeneratedLine,
+  RULE_LABELS,
+  ruleCellText,
+  swapLocationsText,
+} from "@/lib/copy";
 import { stepFromSegment, stepSegment } from "@/lib/view-state/steps";
 import { planStepHref } from "@/lib/view-state/urls";
-import { createPrintFlow, MoveListView } from "@/modules/move-list/move-list-page";
+import { createPrintFlow } from "@/lib/print";
+import { MoveListView } from "@/modules/move-list/move-list-page";
 
 // Story 8.3: the move list print view (FR-38, AD-17, UX-DR52). Rendered to static markup; Vitest
 // has no DOM, so the print flow is tested on its controller with a real QueryClient and a mocked
@@ -234,7 +242,7 @@ describe("ad17 print fetches again and prints after the render", () => {
     await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
     const firstAt = observer.getCurrentResult().dataUpdatedAt;
     const print = vi.fn();
-    const flow = createPrintFlow(print);
+    const flow = createPrintFlow(print, MOVE_LIST_LOAD_FAILED);
 
     await new Promise((resolve) => setTimeout(resolve, 2));
     const error = await flow.request(() => observer.refetch());
@@ -258,7 +266,7 @@ describe("ad17 print fetches again and prints after the render", () => {
 
   it("ad17_ordinary_renders_never_print", () => {
     const print = vi.fn();
-    const flow = createPrintFlow(print);
+    const flow = createPrintFlow(print, MOVE_LIST_LOAD_FAILED);
     flow.committed(Date.now());
     expect(print).not.toHaveBeenCalled();
   });
@@ -267,7 +275,7 @@ describe("ad17 print fetches again and prints after the render", () => {
     const { fetchMock, observer, unsubscribe } = setup([json("2026-11-23T13:05:00Z"), failure]);
     await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
     const print = vi.fn();
-    const flow = createPrintFlow(print);
+    const flow = createPrintFlow(print, MOVE_LIST_LOAD_FAILED);
 
     const error = await flow.request(() => observer.refetch());
 

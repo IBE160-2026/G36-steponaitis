@@ -4,13 +4,13 @@
 // list with Print (the only primary button) and "Back to Recommendations". Rounds and lines render
 // exactly in response order; the client never sorts, filters, counts or marks swaps (AD-3). The
 // view is fetched on mount and the paper shows only once that response has arrived. Print fetches
-// the view again and calls `window.print()` only after the new response has been rendered, so
-// every printout carries a fresh generated time. In print media (Story 8.4, NFR-9) only the paper
+// the view again and calls `window.print()` only after the new response has been rendered
+// (lib/print), so every printout carries a fresh generated time. In print media (Story 8.4, NFR-9) only the paper
 // prints: the actions and any error are `print:hidden`, the paper drops its gutter and shadow, and
 // bands keep at least two lines with them; `@page` (A4 portrait, page numbers) is in globals.css.
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button, buttonClassName } from "@/components/common/button";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
@@ -36,60 +36,11 @@ import {
   WALK_PATH_FOOTNOTE,
 } from "@/lib/copy";
 import { formatNumber } from "@/lib/format";
+import { usePrintAfterRender } from "@/lib/print";
 import { planStepHref } from "@/lib/view-state/urls";
 
 /** Tick box plus the named columns. */
 const COLUMN_COUNT = MOVE_LIST_COLUMNS.length + 1;
-
-// ---------------------------------------------------------------------------------------------
-// Print flow: refetch, wait for the new data to be rendered, then print once.
-
-/** What a print refetch resolves to (a TanStack Query observer result). */
-export type PrintRefetchResult = { isSuccess: boolean; dataUpdatedAt: number; error: Error | null };
-
-/**
- * The print flow without React: `request` refetches the view and, when that succeeded, waits for
- * a render of data at least that fresh; `committed` is called after every commit with the rendered
- * data's `dataUpdatedAt` and prints once when the awaited data is on screen. A failed refetch
- * never prints. Ordinary refetches (a command, window focus) never print: nothing awaits them.
- */
-export function createPrintFlow(print: () => void) {
-  let awaitedAt: number | null = null;
-  return {
-    /** Refetches for a print; resolves the refetch error, or null when a print now awaits the render. */
-    async request(refetch: () => Promise<PrintRefetchResult>): Promise<Error | null> {
-      awaitedAt = null;
-      const result = await refetch();
-      if (!result.isSuccess) return result.error ?? new Error(MOVE_LIST_LOAD_FAILED);
-      awaitedAt = result.dataUpdatedAt;
-      return null;
-    },
-    /** After a commit that rendered data updated at `renderedAt`: print if a print awaits it. */
-    committed(renderedAt: number): void {
-      if (awaitedAt === null || renderedAt < awaitedAt) return;
-      awaitedAt = null;
-      print();
-    },
-  };
-}
-
-function usePrintAfterRender(refetch: () => Promise<PrintRefetchResult>, renderedAt: number) {
-  const [flow] = useState(() => createPrintFlow(() => window.print()));
-  const [busy, setBusy] = useState(false);
-  // Bumped when a print refetch settles, so the effect below runs after that render commits too.
-  const [settled, setSettled] = useState(0);
-  useEffect(() => {
-    flow.committed(renderedAt);
-  }, [flow, renderedAt, settled]);
-  async function print() {
-    if (busy) return;
-    setBusy(true);
-    await flow.request(refetch);
-    setBusy(false);
-    setSettled((count) => count + 1);
-  }
-  return { busy, print };
-}
 
 // ---------------------------------------------------------------------------------------------
 // The paper.
@@ -237,7 +188,7 @@ export function MoveListPage({ planId }: { planId: string }) {
   const [errorMountedAt] = useState(moveList.errorUpdatedAt);
   const loadError = moveList.errorUpdatedAt > errorMountedAt ? moveList.error : null;
   const fresh = moveList.isFetchedAfterMount && moveList.data !== undefined && moveList.dataUpdatedAt > mountedAt;
-  const { busy, print } = usePrintAfterRender(moveList.refetch, fresh ? moveList.dataUpdatedAt : 0);
+  const { busy, print } = usePrintAfterRender(moveList.refetch, fresh ? moveList.dataUpdatedAt : 0, MOVE_LIST_LOAD_FAILED);
   if (fresh && moveList.data) {
     return (
       <MoveListView
