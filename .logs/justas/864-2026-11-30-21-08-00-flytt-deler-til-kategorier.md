@@ -143,7 +143,9 @@ Verifisert:
 - `npm run e2e` (chromium, firefox, msedge, webkit): 644 bestått, 0 feilet, 0 flaky, 0 hoppet over (23,0 min), i første hele kjøring. En tidligere kjøring ble stoppet av meg halvveis for at én kjøring skulle dekke punkt 49 også.
 - Ikke kjørt: `npm run e2e:production`.
 
-**Commit og push (kl. 23:18):** Justas ba meg committe og pushe mens e2e-porten gikk. Jeg committet med en gang og pushet da porten var ren: `d102a7e` «fix(labels): Print fetches the labels again and prints only what is saved now», `2226af4` «test(e2e): the Demo version stand-in retries a throttled demo login» og `874804c` «fix(plans): read a plan and its import in one statement» (`0727265..874804c`), sammen med loggcommiten. CI for disse er ikke ferdig når dette skrives.
+**Commit og push (kl. 23:18):** Justas ba meg committe og pushe mens e2e-porten gikk. Jeg committet med en gang og pushet da porten var ren: `d102a7e` «fix(labels): Print fetches the labels again and prints only what is saved now», `2226af4` «test(e2e): the Demo version stand-in retries a throttled demo login» og `874804c` «fix(plans): read a plan and its import in one statement» (`0727265..874804c`), sammen med loggcommiten.
+
+**CI (kl. 23:28):** kjøring 46525536333 (`ca7a348`, med de tre commitene og loggen) er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend (OpenAPI-diff, ESLint, typecheck, Vitest) og Playwright i Chromium.
 
 ### Åpne punkter
 - Ingen nye. Disse står fortsatt åpne i `issues.md` og trenger et menneske eller er noe å følge med på: tidsgrensen på 3 s for låser på Postgres (følg med), de to øyekontrollene av utskrift i Firefox (Story 8.4), og at noen andre kjører README-flyten før innlevering (SM-2). 16 retro-punkter gjenstår, ett per økt; neste er punkt 39.
