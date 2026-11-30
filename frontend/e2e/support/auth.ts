@@ -1,3 +1,5 @@
+import type { Route } from "@playwright/test";
+
 import { type APIRequestContext, expect, type Page } from "./test";
 
 // Shared by the journeys that start logged out (login, signup, session expiry, the demo and the
@@ -51,13 +53,32 @@ export async function logIn(page: Page, username: string, password = PASSWORD) {
  */
 export const LOG_OUT_OPENS_MS = 15_000;
 
+/** How often a `demo` login that meets the login throttle is sent again, and the wait between. */
+const DEMO_LOGIN_TRIES = 10;
+const DEMO_LOGIN_WAIT_MS = 500;
+
 /**
  * The e2e server runs as a local install (FEATURE_DEMO off, which keeps the suite free of the
  * 50-plan demo cap), so the demo is turned on in this browser only: GET /api/session is rewritten
  * to `feature_demo: true` and POST /api/auth/demo is forwarded to a real `demo`/`demo` login.
  * `onDemo` sees the method of every request to /api/auth/demo.
+ *
+ * With the demo on, `demo` is not throttled (FR-50, AD-18). The local install does throttle it:
+ * attempts are counted before the password check, so five `demo` logins in flight at once (the
+ * browsers of the gate run the same specs together) answer 429 `login_locked` until the first
+ * success clears the count. A `demo` login through these routes therefore sends a 429 again, as
+ * the worker login in support/test.ts does, so the page sees what the demo deployment gives.
  */
 export async function turnDemoOn(page: Page, onDemo?: (method: string) => void) {
+  const demoLogin = async (route: Route, headers: Record<string, string>) => {
+    const url = new URL("/api/auth/login", route.request().url()).toString();
+    const postData = JSON.stringify({ username: "demo", password: "demo" });
+    for (let attempt = 1; ; attempt++) {
+      const response = await route.fetch({ url, method: "POST", headers, postData });
+      if (response.status() !== 429 || attempt >= DEMO_LOGIN_TRIES) return response;
+      await new Promise((resolve) => setTimeout(resolve, DEMO_LOGIN_WAIT_MS));
+    }
+  };
   await page.route("**/api/session", async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as Record<string, unknown>;
@@ -66,12 +87,14 @@ export async function turnDemoOn(page: Page, onDemo?: (method: string) => void) 
   await page.route("**/api/auth/demo", async (route) => {
     const request = route.request();
     onDemo?.(request.method());
-    const response = await route.fetch({
-      url: new URL("/api/auth/login", request.url()).toString(),
-      method: "POST",
-      headers: { ...request.headers(), "content-type": "application/json" },
-      postData: JSON.stringify({ username: "demo", password: "demo" }),
-    });
+    const response = await demoLogin(route, { ...request.headers(), "content-type": "application/json" });
     await route.fulfill({ response });
+  });
+  // Log in typed as demo/demo with the right password: unthrottled too. Any other login passes through.
+  await page.route("**/api/auth/login", async (route) => {
+    const request = route.request();
+    const body = request.method() === "POST" ? (request.postDataJSON() as Record<string, unknown> | null) : null;
+    if (body?.username !== "demo" || body?.password !== "demo") return route.continue();
+    await route.fulfill({ response: await demoLogin(route, request.headers()) });
   });
 }
