@@ -1,0 +1,63 @@
+# Flytt deler til kategorier
+
+## 2026-11-30 kl. 21:08 — Justas
+
+### Oppgave
+Justas ba om tre ting i Categories:
+1. Ved navnet på hver gang skal kategoriene gangen har stå, for eksempel «Aisle A (xxx, xxx, xxx)».
+2. **Category check** skal stå på samme linje som **Keyword rules** og **Aisle categories**, foran dem.
+3. Category check skal få funksjonen **Move parts to categories**. Den skal virke som Run recommendations, men flytte delene fra Category check til riktige ganger. Et trykk lager en liste, og endringene skal kunne brukes (apply), avbrytes (cancel) eller hoppes over (skip) én og én eller alle på én gang. Funksjonen skal ikke overkjøre beste lokasjoner.
+
+### Plan
+- Kartlegge Categories-sidene (`frontend/modules/categories/`), Category check (`domain/categories.py`) og hvordan Run recommendations, Apply, Apply all og Undo er bygget (`domain/recommendations.py`, `domain/commands.py`, `lib/commands`).
+- Forslagene regnes ut på serveren (AD-3) i en ny lesevisning. Flyttene lagres med to nye kommandoer (AD-6) som vanlige manuelle steg, slik at flytteliste, før/etter, vegg og Undo virker uten nye regler.
+- Lista holdes av klienten slik den ble laget, som en kjøring. Den lages ikke på nytt etter hvert flytt. Første utkast lot serveren kreve at et flytt var nøyaktig det lista ville foreslått nå; prøving på demodataene viste at lista da stokkes om etter hvert flytt (en frigjort lokasjon blir bedre mål for en annen del). Serveren dømmer derfor hvert flytt etter reglene, ikke etter gjeldende forslag.
+- Tolkninger jeg valgte uten å spørre (står som åpent punkt):
+  - «Ikke overkjøre beste lokasjoner» er lest begge veier: en del som står i en beste lokasjon flyttes ikke, og ingen del flyttes inn i en beste lokasjon.
+  - «Cancel» er lest som å ta tilbake det som er bestemt for en rad: et brukt flytt flyttes tilbake, en rad som er hoppet over blir åpen igjen.
+  - Punkt 1 er gjort på fanen Aisle categories og i den nye lista (kolonnen «To aisle»).
+- Oppdatere tester, PRD (ny FR-52), arkitektur, epics, README og sporbarhet, og kjøre alle portene.
+- Forrige økt i samme del av appen: epic 13 (Category check), se `.docs/implementation-artifacts/epic-13-context.md`.
+
+### Resultat
+Ikke committet (Justas har ikke bedt om commit). 26 endrede og 10 nye filer i arbeidskopien.
+
+Oppførsel nå:
+- **Aisle categories:** hver gang heter «Aisle A (Filters, Fluids)»; en gang uten kategorier heter bare «Aisle A». Chipene og velgeren er som før.
+- **Én linje:** på Categories står lenken **Category check** først på fanelinja, foran **Keyword rules** og **Aisle categories**. Category check-siden har samme linje som tre lenker, med Category check markert som gjeldende side. Den gamle lenken «Categories» over tittelen er borte.
+- **Move parts to categories** (knapp øverst til høyre på Category check) lager lista «Moves to category aisles», som vises i stedet for tabellen til **Close the list**:
+  - Én rad per forslag: del, beskrivelse, kategori, From, To og «To aisle» med gangens kategorier, og **Apply** og **Skip**.
+  - Hver del i sjekken får første tomme lokasjon, som ikke er beste lokasjon, i en gang som har delens kategori (ganger i alfabetisk rekkefølge, lokasjoner i lokasjonsrekkefølge). En lokasjon foreslås bare til én del.
+  - Under: **Parts that stay** med grunn per del: «Kept in place», «In a best location», «No aisle has the category …» eller «No empty location outside the best locations in aisle(s) …».
+  - **Apply** lagrer flyttet (toast «Moved 9723950 A-01-01-01 → H-01-01-02 (Manual, round 0)» med **Undo**), raden viser «Applied» og får **Cancel**. **Skip** merker raden «Skipped» uten å endre planen. **Cancel** tar tilbake: et brukt flytt flyttes tilbake, en hoppet-over rad blir åpen igjen.
+  - **Apply all (n)** spør først og lagrer alle åpne rader som én endring. **Skip all (n)** hopper over alle åpne. **Cancel all (n)** tar alt tilbake (spør først når flytt skal tilbake; knappene heter **Keep the changes** og **Move them back**).
+  - Apply, Skip og Cancel har hver sin faste plass i raden, så et dobbeltklikk aldri angrer det første klikket.
+  - Et brukt flytt er et vanlig manuelt flytt: det får flyttenummer, står på flyttelista som Manual, kan angres med Undo last move og gjør åpne anbefalinger utdaterte som andre manuelle flytt (toasten sier hvor mange).
+  - Lista lagres ikke. Den er borte når siden forlates; flyttene som er brukt, blir stående. Nytt trykk på knappen lager ny liste og bruker da lokasjonene de brukte flyttene har frigjort.
+- På demodataene: 1 355 deler i sjekken, 416 får forslag, 939 blir stående fordi gangene er fulle.
+
+Kode:
+- Backend: `domain/categories.py` (`build_category_moves_view`, `move_to_categories`, `cancel_category_moves`, felles `_scene`), `domain/commands.py` (`MoveToCategories`, `CancelCategoryMoves`, `CategoryMovesDone`, `CategoryMovesCancelled`, `CategoryTables`, `CommandContext.categories`), `domain/planning.py` (`append_steps`), `domain/apply.py`, `app/categories.py` (`category_moves`, `category_tables`), `app/commands.py` (leser kategoritabellene før planens lås, bare for `move_to_categories`), `api/routers/categories.py` (`GET /api/plans/{id}/category-moves`).
+- Frontend: nye `modules/categories/category-moves.ts` (listetilstand uten React), `use-category-moves.ts`, `category-moves-list.tsx`, `categories-nav.tsx`, `part-button.tsx`; endret `category-check-page.tsx`, `categories-page.tsx`, `aisle-categories-tab.tsx`, `api.ts`; tekster i `lib/copy`; `lib/commands/outdated.ts` (flyttet fra `best-locations/marking.ts`); `lib/api/schema.ts` regenerert med `npm run gen:api`.
+
+Tester:
+- `backend/tests/domain/test_category_moves.py` og `backend/tests/app/test_fr52_category_moves_api.py` (45 tester til sammen); lukket kommandoliste i `test_mark_commands.py` oppdatert.
+- `frontend/tests/category-moves.test.tsx` (26 tester); `categories.test.tsx` og `category-check.test.tsx` oppdatert.
+- Ny `frontend/e2e/category-moves.spec.ts` (3 tester per nettleser): linja og gangnavnene; apply, skip og cancel én og én og alle på én gang med tastatur, toast-Undo og bekreftelsene; at beste lokasjoner ikke røres.
+
+Dokumenter: PRD (ny FR-52 i §4.13, ordlisten «Category move», §4.0, §7.2, §10) og `.memlog.md`; `ARCHITECTURE-SPINE.md` (AD-6: kommandoer, hendelser og «Category tables in a command») og `.memlog.md`; `epics.md` (FR-52, AD-6, dekningstabellen, Epic 13, Story 13.2 og 13.3); `epic-13-context.md`; `README.md` (demosteg 12); `PRODUCT.md`; `scripts/traceability.py` (FR-52 i stage 2). `EXPERIENCE.md` er ikke endret: den beskriver ikke Categories-sidene.
+
+Verifisert:
+- `npm run test:py`: 1 341 bestått, 2 hoppet over som før. `npm run test:web`: 856 bestått.
+- `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene (FR-52: 66 tester).
+- `npm run e2e` (chromium, firefox, msedge, webkit): tredje fulle kjøring ga 636 bestått, 0 feilet, 0 flaky, 0 hoppet over (23,2 min).
+  - Første kjøring: 635 bestått, 1 feilet: `user-journeys.spec.ts:649` i WebKit (New Plan svarte «can't be read as .xlsx or .csv» for alle tre filene). Testen består alene og rører ikke det jeg endret. Se åpent punkt.
+  - Andre kjøring: 635 bestått, 1 feilet: min egen nye test i Firefox ventet bare 5 s på at Apply all skulle vises. Rettet: testen venter inntil 30 s på lagrede endringer, som de andre spesifikasjonene, og listas tabeller tegnes ikke lenger på nytt for hver rendering (kolonnene er stabile).
+- Hele flyten er også prøvd for hånd i Chromium mot demodataene (Apply all av 415 flytt tok 1,4 s, Cancel all 0,9 s), og sidene er sett på skjermbilder.
+- Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo). CI er ikke kjørt: ingenting er pushet.
+- Testplanen «Category moves demo» som jeg laget i den lokale utviklingsdatabasen, er slettet igjen.
+
+### Åpne punkter
+- Justas bekrefter tolkningene i FR-52: (a) beste lokasjoner røres ikke i noen retning (en del i en beste lokasjon blir stående, og ingen flyttes inn i en); (b) Cancel tar tilbake en avgjørelse på raden; (c) gangnavn med kategorier står på Aisle categories-fanen og i lista; (d) flyttene står som «Manual» på flyttelista; (e) lista lagres ikke i planen.
+- `user-journeys.spec.ts:649` (uj5, WebKit) feilet én gang i full e2e-port: New Plan fikk tomme filer. Samme Playwright-WebKit-oppførsel som i `new-plan.spec.ts:38` (logg 867): en multipart-forespørsel sendes videre med tomme filer når `page.route` er i bruk, her fra `turnDemoOn`. Avgjør om testen skal skjermes i webkit-prosjektet.
+- En svært stor liste gjør planen treg: på en plan i maksimal størrelse (25 000 deler) gir Apply all 12 500 steg, og hver visning bruker deretter rundt 5 s, fordi `replay` (`_fold_move` i `domain/planning.py`) er kvadratisk i antall steg. Det gjelder alle planer med mange tusen steg, ikke bare kategoriflytt. Målt i domenet, ikke over HTTP.
