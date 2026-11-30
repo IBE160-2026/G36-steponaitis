@@ -57,7 +57,8 @@ Verifisert:
 - Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo). CI er ikke kjørt: ingenting er pushet.
 - Testplanen «Category moves demo» som jeg laget i den lokale utviklingsdatabasen, er slettet igjen.
 
+**Bekreftet av Justas (kl. 21:19):** Justas bekreftet tolkningene: en del som står i en beste lokasjon flyttes aldri, og ingen del flyttes inn i en beste lokasjon; deler som er kept in place blir stående; Cancel tar tilbake en avgjørelse på raden; brukte flytt er manuelle flytt; lista lages én gang per trykk. Punktet er lukket i `issues.md`, og PRD-ens `.memlog.md` sier nå at tolkningene er bekreftet. Plasseringen av gangnavnene (Aisle categories-fanen og lista) ble ikke kommentert.
+
 ### Åpne punkter
-- Justas bekrefter tolkningene i FR-52: (a) beste lokasjoner røres ikke i noen retning (en del i en beste lokasjon blir stående, og ingen flyttes inn i en); (b) Cancel tar tilbake en avgjørelse på raden; (c) gangnavn med kategorier står på Aisle categories-fanen og i lista; (d) flyttene står som «Manual» på flyttelista; (e) lista lagres ikke i planen.
 - `user-journeys.spec.ts:649` (uj5, WebKit) feilet én gang i full e2e-port: New Plan fikk tomme filer. Samme Playwright-WebKit-oppførsel som i `new-plan.spec.ts:38` (logg 867): en multipart-forespørsel sendes videre med tomme filer når `page.route` er i bruk, her fra `turnDemoOn`. Avgjør om testen skal skjermes i webkit-prosjektet.
 - En svært stor liste gjør planen treg: på en plan i maksimal størrelse (25 000 deler) gir Apply all 12 500 steg, og hver visning bruker deretter rundt 5 s, fordi `replay` (`_fold_move` i `domain/planning.py`) er kvadratisk i antall steg. Det gjelder alle planer med mange tusen steg, ikke bare kategoriflytt. Målt i domenet, ikke over HTTP.
