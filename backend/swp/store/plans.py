@@ -168,10 +168,8 @@ def delete_plan(plan_id: uuid.UUID) -> bool:
     return True
 
 
-def _stored(session: Session, row: PlanRow) -> StoredPlan:
+def _stored(row: PlanRow, import_row: ImportRow) -> StoredPlan:
     """The stored plan of `row` with its import, upcast and validated."""
-    import_row = session.get(ImportRow, row.import_id)
-    assert import_row is not None  # FK ON DELETE RESTRICT
     imported = _stored_import(import_row)
     return StoredPlan(
         id=row.id,
@@ -189,10 +187,20 @@ def _stored(session: Session, row: PlanRow) -> StoredPlan:
 
 
 def get_plan(plan_id: uuid.UUID) -> StoredPlan | None:
-    """The stored plan with its import, upcast and validated; None if there is no such plan."""
+    """The stored plan with its import, upcast and validated; None if there is no such plan.
+
+    The plan and its import are read in one statement. Deleting a plan can delete its import
+    too (FR-12), so a second statement could find the import gone when a delete commits
+    between the two; one statement sees the plan with its import or no plan at all.
+    """
+    query = (
+        select(PlanRow, ImportRow)
+        .join(ImportRow, ImportRow.id == PlanRow.import_id)
+        .where(PlanRow.id == plan_id)
+    )
     with transaction() as session:
-        row = session.get(PlanRow, plan_id)
-        return None if row is None else _stored(session, row)
+        found = session.execute(query).one_or_none()
+        return None if found is None else _stored(found[0], found[1])
 
 
 @dataclass(frozen=True)

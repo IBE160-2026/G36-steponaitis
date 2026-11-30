@@ -204,3 +204,55 @@ def test_fr12_store_delete_twice_false(empty_tables: str) -> None:
     assert store_plans.delete_plan(first.id) is True
     assert store_plans.delete_plan(first.id) is False
     assert _counts() == (0, 0)
+
+
+def test_fr12_get_plan_reads_the_plan_and_its_import_in_one_statement(empty_tables: str) -> None:
+    first = plans.create("A", read_import(_small_files()), now=NOW)
+    statements: list[str] = []
+    engine = get_engine()
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "after_cursor_execute", record)
+    try:
+        stored = store_plans.get_plan(first.id)
+    finally:
+        event.remove(engine, "after_cursor_execute", record)
+
+    assert stored is not None
+    assert stored.imported.id == first.import_id
+    assert len(statements) == 1, statements
+    assert "plans" in statements[0]
+    assert "imports" in statements[0]
+
+
+def test_fr12_get_plan_holds_when_a_last_plan_delete_commits_during_the_read(
+    empty_tables: str,
+) -> None:
+    # Epic-6 retro R1: the delete of a last plan removes its import too. A read that fetched
+    # the import in a second statement found it gone and failed (500), not `plan_not_found`.
+    first = plans.create("A", read_import(_small_files()), now=NOW)
+    deleted: list[bool] = []
+    engine = get_engine()
+
+    def delete_after_the_first_read(_conn: Any, _cursor: Any, *_rest: Any) -> None:
+        if not deleted:
+            deleted.append(True)  # before the delete: its own statements come through here
+            assert store_plans.delete_plan(first.id) is True
+
+    event.listen(engine, "after_cursor_execute", delete_after_the_first_read)
+    try:
+        stored = store_plans.get_plan(first.id)
+    finally:
+        event.remove(engine, "after_cursor_execute", delete_after_the_first_read)
+
+    assert deleted == [True]
+    assert stored is not None
+    assert stored.imported.id == first.import_id
+    assert _counts() == (0, 0)
+    assert store_plans.get_plan(first.id) is None
+    with TestClient(create_app()) as client:
+        response = client.get(f"/api/plans/{first.id}")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "plan_not_found"
