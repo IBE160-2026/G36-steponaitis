@@ -14,7 +14,7 @@ Justas ba om at Best locations-steget ikke lenger lister opp hvert merke under �
 - Forrige økt på samme steg: [866 dra-for-a-markere-flere-lokasjoner](866-2026-11-29-21-26-46-dra-for-a-markere-flere-lokasjoner.md).
 
 ### Resultat
-Ingenting er committet ennå (Justas har ikke bedt om commit); endringene ligger i arbeidskopien.
+Commit `7480b96` «feat(best locations): the Marks panel shows the counts and Reset, not a list of marks» (31 filer), pushet til `main` (`566ff7e..7480b96`) da Justas ba om commit og push kl. 18:41.
 
 Oppførsel nå:
 - **Marks-panelet** (vegg og liste) viser «N best · M empty», hinten «No best locations yet. …» når ingen lokasjon er best, og **Reset**. De enkelte merkene og ×-knappene er borte.
@@ -41,7 +41,7 @@ Verifisert:
 - `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene.
 - `npm run e2e` (chromium, firefox, msedge, webkit): 624 bestått, 0 feilet, 0 flaky, 0 hoppet over (20,7 min). Etter kjøringen er bare en kommentar i `marking-wall.tsx` brutt om på nytt; lint og typecheck er kjørt etter det.
 - Panelet, menyen og dialogen er sett på skjermbilder fra Chromium.
-- Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo) og CI (ikke pushet).
+- Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo). CI er ikke sjekket etter pushen.
 
 ### Åpne punkter
 Ingen.
