@@ -15,9 +15,10 @@ analysis are read once before the lock (neither ever changes); a busy database a
 import uuid
 from datetime import UTC, datetime
 
+from swp.app.categories import category_tables
 from swp.app.plans import DEFAULT_USER, PLAN_NOT_FOUND
 from swp.domain.apply import apply
-from swp.domain.commands import Command, CommandContext, CommandResult
+from swp.domain.commands import Command, CommandContext, CommandResult, MoveToCategories
 from swp.domain.errors import DomainError
 from swp.domain.recommendations import revalidate
 from swp.domain.state import PlanState
@@ -54,10 +55,15 @@ def run_command(
     plan_id: uuid.UUID, command: Command, *, now: datetime | None = None, user: str = DEFAULT_USER
 ) -> CommandResult:
     """Apply `command` to the plan once and return `{version, events}`."""
-    ctx = CommandContext(now=now if now is not None else datetime.now(UTC), user=user)
     inputs = get_plan_inputs(plan_id)
     if inputs is None:
         raise DomainError("plan_not_found", PLAN_NOT_FOUND)
+    ctx = CommandContext(
+        now=now if now is not None else datetime.now(UTC),
+        user=user,
+        # The global category tables are read once, before the plan's lock, like the import.
+        categories=category_tables() if isinstance(command, MoveToCategories) else None,
+    )
     try:
         return _run(plan_id, command, ctx, inputs)
     except PlanBusy as error:

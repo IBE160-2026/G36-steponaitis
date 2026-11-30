@@ -2,9 +2,10 @@
 
 GET/POST /api/keyword-rules, PATCH/DELETE /api/keyword-rules/{rule_id},
 PUT /api/keyword-rules/order, GET/PUT /api/aisle-categories/{aisle} (the aisle's whole list),
-GET /api/plans/{plan_id}/aisle-categories and the category check (FR-46)
-GET /api/plans/{plan_id}/category-check (both read-only). Writes pass the same-origin guard
-(AD-19); errors use the AD-11 envelope.
+GET /api/plans/{plan_id}/aisle-categories, the category check (FR-46)
+GET /api/plans/{plan_id}/category-check and the suggested category moves (FR-52)
+GET /api/plans/{plan_id}/category-moves (all three read-only; the moves are made by plan
+commands). Writes pass the same-origin guard (AD-19); errors use the AD-11 envelope.
 """
 
 from collections.abc import Iterable
@@ -23,7 +24,12 @@ from swp.api.schemas.categories import (
 )
 from swp.app import categories
 from swp.app.plans import parse_plan_id
-from swp.domain.categories import AisleCategories, CategoryCheck, PlanAisleCategories
+from swp.domain.categories import (
+    AisleCategories,
+    CategoryCheck,
+    CategoryMovesView,
+    PlanAisleCategories,
+)
 
 router = APIRouter()
 
@@ -89,3 +95,8 @@ def get_plan_aisle_categories(plan_id: str) -> PlanAisleCategories:
 @router.get("/plans/{plan_id}/category-check", responses=error_responses(401, 404, 422))
 def get_category_check(plan_id: str) -> CategoryCheck:
     return categories.category_check(parse_plan_id(plan_id))
+
+
+@router.get("/plans/{plan_id}/category-moves", responses=error_responses(401, 404, 422))
+def get_category_moves(plan_id: str) -> CategoryMovesView:
+    return categories.category_moves(parse_plan_id(plan_id))

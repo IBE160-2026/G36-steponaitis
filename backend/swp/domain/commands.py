@@ -21,13 +21,26 @@ from swp.domain.state import (
 from swp.domain.values import CODE_MAX_LENGTH
 
 
+class CategoryTables(BaseModel):
+    """The global category tables a category command is judged against (FR-52): the keyword
+    rules as (keyword, category) in rule order, and every aisle's categories. The command
+    service reads them; the domain never reads storage (AD-1)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rules: list[tuple[str, str]]
+    aisle_categories: dict[str, list[str]]
+
+
 class CommandContext(BaseModel):
-    """Time and user of a command; the domain never reads a clock (AD-1)."""
+    """Time and user of a command; the domain never reads a clock (AD-1). `categories` is
+    set only for a command that needs the category tables (`move_to_categories`)."""
 
     model_config = ConfigDict(frozen=True)
 
     now: AwareDatetime
     user: str
+    categories: CategoryTables | None = None
 
 
 def _short_mark(mark: BestMark) -> BestMark:
@@ -156,6 +169,43 @@ class Swap(BaseModel):
     back_parts: list[DragPart] = Field(max_length=MAX_DRAG_PARTS)
 
 
+MAX_CATEGORY_MOVES = 25_000
+"""A defensive bound on the moves of one category command: the row limit of an import file
+(AD-12), which no list of category moves can pass (each move needs its own part)."""
+
+
+class CategoryMove(BaseModel):
+    """One move of a category command: all of `part`'s stock at `from` to `to` (FR-52)."""
+
+    model_config = ConfigDict(populate_by_name=True, frozen=True)
+
+    part: str = Field(min_length=1, max_length=CODE_MAX_LENGTH)
+    from_location: str = Field(alias="from", min_length=1, max_length=CODE_MAX_LENGTH)
+    to_location: str = Field(alias="to", min_length=1, max_length=CODE_MAX_LENGTH)
+
+
+class MoveToCategories(BaseModel):
+    """Make category moves as one change (FR-52). Each move takes a part that is outside its
+    aisle's categories from its current location to an empty location that is not best, in an
+    aisle meant for the part's category; it never takes a part out of a best location or a
+    kept part. All or nothing: one move that breaks a rule rejects the whole command."""
+
+    type: Literal["move_to_categories"] = "move_to_categories"
+    command_id: uuid.UUID
+    base_version: int
+    moves: list[CategoryMove] = Field(min_length=1, max_length=MAX_CATEGORY_MOVES)
+
+
+class CancelCategoryMoves(BaseModel):
+    """Take back category moves as one change (FR-52): each listed move, as it was made
+    (`from` → `to`) and still in the plan, moves the part back to `from`. All or nothing."""
+
+    type: Literal["cancel_category_moves"] = "cancel_category_moves"
+    command_id: uuid.UUID
+    base_version: int
+    moves: list[CategoryMove] = Field(min_length=1, max_length=MAX_CATEGORY_MOVES)
+
+
 class RunRecommendations(BaseModel):
     """Run the recommendation rules on the planning copy as a new round (FR-23)."""
 
@@ -237,6 +287,8 @@ Command = Annotated[
     | MoveParts
     | PutTogether
     | Swap
+    | MoveToCategories
+    | CancelCategoryMoves
     | RunRecommendations
     | ApplyRecommendation
     | ApplyOtherLocation
@@ -319,6 +371,26 @@ class SwapMade(BaseModel):
     round: int
 
 
+class CategoryMovesDone(BaseModel):
+    """`count` parts were moved to an aisle meant for their category, each as one manual step
+    (FR-52). `last_move_number` is the move number of the last step; `round` is their round."""
+
+    type: Literal["category_moves_done"] = "category_moves_done"
+    count: int
+    last_move_number: int
+    round: int
+
+
+class CategoryMovesCancelled(BaseModel):
+    """`count` moves were taken back, each as one manual step back to its from-location
+    (FR-52). `last_move_number` is the move number of the last step; `round` is their round."""
+
+    type: Literal["category_moves_cancelled"] = "category_moves_cancelled"
+    count: int
+    last_move_number: int
+    round: int
+
+
 class StepUndone(BaseModel):
     """The last step was undone; `undone` is the undo preview it had (FR-35, AD-5)."""
 
@@ -374,6 +446,8 @@ Event = Annotated[
     | MovesCombined
     | MoveRemoved
     | SwapMade
+    | CategoryMovesDone
+    | CategoryMovesCancelled
     | RunDone
     | RecommendationsOutdated
     | ApplyAllDone

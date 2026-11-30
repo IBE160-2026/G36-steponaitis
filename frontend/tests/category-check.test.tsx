@@ -15,6 +15,7 @@ import {
 } from "@/modules/categories/api";
 import { CategoriesView } from "@/modules/categories/categories-page";
 import { categoryCheckColumns, CategoryCheckView } from "@/modules/categories/category-check-page";
+import { PartButton } from "@/modules/categories/part-button";
 
 // Story 13.3 (FR-46, UX-DR18, UX-DR24, UX-DR56): the Category check page rendered to static markup
 // (Vitest has no DOM; clicks, focus and the round trips are covered in e2e).
@@ -74,14 +75,26 @@ describe("fr46 category check page", () => {
     );
   });
 
-  it("fr46_title_note_count_line_and_back_link", () => {
+  it("fr46_title_note_and_count_line", () => {
     const markup = page(VIEW);
     expect(markup).toContain(">Category check</h1>");
     expect(text(markup)).toContain(
       "Parts whose category is not one of the categories of the aisle they are in now. Parts without a category, parts with no stock and aisles without categories are not checked.",
     );
     expect(text(markup)).toContain("2 parts outside their aisle's categories · 1,234 aisles without categories");
-    expect(markup).toContain(`href="/plans/${PLAN}/categories"`);
+  });
+
+  it("fr46_ux_dr7_the_line_under_the_title_leads_to_the_categories_tabs", () => {
+    const markup = page(VIEW);
+    const nav = markup.slice(markup.indexOf("<nav"), markup.indexOf("</nav>"));
+    expect(nav).toContain('aria-label="Categories"');
+    const links = nav.split("<a ").slice(1);
+    expect(links.map((link) => text(`<a ${link}`).trim())).toEqual(["Category check", "Keyword rules", "Aisle categories"]);
+    expect(links[0]).toContain('aria-current="page"');
+    expect(links[0]).toContain(`href="/plans/${PLAN}/categories/check"`);
+    expect(links[1]).toContain(`href="/plans/${PLAN}/categories"`);
+    expect(links[1]).not.toContain("aria-current");
+    expect(links[2]).toContain(`href="/plans/${PLAN}/categories?tab=aisles"`);
   });
 
   it("fr46_rows_in_server_order_with_columns", () => {
@@ -113,7 +126,9 @@ describe("fr46 category check page", () => {
   it("fr46_part_button_opens_the_panel_with_its_part", () => {
     const open = vi.fn();
     const column = categoryCheckColumns(PLAN, open).find((candidate) => candidate.key === "part")!;
-    const [button] = elements(column.cell(VIEW.rows[1], { isActive: true })).filter((el) => el.type === "button");
+    const [cell] = elements(column.cell(VIEW.rows[1], { isActive: true })).filter((el) => el.type === PartButton);
+    const button = PartButton(cell.props as Parameters<typeof PartButton>[0]) as ReactElement<Record<string, unknown>>;
+    expect(button.type).toBe("button");
     const target = {} as HTMLElement;
     (button.props.onClick as (event: { currentTarget: HTMLElement }) => void)({ currentTarget: target });
     expect(open).toHaveBeenCalledWith("P1", target);

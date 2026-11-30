@@ -122,6 +122,7 @@ Downstream documents use these terms exactly.
 - **Keyword rule** (stage 2) — a mapping from a keyword in the part description to a category, in an order the planner sets.
 - **Aisle categories** (stage 2) — the categories the planner assigns to an aisle.
 - **Category check** (stage 2) — the list of parts whose category is not among their aisle's categories.
+- **Category move** (stage 2) — a move the tool suggests for a part of the category check: from its current location to an empty location, not a best location, in an aisle that has the part's category (FR-52). Saved as a manual move.
 - **Warehouse view** — a visual view of all aisles, drawn shelf by shelf, with occupancy, movement classes and best locations (FR-42).
 - **Location label** (stage 2) — a printed label with a location code, the part number of a part the plan stocks there and a QR code of that part number (decided 2026-11-28).
 
@@ -131,7 +132,7 @@ Core features (4.1–4.10, FR-39–FR-40 and FR-50 in 4.11, and 4.12) are built,
 
 ### 4.0 Key screens
 
-An outline for the UX step, which decides layout and navigation. Core: **saved-plans list** (start page, New Plan button); **New Plan** (name, three files or an existing plan's import, import errors); **plan overview** (data-as-of date, settings, counts); **parts** and **locations** (lists, search, manual move); **warehouse view** (aisles drawn shelf by shelf; also shows where a recommendation moves a part; drag a part to move or swap it); **pick groups**; **best locations** (marking); **recommendations** (run, list per rule with reasons, apply, apply all, apply with another suggested location, keep in place, "no space", outdated); **before/after table**; **move list** print view; **login** and **create account** (milestone 2); on the public deployment only, a **demo front page** in front of the app, with **Demo version** (NFR-5, FR-50). Stage 2: category settings and category check; location label print view.
+An outline for the UX step, which decides layout and navigation. Core: **saved-plans list** (start page, New Plan button); **New Plan** (name, three files or an existing plan's import, import errors); **plan overview** (data-as-of date, settings, counts); **parts** and **locations** (lists, search, manual move); **warehouse view** (aisles drawn shelf by shelf; also shows where a recommendation moves a part; drag a part to move or swap it); **pick groups**; **best locations** (marking); **recommendations** (run, list per rule with reasons, apply, apply all, apply with another suggested location, keep in place, "no space", outdated); **before/after table**; **move list** print view; **login** and **create account** (milestone 2); on the public deployment only, a **demo front page** in front of the app, with **Demo version** (NFR-5, FR-50). Stage 2: category settings and category check, with its list of category moves; location label print view.
 
 ### 4.1 New Plan and import
 
@@ -678,6 +679,21 @@ The demo setup includes keyword rules and aisle categories for the demo data.
 **Consequences (testable):**
 - Following the README, the category check runs on the demo data without manual setup.
 
+#### FR-52: Move parts to their category aisles
+
+From the category check, the planner can have the tool suggest a move for the parts it lists, and then apply, skip or cancel the suggested moves one by one or all at once (user request 2026-11-30). Numbered FR-52 because requirement IDs are global; it sits here because it belongs with the category check.
+
+**Consequences (testable):**
+- **Move parts to categories** makes a list: for each part of the category check, in the check's order, a move from its current location to the first empty location of an aisle that has the part's category. A location is suggested to one part only. The same plan state, keyword rules and aisle categories give the same list.
+- Best locations are left alone: a part in a best location gets no move, and no move goes into a best location. A part kept in place (FR-32) gets no move either.
+- A part that gets no move is listed with the reason: kept in place, in a best location, no aisle has its category, or no empty location outside the best locations in the aisles that have it.
+- The list is made when the planner asks for it, like a run (FR-23): it is not remade after each move. To use the locations that applied moves have freed, the planner makes the list again.
+- **Apply** makes one suggested move; **Apply all** makes every move still open on the list as one change, after a confirmation. An applied move is an ordinary manual move (FR-33): it gets a move number in the current round, counts in before/after (FR-37), prints on the move list (FR-38), can be undone (FR-35), and outdates open recommendations as any manual move does (FR-29).
+- **Skip** leaves a suggested move out without changing the plan; **Skip all** does so for every move still open.
+- **Cancel** takes back what was decided for a row: an applied move goes back to its from-location, and a skipped move is open again. **Cancel all** does so for every applied and skipped row, after a confirmation when moves go back.
+- The tool refuses a move that no longer holds (the part has moved, the to-location is no longer empty or is now best, the aisle no longer has the category), says why, and changes nothing.
+- The list is not stored: it is gone when the planner leaves the page, and the moves that were applied stay in the plan.
+
 ### 4.14 Location labels (stage 2)
 
 **Description:** Printable labels make locations easy to find, and a scan gives the part the plan puts there.
@@ -746,7 +762,7 @@ The core is FR-1–FR-40, FR-42, FR-50 and FR-51. It is built in two milestones 
 
 ### 7.2 Stage 2 (after the milestone 2 gate)
 
-- Category check (FR-43–FR-47)
+- Category check (FR-43–FR-47) and category moves (FR-52, added 2026-11-30)
 - Location labels with QR codes (FR-48)
 
 The order inside stage 2 is decided in sprint planning.
@@ -834,6 +850,7 @@ No open questions remain. Both earlier questions were closed on 2026-11-11:
 - **Before architecture, from the PRD and UX review** (decision 2026-11-16): milestone 1 stores plans as milestone 2 does and opens the most recently edited plan until the saved-plans list exists (FR-8, §7.1); best locations are marked from the locations list in milestone 1 (FR-21); a new glossary term, move number; FR-9 also keeps the undo history, run times and users, and swap membership, while view choices stay in the browser; NFR-12 allows a hosted store on the public deployment only.
 - **From the architecture spine** (decision 2026-11-16): FR-29 names two more causes of an outdated recommendation, the rule 3 partner leaving the suggested aisle and an applied move removed by a move-back (FR-34), and nothing else outdates one; UJ-2 no longer promises that every to-location is empty, since Put together and swaps can leave other parts there; FR-41 adds the change on top of the other user's changes instead of saving the whole plan (last save no longer wins).
 - **Undo keeps the recommendation list** (user decision 2026-11-29): undoing a move made after the latest run leaves that run's recommendations as they were before the move, so the planner does not have to run again after each undo. Only undoing a move made before the latest run still makes that run's unapplied recommendations outdated (FR-29, FR-35). Before this, every undo did.
+- **Category moves** (user request 2026-11-30): the category check gets **Move parts to categories** (FR-52, stage 2). It lists a move to an aisle of the part's category for each part the check lists, and the planner applies, skips or cancels them one by one or all at once. The moves never touch best locations (a part in one stays, and none is filled) and never move a part kept in place. They are saved as manual moves, so no new move type, round rule or move-list rule is needed. The list is made on request and not stored.
 - **New detail decided while writing the PRD** (all confirmed by the author 2026-11-02; listed in §11): required columns and value checks, round 0 for manual moves before the first run, tie-breaks, "no space" handling, outdated recommendations, applying with another suggested location, combined moves, the answer-key cases.
 
 ## 11. Confirmed Assumptions

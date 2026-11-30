@@ -1206,6 +1206,155 @@ export function categoryCheckCountLine(outside: number, aislesWithout: number): 
   return `${parts} · ${aisles}`;
 }
 
+/** An aisle with its categories: "Aisle A (Filters, Fluids)"; "Aisle A" when it has none. */
+export function aisleWithCategories(aisle: string, categories: readonly string[]): string {
+  const heading = aisleHeading(aisle);
+  return categories.length === 0 ? heading : `${heading} ${categoriesInBrackets(categories)}`;
+}
+
+/** An aisle's categories as they follow its name: "(Filters, Fluids)"; "" when it has none. */
+export function categoriesInBrackets(categories: readonly string[]): string {
+  return categories.length === 0 ? "" : `(${categories.join(", ")})`;
+}
+
+// Category moves (FR-52): Move parts to categories on the Category check, its list and toasts.
+// The server suggests the moves and words every refusal (AD-3); the page only shows them.
+
+export const MOVE_TO_CATEGORIES = "Move parts to categories";
+export const MAKING_CATEGORY_MOVES = "Making the list…";
+export const CATEGORY_MOVES_LOAD_FAILED = "Could not make the list. Try again.";
+export const NOTHING_OUTSIDE_CATEGORIES = "No part is outside its aisle's categories.";
+export const CATEGORY_MOVES_TITLE = "Moves to category aisles";
+export const CATEGORY_MOVES_NOTE =
+  "Each part moves to an empty location in an aisle that has its category. Best locations are left alone: a part in a best location stays, and no part moves into one. A move is saved as a manual move. To use the locations these moves free, make the list again.";
+export const CATEGORY_MOVES_EMPTY = "No part can be moved to an aisle that has its category.";
+export const CATEGORY_MOVE_FROM = "From";
+export const CATEGORY_MOVE_TO = "To";
+export const CATEGORY_MOVE_TO_AISLE = "To aisle";
+export const CATEGORY_MOVE_DECISION = "Change";
+export const CATEGORY_MOVE_APPLY = "Apply";
+export const CATEGORY_MOVE_SKIP = "Skip";
+export const CATEGORY_MOVE_CANCEL = "Cancel";
+export const CATEGORY_MOVES_APPLY_ALL = "Apply all";
+export const CATEGORY_MOVES_SKIP_ALL = "Skip all";
+export const CATEGORY_MOVES_CANCEL_ALL = "Cancel all";
+export const CATEGORY_MOVES_CLOSE = "Close the list";
+/** The Cancel all confirm's two buttons (its dismiss button cannot be called Cancel too). */
+export const CATEGORY_MOVES_KEEP = "Keep the changes";
+export const CATEGORY_MOVES_MOVE_BACK = "Move them back";
+export const CATEGORY_MOVE_APPLIED = "Applied";
+export const CATEGORY_MOVE_SKIPPED = "Skipped";
+export const CATEGORY_MOVE_SAVING = "Saving…";
+export const CATEGORY_MOVE_CHANGED = "Changed since the list was made";
+export const NO_CATEGORY_MOVES_TO_APPLY = "No moves left to apply.";
+export const NO_CATEGORY_MOVES_TO_SKIP = "No moves left to skip.";
+export const NO_CATEGORY_MOVES_TO_CANCEL = "Nothing is applied or skipped.";
+export const CATEGORY_STAYS_TITLE = "Parts that stay";
+export const CATEGORY_STAY_CAUSE = "Why it stays";
+
+/** "Apply all (12)", "Skip all (12)", "Cancel all (3)". */
+export function countedLabel(label: string, count: number): string {
+  return `${label} (${formatNumber(count)})`;
+}
+
+/** A row button's accessible name: "Apply 9723950", "Skip 9723950", "Cancel 9723950". */
+export function categoryMoveButtonLabel(label: string, part: string): string {
+  return `${label} ${part}`;
+}
+
+/** "12 moves" / "1 move". */
+function movesCount(count: number): string {
+  return plural(count, "move", "moves");
+}
+
+/** The list's count line: "12 moves · 3 applied · 1 skipped · 4 parts stay" ("1 part stays"). */
+export function categoryMovesCountLine(counts: {
+  moves: number;
+  applied: number;
+  skipped: number;
+  stays: number;
+}): string {
+  const stays = counts.stays === 1 ? "1 part stays" : `${formatNumber(counts.stays)} parts stay`;
+  return `${movesCount(counts.moves)} · ${formatNumber(counts.applied)} applied · ${formatNumber(counts.skipped)} skipped · ${stays}`;
+}
+
+/** The polite announcement after the list is made: "Moves to category aisles: 12 moves, 4 parts stay". */
+export function categoryMovesAnnouncement(moves: number, stays: number): string {
+  const staying = stays === 1 ? "1 part stays" : `${formatNumber(stays)} parts stay`;
+  return `${CATEGORY_MOVES_TITLE}: ${movesCount(moves)}, ${staying}`;
+}
+
+/** The Apply all confirm: "Move 12 parts to an aisle that has their category? …". */
+export function applyAllCategoryMovesQuestion(count: number): string {
+  const parts = count === 1 ? "1 part to an aisle that has its category" : `${formatNumber(count)} parts to an aisle that has their category`;
+  return `Move ${parts}? Each move is saved as a manual move. Cancel all takes them back.`;
+}
+
+/** The Cancel all confirm: "Move 12 parts back to where they were? 3 skipped moves go back on the list." */
+export function cancelAllCategoryMovesQuestion(applied: number, skipped: number): string {
+  const back = applied === 1 ? "Move 1 part back to where it was?" : `Move ${formatNumber(applied)} parts back to where they were?`;
+  if (skipped <= 0) return back;
+  const again = skipped === 1 ? "1 skipped move goes back on the list." : `${formatNumber(skipped)} skipped moves go back on the list.`;
+  return `${back} ${again}`;
+}
+
+/** " · 2 recommendations are now outdated" after a category toast; "" when none are. */
+function nowOutdated(outdatedCount: number): string {
+  if (outdatedCount <= 0) return "";
+  const verb = outdatedCount === 1 ? "is" : "are";
+  return ` · ${plural(outdatedCount, "recommendation", "recommendations")} ${verb} now outdated`;
+}
+
+/**
+ * The toast after category moves: "Moved 9723950 A-01-01-01 → H-01-01-02 (Manual, round 0)" for
+ * one, "Moved 12 parts to aisles that have their category (Manual, round 0)" for several, plus
+ * the outdated recommendations when the moves outdated any.
+ */
+export function categoryMovesToast(
+  moves: readonly { part: string; from: string; to: string }[],
+  round: number,
+  outdatedCount: number,
+): string {
+  const tail = `(Manual, round ${formatNumber(round)})${nowOutdated(outdatedCount)}`;
+  if (moves.length === 1) return `Moved ${moves[0].part} ${moves[0].from} → ${moves[0].to} ${tail}`;
+  return `Moved ${formatNumber(moves.length)} parts to aisles that have their category ${tail}`;
+}
+
+/** The toast after a cancel: "Moved 9723950 back to A-01-01-01" or "Moved 12 parts back to where they were". */
+export function categoryMovesCancelledToast(
+  moves: readonly { part: string; from: string }[],
+  outdatedCount: number,
+): string {
+  const first =
+    moves.length === 1
+      ? `Moved ${moves[0].part} back to ${moves[0].from}`
+      : `Moved ${formatNumber(moves.length)} parts back to where they were`;
+  return `${first}${nowOutdated(outdatedCount)}`;
+}
+
+/** "B", "B and C", "B, C and D" after "aisle"/"aisles". */
+function aislesText(aisles: readonly string[]): string {
+  return `${aisles.length === 1 ? "aisle" : "aisles"} ${andList(aisles)}`;
+}
+
+/** Why a part of the check gets no move (FR-52), from the server's cause. */
+export function categoryStayText(stay: {
+  cause: "kept" | "best_location" | "no_aisle" | "no_space";
+  category: string;
+  aisles: readonly string[];
+}): string {
+  switch (stay.cause) {
+    case "kept":
+      return KEPT_IN_PLACE;
+    case "best_location":
+      return "In a best location";
+    case "no_aisle":
+      return `No aisle has the category ${stay.category}`;
+    case "no_space":
+      return `No empty location outside the best locations in ${aislesText(stay.aisles)}`;
+  }
+}
+
 // Location labels (Story 14.1, FR-48): the print view's title, aisle picker, heading, count and
 // the line of an aisle without stock. Aisles, labels and their order are the server's (AD-3); only
 // the words are made here.

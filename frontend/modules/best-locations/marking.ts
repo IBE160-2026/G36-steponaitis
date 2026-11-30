@@ -5,8 +5,8 @@
 // the remembered mode, and `sendMarkChange` with the Epic 3 toast rules.
 
 import { showToast, type ToastOptions } from "@/components/common/toast";
-import type { CommandEvent } from "@/lib/api/plans";
 import type { CommandBody, SendResult } from "@/lib/commands";
+import { outdatedCount } from "@/lib/commands/outdated";
 import { marksChangedText, VIEW_LABEL } from "@/lib/copy";
 import { bestLocationsModeKey, readStored } from "@/lib/view-state/storage";
 
@@ -29,10 +29,7 @@ export function readMode(planId: string): MarkingMode {
   return MODES.find((mode) => mode.value === stored)?.value ?? "aisle";
 }
 
-/** How many recommendations a command outdated: the sum of its `recommendations_outdated` counts. */
-export function outdatedCount(events: readonly CommandEvent[]): number {
-  return events.reduce((sum, event) => (event.type === "recommendations_outdated" ? sum + event.count : sum), 0);
-}
+export { outdatedCount };
 
 /**
  * Sends one mark change; the toast shows only for a confirmed change that produced events

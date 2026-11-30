@@ -5,18 +5,20 @@ Pure: returns a new state and its events and never mutates the input state.
 
 from typing import assert_never
 
-from swp.domain import drag, history, keep, marks, moves, recommendations, rules
+from swp.domain import categories, drag, history, keep, marks, moves, recommendations, rules
 from swp.domain.analysis import Analysis
 from swp.domain.commands import (
     Applied,
     ApplyAll,
     ApplyOtherLocation,
     ApplyRecommendation,
+    CancelCategoryMoves,
     ClearBestMarks,
     Command,
     CommandContext,
     ManualMove,
     MoveParts,
+    MoveToCategories,
     PutTogether,
     RemoveBestMark,
     RemoveBestMarks,
@@ -111,6 +113,10 @@ def _dispatch(
             return drag.put_together(state, command, ctx, data)
         case Swap():
             return drag.swap(state, command, ctx, data)
+        case MoveToCategories():
+            return categories.move_to_categories(state, command, ctx, data, analysis)
+        case CancelCategoryMoves():
+            return categories.cancel_category_moves(state, command, ctx, data)
         case RunRecommendations():
             return rules.run(state, command, ctx, data, analysis)
         case ApplyRecommendation():

@@ -15,24 +15,50 @@ same is the same.
 The category check (FR-46) lists every part whose category is not among the categories of the
 aisle of its current location in the planning copy (one `replay`).
 
+The category moves (FR-52) suggest, for each part of the check, a move to an empty location in
+an aisle meant for its category. They never touch best locations: a part in a best location
+stays, and no part is moved into one. The list (`build_category_moves_view`) and the
+`move_to_categories` command judge a move by the same facts (`_scene`). A category move is saved
+as an ordinary manual step, so the effective moves, undo and the move list treat it like any
+other manual move (FR-33, FR-34).
+
 Pure: no storage, ids or clock here. `swp.app.categories` stores the rules and aisle categories.
 """
 
 import unicodedata
+from collections import deque
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from swp.domain.analysis import Analysis
-from swp.domain.errors import FieldError
+from swp.domain.commands import (
+    Applied,
+    CancelCategoryMoves,
+    CategoryMove,
+    CategoryMovesCancelled,
+    CategoryMovesDone,
+    CommandContext,
+    MoveToCategories,
+)
+from swp.domain.errors import DomainError, FieldError
 from swp.domain.import_data import ImportData
-from swp.domain.ordering import category_check_order
+from swp.domain.ordering import aisle_order, category_check_order, location_order
 from swp.domain.planning import (
     LocationRef,
+    PlanningCopy,
+    append_steps,
     current_location,
+    current_round,
+    is_best,
+    is_empty,
     listed_parts,
     location_ref,
     planning_copy,
+    replay,
+    stock_at,
 )
 from swp.domain.state import PlanState
 
@@ -300,6 +326,16 @@ class CategoryCheck(BaseModel):
     aisles_without_categories: int
 
 
+def aisle_lists(aisle_categories: Mapping[str, Iterable[str]]) -> dict[str, list[str]]:
+    """Every aisle with at least one category, its categories sorted by `category_key`, then
+    text (the order the check and the category moves show them in)."""
+    sorted_lists = {
+        aisle: sorted(values, key=lambda category: (category_key(category), category))
+        for aisle, values in aisle_categories.items()
+    }
+    return {aisle: found for aisle, found in sorted_lists.items() if found}
+
+
 def check(
     data: ImportData,
     analysis: Analysis,
@@ -307,6 +343,7 @@ def check(
     version: int,
     rules: Sequence[KeywordRule],
     aisle_categories: Mapping[str, Iterable[str]],
+    copy: PlanningCopy | None = None,
 ) -> CategoryCheck:
     """Every listed part whose category is not one of its current aisle's categories (FR-46).
 
@@ -314,14 +351,12 @@ def check(
     zero) and parts in an aisle without categories. Aisles are matched by their exact text,
     categories by `category_key`. Rows come in `ordering.category_check_order`.
     `aisles_without_categories` counts the import's distinct aisles with no stored category.
+    `copy`, when given, is the planning copy of the state (saves replaying its steps again).
     """
-    copy = planning_copy(data, state)
+    if copy is None:
+        copy = planning_copy(data, state)
     parts = listed_parts(data, analysis)
-    sorted_lists = {
-        aisle: sorted(values, key=lambda category: (category_key(category), category))
-        for aisle, values in aisle_categories.items()
-    }
-    by_aisle = {aisle: found for aisle, found in sorted_lists.items() if found}
+    by_aisle = aisle_lists(aisle_categories)
     outside: dict[str, str] = {}
     outside_category: dict[str, str] = {}
     for part, category in part_categories({p: data.parts[p] for p in parts}, rules).items():
@@ -349,3 +384,308 @@ def check(
         outside_count=len(rows),
         aisles_without_categories=sum(1 for aisle in aisles if aisle not in by_aisle),
     )
+
+
+# --- Category moves: GET /api/plans/{id}/category-moves and its two commands (FR-52) ---
+
+
+StayCause = Literal["kept", "best_location", "no_aisle", "no_space"]
+"""Why a part of the check gets no suggested move, in check order: it is kept in place
+(FR-32); it is in a best location; no aisle of the import has its category; or no location
+is free in the aisles that have it."""
+
+
+class CategoryMoveRow(BaseModel):
+    """A suggested category move (FR-52): all of `part`'s stock at its current location to an
+    empty location, not best, in an aisle that has the part's category."""
+
+    part: str
+    description: str
+    category: str
+    from_location: LocationRef
+    to_location: LocationRef
+    to_aisle_categories: list[str]
+
+
+class CategoryStayRow(BaseModel):
+    """A part of the check with no suggested move, and why. `aisles` are the import's aisles
+    that have the part's category, in aisle order (empty for `no_aisle`)."""
+
+    part: str
+    description: str
+    category: str
+    current_location: LocationRef
+    cause: StayCause
+    aisles: list[str]
+
+
+class CategoryMovesView(BaseModel):
+    """The suggested category moves of the plan as it is now and the parts that stay, both in
+    the category check's order (FR-52, AD-3)."""
+
+    version: int
+    moves: list[CategoryMoveRow]
+    stays: list[CategoryStayRow]
+
+
+@dataclass(frozen=True)
+class _Scene:
+    """The facts the list and `move_to_categories` both judge a category move by: the
+    planning copy, the category check on it, every aisle's categories, and per `category_key`
+    the import's aisles that have that category, in `aisle_order`."""
+
+    copy: PlanningCopy
+    checked: CategoryCheck
+    lists: Mapping[str, list[str]]
+    aisles_of: Mapping[str, list[str]]
+    virtual: frozenset[str]
+
+    def aisles_for(self, category: str) -> list[str]:
+        return self.aisles_of.get(category_key(category), [])
+
+
+def _scene(
+    data: ImportData,
+    analysis: Analysis,
+    state: PlanState,
+    version: int,
+    rules: Sequence[KeywordRule],
+    aisle_categories: Mapping[str, Iterable[str]],
+) -> _Scene:
+    """The scene of the state as it is now, from one replay."""
+    copy = planning_copy(data, state)
+    checked = check(data, analysis, state, version, rules, aisle_categories, copy)
+    lists = aisle_lists(aisle_categories)
+    aisles_of: dict[str, list[str]] = {}
+    for aisle in aisle_order(location.aisle for location in data.locations.values()):
+        for category in lists.get(aisle, ()):
+            aisles_of.setdefault(category_key(category), []).append(aisle)
+    return _Scene(
+        copy=copy,
+        checked=checked,
+        lists=lists,
+        aisles_of=aisles_of,
+        virtual=frozenset(data.virtual_locations),
+    )
+
+
+def _fixed_cause(scene: _Scene, state: PlanState, row: CategoryCheckRow) -> StayCause | None:
+    """Why the part of `row` stays whatever is free: it is kept, it is in a best location, or
+    no aisle has its category. None when it may move."""
+    if row.part in state.keep_marks:
+        return "kept"
+    if row.current_location.is_best:
+        return "best_location"
+    if not scene.aisles_for(row.category):
+        return "no_aisle"
+    return None
+
+
+def _free_locations(
+    scene: _Scene, state: PlanState, aisles: Collection[str]
+) -> dict[str, deque[str]]:
+    """The locations of each of `aisles` a category move may fill, in `location_order`: a
+    shelf (not virtual) that is empty in the planning copy and not best."""
+    copy = scene.copy
+    free: dict[str, deque[str]] = {aisle: deque() for aisle in aisles}
+    for code in location_order(copy.locations):
+        aisle = copy.locations[code].aisle
+        if aisle not in free or code in scene.virtual:
+            continue
+        if is_empty(copy, code) and not is_best(copy, code, state.best_marks):
+            free[aisle].append(code)
+    return free
+
+
+def build_category_moves_view(
+    data: ImportData,
+    analysis: Analysis,
+    state: PlanState,
+    version: int,
+    rules: Sequence[KeywordRule],
+    aisle_categories: Mapping[str, Iterable[str]],
+) -> CategoryMovesView:
+    """A suggested move for every part of the category check that can get one (FR-52), from
+    one replay. Read-only.
+
+    The parts are taken in the check's order. A kept part stays, and so does a part in a best
+    location. Every other part gets the first free location (`_free_locations`) of the aisles
+    that have its category, the aisles in `aisle_order`; a location is suggested to one part
+    only. A part with no such aisle, or no free location in them, stays with that cause.
+    Every suggested move passes `move_to_categories`, alone or together with the others.
+    """
+    scene = _scene(data, analysis, state, version, rules, aisle_categories)
+    rows = scene.checked.rows
+    causes = {row.part: _fixed_cause(scene, state, row) for row in rows}
+    wanted = {
+        aisle
+        for row in rows
+        if causes[row.part] is None
+        for aisle in scene.aisles_for(row.category)
+    }
+    free = _free_locations(scene, state, wanted)
+    moves: list[CategoryMoveRow] = []
+    stays: list[CategoryStayRow] = []
+    for row in rows:
+        aisles = scene.aisles_for(row.category)
+        cause = causes[row.part]
+        target: str | None = None
+        if cause is None:
+            target_aisle = next((aisle for aisle in aisles if free[aisle]), None)
+            if target_aisle is None:
+                cause = "no_space"
+            else:
+                target = free[target_aisle].popleft()
+        if target is None:
+            assert cause is not None
+            stays.append(
+                CategoryStayRow(
+                    part=row.part,
+                    description=row.description,
+                    category=row.category,
+                    current_location=row.current_location,
+                    cause=cause,
+                    aisles=aisles,
+                )
+            )
+            continue
+        to_location = location_ref(scene.copy, target, state.best_marks)
+        moves.append(
+            CategoryMoveRow(
+                part=row.part,
+                description=row.description,
+                category=row.category,
+                from_location=row.current_location,
+                to_location=to_location,
+                to_aisle_categories=scene.lists[to_location.aisle],
+            )
+        )
+    return CategoryMovesView(version=version, moves=moves, stays=stays)
+
+
+def _twice(moves: Sequence[CategoryMove]) -> str | None:
+    """The first part listed more than once."""
+    seen: set[str] = set()
+    for move in moves:
+        if move.part in seen:
+            return move.part
+        seen.add(move.part)
+    return None
+
+
+LIST_AGAIN = "Make the list again."
+"""Ends a refusal the planner gets past by pressing Move parts to categories again."""
+
+
+def _move_refusal(
+    scene: _Scene,
+    state: PlanState,
+    outside: Mapping[str, CategoryCheckRow],
+    taken: Collection[str],
+    move: CategoryMove,
+) -> str | None:
+    """The first rule `move` breaks as a category move, as a final English sentence; None if
+    allowed. `outside` is the check's rows by part; `taken` are the to-locations of the
+    command's earlier moves."""
+    part, to_location = move.part, move.to_location
+    row = outside.get(part)
+    if row is None:
+        return f"{part} is no longer outside its aisle's categories. {LIST_AGAIN}"
+    if row.current_location.code != move.from_location:
+        return f"{part} is no longer at {move.from_location}. {LIST_AGAIN}"
+    cause = _fixed_cause(scene, state, row)
+    if cause == "kept":
+        return f"{part} is kept in place."
+    if cause == "best_location":
+        return f"{part} is in a best location and stays there."
+    if to_location in scene.virtual:
+        return f"{to_location} is a virtual location, not a shelf."
+    if to_location not in scene.copy.locations:
+        return f"{to_location} is not in the Locations file."
+    aisle = scene.copy.locations[to_location].aisle
+    if aisle not in scene.aisles_for(row.category):
+        return f"Aisle {aisle} is not meant for {row.category}. {LIST_AGAIN}"
+    if is_best(scene.copy, to_location, state.best_marks):
+        return f"{to_location} is a best location."
+    if to_location in taken:
+        return f"{to_location} is chosen twice."
+    if not is_empty(scene.copy, to_location):
+        return f"{to_location} is no longer empty. {LIST_AGAIN}"
+    return None
+
+
+def move_to_categories(
+    state: PlanState,
+    command: MoveToCategories,
+    ctx: CommandContext,
+    data: ImportData,
+    analysis: Analysis,
+) -> Applied:
+    """Append one manual step per listed move, in listed order (FR-52), or raise
+    `command_rejected` with the plan unchanged for the first move that breaks a rule of a
+    category move (`_move_refusal`): the part is outside its aisle's categories and not kept,
+    the from-location is its current one and not best, and the to-location is a shelf that is
+    empty, not best and in an aisle that has the part's category. Every move is judged on the
+    plan as it is before the command, so a location one move frees is never another's target.
+    The list a planner works through was made earlier (it is not remade after each move), so
+    a move need not be the one the list would suggest now: it only has to keep the rules."""
+    tables = ctx.categories
+    if tables is None:
+        raise AssertionError("move_to_categories needs the category tables in its context.")
+    twice = _twice(command.moves)
+    if twice is not None:
+        raise DomainError("command_rejected", f"{twice} is chosen twice.")
+    rules = [KeywordRule(keyword=keyword, category=category) for keyword, category in tables.rules]
+    scene = _scene(data, analysis, state, 0, rules, tables.aisle_categories)
+    outside = {row.part: row for row in scene.checked.rows}
+    taken: set[str] = set()
+    for move in command.moves:
+        refusal = _move_refusal(scene, state, outside, taken, move)
+        if refusal is not None:
+            raise DomainError("command_rejected", refusal)
+        taken.add(move.to_location)
+    new_state = append_steps(
+        state,
+        ((move.part, move.from_location, move.to_location) for move in command.moves),
+        rule="manual",
+    )
+    done = CategoryMovesDone(
+        count=len(command.moves),
+        last_move_number=new_state.steps[-1].move_number,
+        round=current_round(state),
+    )
+    return Applied(state=new_state, events=[done])
+
+
+def cancel_category_moves(
+    state: PlanState, command: CancelCategoryMoves, _ctx: CommandContext, data: ImportData
+) -> Applied:
+    """Append one manual step back (`to` → `from`) per listed move, the last listed first
+    (FR-52), or raise `command_rejected` with the plan unchanged when a part is listed twice,
+    a listed move is not an effective move of the plan any more, or the part has no stock
+    left at its to-location. In the round the move was made in, the step back removes the
+    move (FR-34); after a later run it is a new move back."""
+    twice = _twice(command.moves)
+    if twice is not None:
+        raise DomainError("command_rejected", f"{twice} is chosen twice.")
+    replayed = replay(data, state.steps)
+    standing = {(move.part, move.from_location, move.to_location) for move in replayed.moves}
+    for move in command.moves:
+        key = (move.part, move.from_location, move.to_location)
+        if key not in standing or stock_at(replayed.copy, move.part, move.to_location) <= 0:
+            raise DomainError(
+                "command_rejected",
+                f"The move of {move.part} from {move.from_location} to {move.to_location} "
+                "is no longer in the plan.",
+            )
+    new_state = append_steps(
+        state,
+        ((move.part, move.to_location, move.from_location) for move in reversed(command.moves)),
+        rule="manual",
+    )
+    cancelled = CategoryMovesCancelled(
+        count=len(command.moves),
+        last_move_number=new_state.steps[-1].move_number,
+        round=current_round(state),
+    )
+    return Applied(state=new_state, events=[cancelled])

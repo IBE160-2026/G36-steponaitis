@@ -293,6 +293,16 @@ describe("fr45 aisle categories tab", () => {
     expect(markup.indexOf(">Aisle A<")).toBeLessThan(markup.indexOf(">Aisle B<"));
   });
 
+  it("fr45_aisle_name_is_followed_by_its_categories_in_brackets", () => {
+    const markup = renderToStaticMarkup(<AisleCategoriesView view={VIEW} onChange={() => {}} />);
+    // The heading alone names the row; the brackets follow it, outside the heading.
+    expect(markup).toMatch(/<h3[^>]*>Aisle A<\/h3><span[^>]*data-aisle-summary="A"[^>]*> (?:<!-- -->)?\(Belts, Oils\)<\/span>/);
+    expect(text(aisleRow(markup, "A"))).toContain("Aisle A (Belts, Oils)");
+    // An aisle without categories has no brackets.
+    expect(markup).not.toContain('data-aisle-summary="B"');
+    expect(text(aisleRow(markup, "B"))).not.toContain("(");
+  });
+
   it("fr45_stale_category_says_no_rule_gives_it", () => {
     const a = aisleRow(renderToStaticMarkup(<AisleCategoriesView view={VIEW} onChange={() => {}} />), "A");
     const belts = a.slice(a.indexOf(">Belts<"), a.indexOf(">Oils<"));
@@ -370,6 +380,21 @@ describe("ux_dr7 categories page", () => {
     expect(markup).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Keyword rules</);
     expect(markup).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>Aisle categories</);
     expect(page("aisles")).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Aisle categories</);
+  });
+
+  it("ux_dr7_fr46_category_check_keyword_rules_and_aisle_categories_are_on_one_line", () => {
+    const markup = page("keywords");
+    const line = markup.slice(markup.indexOf("</h1>"), markup.indexOf('role="tabpanel"'));
+    const check = line.indexOf(">Category check<");
+    const rules = line.indexOf(">Keyword rules<");
+    const aisles = line.indexOf(">Aisle categories<");
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(check).toBeLessThan(rules);
+    expect(rules).toBeLessThan(aisles);
+    // The link and the tab list share one flex row: the list itself lays out as `contents`.
+    expect(line).toMatch(new RegExp(`<div class="flex flex-wrap[^"]*"><a[^>]*href="/plans/${PLAN}/categories/check"`));
+    expect(line).toMatch(/role="tablist"[^>]*class="contents"/);
+    expect(line).not.toMatch(/role="tablist"[^>]*>(?:(?!<\/div>).)*Category check/);
   });
 
   it("ux_dr7_tab_is_kept_in_the_url", () => {

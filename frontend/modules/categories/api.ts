@@ -5,6 +5,8 @@
 // the page shows only what the server confirmed (no optimistic update). A failed write throws its
 // AD-11 `ApiError` (a network failure throws `internal`). The category check (FR-46) is a plan view:
 // its query sits under `planRootKey`, so every confirmed move, undo or reset refetches it (AD-3).
+// The category moves list (FR-52) is fetched once per press of Move parts to categories and kept
+// by the page as it was made; it is never refetched behind the planner's back.
 
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -20,6 +22,10 @@ export type AisleCategories = components["schemas"]["AisleCategories"];
 export type PlanAisleCategories = components["schemas"]["PlanAisleCategories"];
 export type CategoryCheck = components["schemas"]["CategoryCheck"];
 export type CategoryCheckRow = components["schemas"]["CategoryCheckRow"];
+/** The suggested category moves and the parts that stay (FR-52), both in the check's order. */
+export type CategoryMovesView = components["schemas"]["CategoryMovesView"];
+export type CategoryMoveRow = components["schemas"]["CategoryMoveRow"];
+export type CategoryStayRow = components["schemas"]["CategoryStayRow"];
 
 /** The prefix of every categories query: rules and aisle categories are refetched together. */
 export const CATEGORIES_KEY = ["categories"] as const;
@@ -47,6 +53,21 @@ export function usePlanCategoryCheck(planId: string) {
   return useQuery({
     queryKey: planCategoryCheckKey(planId),
     queryFn: () => getJson<CategoryCheck>(`/api/plans/${encodeURIComponent(planId)}/category-check`),
+  });
+}
+
+/** Under `['plan', planId]` like the check; it has no observer, so a command never refetches it. */
+export function planCategoryMovesKey(planId: string) {
+  return [...planRootKey(planId), "category-moves"] as const;
+}
+
+/** Makes the category moves list of the plan as it is now: always a fresh GET (FR-52). A failure
+ * goes through the app's query error hook (ended session, deleted plan) and rejects. */
+export function fetchCategoryMoves(queryClient: QueryClient, planId: string): Promise<CategoryMovesView> {
+  return queryClient.fetchQuery({
+    queryKey: planCategoryMovesKey(planId),
+    queryFn: () => getJson<CategoryMovesView>(`/api/plans/${encodeURIComponent(planId)}/category-moves`),
+    staleTime: 0,
   });
 }
 

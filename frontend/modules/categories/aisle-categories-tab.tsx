@@ -1,8 +1,9 @@
 "use client";
 
 // Aisle categories tab (FR-45, Story 13.2): one row per aisle of the open plan's import (server
-// order), its categories as chips with a × to remove each, and a picker of the keyword rules'
-// categories not yet on the aisle. Each change sends the aisle's whole new list
+// order), the aisle's name with its categories in brackets ("Aisle A (Filters, Fluids)"), its
+// categories as chips with a × to remove each, and a picker of the keyword rules' categories not
+// yet on the aisle. Each change sends the aisle's whole new list
 // (PUT /api/aisle-categories/{aisle}) and shows after the refetch. A category no rule gives any
 // more stays on the aisle, marked "no keyword rule gives this category" (the server's `has_rule`).
 
@@ -18,6 +19,7 @@ import {
   addCategoryLabel,
   AISLE_CATEGORIES_NOTE,
   aisleHeading,
+  categoriesInBrackets,
   categoryPickerLabel,
   EVERY_CATEGORY_ON_AISLE,
   NO_AISLE_CATEGORIES,
@@ -96,9 +98,18 @@ export function AisleRow({
   const current = entry.categories.map((item) => item.category);
   return (
     <li aria-labelledby={headingId} className="flex flex-col gap-2 border-b border-hairline py-3 sm:flex-row sm:items-start sm:gap-4">
-      <h3 id={headingId} className="w-28 shrink-0 pt-1 type-body-strong text-ink">
-        {aisleHeading(entry.aisle)}
-      </h3>
+      {/* The heading alone names the row ("Aisle A"); its categories follow it in brackets. */}
+      <div className="shrink-0 pt-1 sm:w-64">
+        <h3 id={headingId} className="inline type-body-strong text-ink">
+          {aisleHeading(entry.aisle)}
+        </h3>
+        {current.length > 0 && (
+          <span className="type-body text-ink-secondary" data-aisle-summary={entry.aisle}>
+            {" "}
+            {categoriesInBrackets(current)}
+          </span>
+        )}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {entry.categories.length === 0 ? (
           <p className="pt-1 type-body text-ink-secondary">{NO_AISLE_CATEGORIES}</p>

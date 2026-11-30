@@ -3,9 +3,10 @@
 Rules: list, create, edit, delete and reorder. Values are normalized (`normalize_text`), checked by
 `swp.domain.categories` inside the store's write lock, and stored. The caller passes `now`; new
 ids come from uuid4 here. Aisle categories: read one aisle, replace its whole list, or read every
-aisle of a plan's import (read-only, it never writes the plan). The category check (FR-46) reads
-the plan and both tables and writes nothing. The starter categories (FR-47) come from
-`backend/settings/starter_categories.toml` and are seeded only by `bootstrap`.
+aisle of a plan's import (read-only, it never writes the plan). The category check (FR-46) and
+the category moves list (FR-52) read the plan and both tables and write nothing. The starter
+categories (FR-47) come from `backend/settings/starter_categories.toml` and are seeded only by
+`bootstrap`.
 """
 
 import logging
@@ -23,16 +24,19 @@ from swp.config import BACKEND_DIR
 from swp.domain.categories import (
     AisleCategories,
     CategoryCheck,
+    CategoryMovesView,
     KeywordRule,
     PlanAisleCategories,
     aisle_categories_view,
     aisle_category_errors,
+    build_category_moves_view,
     check,
     keyword_key,
     normalize_text,
     plan_aisle_categories_view,
     rule_errors,
 )
+from swp.domain.commands import CategoryTables
 from swp.domain.errors import DomainError, FieldError
 from swp.domain.ordering import aisle_order
 from swp.store import aisle_categories as aisle_store
@@ -239,6 +243,29 @@ def category_check(plan_id: uuid.UUID) -> CategoryCheck:
         plan.version,
         _domain_rules(),
         aisle_store.list_all(),
+    )
+
+
+def category_moves(plan_id: uuid.UUID) -> CategoryMovesView:
+    """The suggested category moves of the plan as it is now (FR-52): one replay, read-only;
+    raise `plan_not_found` for an unknown id."""
+    plan = require(plan_id)
+    return build_category_moves_view(
+        plan.imported.data,
+        plan.analysis,
+        plan.state,
+        plan.version,
+        _domain_rules(),
+        aisle_store.list_all(),
+    )
+
+
+def category_tables() -> CategoryTables:
+    """Both category tables as the command service hands them to `move_to_categories`
+    (FR-52)."""
+    return CategoryTables(
+        rules=[(rule.keyword, rule.category) for rule in store.list_rules()],
+        aisle_categories=aisle_store.list_all(),
     )
 
 

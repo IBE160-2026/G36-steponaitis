@@ -120,6 +120,7 @@ PRD glossary terms (§3) and IDs (FR-n, NFR-n, UJ-n, AD-n) are used verbatim. Wh
 - FR-45 `[S2]`: The planner can assign one or more categories to each aisle; aisle categories are global.
 - FR-46 `[S2]`: Category check lists every part whose category is not assigned to its current aisle in the planning copy; parts without a category and aisles without categories are not checked; deterministic; recommendations don't use categories.
 - FR-47 `[S2]`: The demo setup ships starter keyword rules and aisle categories so the check runs on the demo data via the README without manual setup.
+- FR-52 `[S2]`: From the category check, **Move parts to categories** lists a move for each part the check lists, to the first empty location, not best, of an aisle that has the part's category; a part in a best location or kept in place gets none, and parts without a move are listed with the reason. The planner applies, skips or cancels the moves one by one or all at once; applied moves are manual moves; the list is made on request and not stored (added 2026-11-30).
 
 **4.14 Location labels (stage 2)**
 
@@ -162,7 +163,7 @@ From `ARCHITECTURE-SPINE.md` (AD-1 to AD-20, conventions, stack, structural seed
 - AD-3: Server-authoritative plan state. Frontend never computes rules, planning copy, occupancy, outdated status, before/after, move-list order, wall layout, search or move effects. Every plan view carries `version`; after each command the client refetches every `['plan', planId]` query and renders only version-consistent sets (≤2 refetches). Import-scoped data under `['import', importId]` is immutable-cached. `GET /api/plans/{id}` is the plan summary (plate data, step check states and counts, `apply_all_count`, `undo_preview`, current round). `GET /api/plans/{id}/moves/preview` returns `{allowed, refusal_message?, effect}` without writing. `GET /api/plans/{id}/search?q=` (casefold, AD-14 order). No cross-request cache; one `replay` per request.
 - AD-4: Plan row = id, name, `import_id` (FK `ON DELETE RESTRICT`), created/last-edited by/at, `version`, plus JSON `analysis` (settings snapshot, period, classes, pick groups) and `state` (`PlanState`: best marks as values, keep marks, runs, step log, `next_move_number`, `recent_commands` last 50). `current_round` derived. Import row = `uploaded_at`, `data_as_of` (newest date over all transaction rows), normalized `data` (locations, merged inventory incl. zero-stock, parts with first non-blank description, reduced transactions); frozen; file bytes never stored. `app.plans.create(import, settings)` is the only creation path (FR-1 and FR-2), always recomputing analysis from `analysis.toml`. Each JSON doc carries `schema_version`, with pure upcasters in `domain/state_migrations.py` and a fixture per version; GET never saves. Delete and FR-2 create lock the import row; the import is deleted with its last plan.
 - AD-5: Moves are an append-only step log (move number, part, from, to, rule, round, recommendation id, `swap_id`). Planning copy, effective moves (FR-34) and current locations always come from `domain.planning.replay(import, steps)`, never stored. Round invariant asserted in `domain.apply`. `run_baseline` = replay of steps with round < k. Undo deletes the last step and carries `expected_move_number`; `undo_preview` is `{move_number, part, from, to, effect: reverts_move | splits_combined_move | restores_removed_move}`. Reset deletes all steps and runs, resets `next_move_number` to 1, keeps marks.
-- AD-6: Every change is one idempotent, serialized command via `POST /api/plans/{id}/commands` `{command_id, base_version, type, …}`. Closed type list: `set_best_mark`, `remove_best_mark`, `set_best_marks`, `remove_best_marks`, `clear_best_marks`, `set_keep`, `remove_keep`, `run`, `apply`, `apply_all`, `apply_other_location`, `manual_move`, `move_parts`, `put_together`, `swap`, `undo`, `reset`. Response `{version, events[]}` with a closed event union. Repeated `command_id` returns the stored result; no-ops return 200 with no events and no version bump. Optimistic `UPDATE … WHERE version=` with up to 3 retries; SQLite `BEGIN IMMEDIATE`. `base_version` recorded, not enforced. Apply all = one fold, one transaction, one version bump. Only other writes: `POST /api/plans` (multipart, not idempotent, submit disabled in flight) and `DELETE /api/plans/{id}`.
+- AD-6: Every change is one idempotent, serialized command via `POST /api/plans/{id}/commands` `{command_id, base_version, type, …}`. Closed type list: `set_best_mark`, `remove_best_mark`, `set_best_marks`, `remove_best_marks`, `clear_best_marks`, `set_keep`, `remove_keep`, `run`, `apply`, `apply_all`, `apply_other_location`, `manual_move`, `move_parts`, `put_together`, `swap`, `move_to_categories`, `cancel_category_moves`, `undo`, `reset`. Response `{version, events[]}` with a closed event union. Repeated `command_id` returns the stored result; no-ops return 200 with no events and no version bump. Optimistic `UPDATE … WHERE version=` with up to 3 retries; SQLite `BEGIN IMMEDIATE`. `base_version` recorded, not enforced. Apply all = one fold, one transaction, one version bump. Only other writes: `POST /api/plans` (multipart, not idempotent, submit disabled in flight) and `DELETE /api/plans/{id}`.
 - AD-7: Recommendation `id = "<run_id>:<n>"`, `number = n` in AD-14 order, never renumbered; "no space" keyed by `(run_id, part)`. Stored status only `open` / `outdated(cause)`; `applied` derived from the step log; `moved_back` derived. Revalidate order: `moved`, `filled` (records location and move number), `marks`, `partner_aisle`. Undo of a step older than the latest run outdates every open recommendation and the undone step's one; undo of a step made after the latest run reopens what that step outdated (`outdated.step`) and outdates nothing (changed 2026-11-29). A run deletes unreferenced earlier recommendations and "no space" entries, keeps run metadata. Kept-in-place recommendations show under Kept in place, not applicable. `domain.recommendations.other_locations` is the only FR-31 implementation.
 
 **Import**
@@ -349,6 +350,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 | FR-48 | Epic 14 | Location labels (stage 2) |
 | FR-50 | Epic 9 | Demo version |
 | FR-51 | Epic 12 | Drag to move or swap |
+| FR-52 | Epic 13 | Category moves (stage 2) |
 
 ## Epic Design: Vertical Slices with a Shared Kernel
 
@@ -439,8 +441,8 @@ The planner drags a part on the wall to an empty location, or onto an occupied o
 **Slice:** commands `move_parts`/`put_together`/`swap` (AD-16), `modules/locations/drag` · **UX-DRs:** 50
 
 ### Epic 13: Category check `[S2]`
-The planner maintains keyword rules and aisle categories and sees every part sitting in an aisle that is not meant for its category. Starter rules for the demo data are included.
-**FRs covered:** FR-43, FR-44, FR-45, FR-46, FR-47
+The planner maintains keyword rules and aisle categories and sees every part sitting in an aisle that is not meant for its category. Starter rules for the demo data are included. From the check, the planner can have moves to the right aisles suggested and apply, skip or cancel them (FR-52, added 2026-11-30).
+**FRs covered:** FR-43, FR-44, FR-45, FR-46, FR-47, FR-52
 
 ### Epic 14: Location labels with QR codes `[S2]`
 The planner prints a label for every part stocked in an aisle, with a scannable QR code of the part number, at the location the plan puts the part (decided 2026-11-28).
@@ -2568,7 +2570,8 @@ So that the check follows how my warehouse is actually laid out.
 
 **Given** the launcher
 **When** the stage 2 slot **CAT** is opened
-**Then** it is now active (no "Coming in stage 2"), and opens the Categories page (`modules/categories`) with two tabs: Keyword rules and Aisle categories (UX-DR7).
+**Then** it is now active (no "Coming in stage 2"), and opens the Categories page (`modules/categories`) with two tabs: Keyword rules and Aisle categories (UX-DR7)
+**And** the link **Category check** stands first on the same line as the two tabs, so all three are on one line; the Category check page has the same line as three links, with Category check marked as the current page (user request 2026-11-30).
 
 **Given** the Keyword rules tab
 **When** I add, edit, delete or reorder a rule
@@ -2577,7 +2580,7 @@ So that the check follows how my warehouse is actually laid out.
 **Given** aisle categories
 **When** this story adds them
 **Then** an expand-only migration creates `aisle_categories` (`aisle`, `category`, unique together), `GET/PUT /api/aisle-categories/{aisle}` sets the full category list of one aisle, and aisles are matched by their Aisle text, so the assignment applies to every plan with that aisle (FR-45)
-**And** the Aisle categories tab lists the aisles of the open plan's import, each with its categories as removable chips and a picker of the categories that exist in the keyword rules; it reads them from `GET /api/plans/{plan_id}/aisle-categories` (every aisle of the plan's import with its categories, plus the rule categories to pick from), which writes nothing.
+**And** the Aisle categories tab lists the aisles of the open plan's import, each named with its categories in brackets after the name ("Aisle A (Filters, Fluids)"; just "Aisle A" when it has none; user request 2026-11-30), with its categories as removable chips and a picker of the categories that exist in the keyword rules; it reads them from `GET /api/plans/{plan_id}/aisle-categories` (every aisle of the plan's import with its categories, plus the rule categories to pick from), which writes nothing.
 
 **Given** a category used by an aisle but no longer by any rule
 **When** the tab renders
@@ -2604,6 +2607,37 @@ So that I find parts put away in aisles meant for other kinds of parts.
 **When** it renders
 **Then** it shows the list as a data table with counts ("12 parts outside their aisle's categories · 4 aisles without categories"), each part opens the part panel, and an empty result says "Every checked part is in an aisle meant for its category." (UX-DR18, UX-DR24, UX-DR56)
 **And** it updates after every move, undo and reset, like the other plan views.
+
+Added 2026-11-30 (FR-52, user request), built in the same slice:
+
+**Given** a plan, the keyword rules and the aisle categories
+**When** `GET /api/plans/{id}/category-moves` is called
+**Then** it runs one `replay` and returns, in the check's order, a suggested move for each part of the check: from its current location to the first empty location, not best and not virtual, of the aisles that have the part's category (aisles in `aisle_order`, locations in `location_order`), each location suggested to one part only, with the to-aisle's categories (FR-52, AD-3, AD-14)
+**And** a part that is kept in place, in a best location, without an aisle for its category, or without a free location gets no move and is returned with that cause; the view writes nothing and is deterministic.
+
+**Given** the command `move_to_categories` with a list of `{part, from, to}`
+**When** it is sent
+**Then** every move is judged on the plan as it is before the command: the part is in the check and not kept, `from` is its current location and not best, `to` is a shelf that is empty, not best and in an aisle that has the part's category, and no part or to-location is listed twice; one failing move rejects the whole command with its sentence and nothing is saved (AD-6, AD-7)
+**And** an accepted command appends one manual step per move in the current round and answers with one `category_moves_done{count, last_move_number, round}`; `revalidate` then outdates open recommendations as for any manual move (FR-29).
+
+**Given** the command `cancel_category_moves` with the moves as they were made
+**When** it is sent
+**Then** each listed move must still be an effective move of the plan with stock at its to-location, and gets one manual step back to its from-location (the last listed first), which removes the move in the round it was made in (FR-34); the answer is one `category_moves_cancelled{count, last_move_number, round}`; all or nothing.
+
+**Given** the Category check page
+**When** I press **Move parts to categories**
+**Then** the list takes the place of the check's table: a count line ("416 moves · 0 applied · 0 skipped · 939 parts stay"), one row per move with part, description, category, From, To, the to-aisle with its categories ("Aisle H (Lighting, Wheels)") and **Apply** and **Skip**; under it **Parts that stay** with the reason per part; **Close the list** brings the table back (FR-52, UX-DR18)
+**And** the list is kept as it was made: it is not remade after a move, and pressing the button again makes a new one.
+
+**Given** a row of the list
+**When** I press **Apply**, **Skip** or **Cancel**
+**Then** Apply sends the move and the row says "Applied" after the server confirms, with a toast "Moved 9723950 A-01-01-01 → H-01-01-02 (Manual, round 0)" and **Undo**; Skip marks the row "Skipped" without changing the plan; Cancel takes back what was decided for the row (an applied move goes back with a toast "Moved 9723950 back to A-01-01-01", a skipped row is open again)
+**And** Apply, Skip and Cancel each keep their own place in the row, so a second click in the same spot never undoes the first; after a keyboard press the focus moves to the row's next button (NFR-10).
+
+**Given** the list's header
+**When** I press **Apply all (n)**, **Skip all (n)** or **Cancel all (n)**
+**Then** Apply all asks first (Cancel focused) and then makes every open move as one change with the toast "Moved 12 parts to aisles that have their category (Manual, round 0)"; Skip all marks every open row skipped; Cancel all takes every applied move back as one change (after a confirm with **Keep the changes** and **Move them back**) and puts every skipped row back on the list (UX-DR16)
+**And** a row whose part is back at its from-location outside its aisle's categories is open again whatever was decided (an Undo elsewhere), and an undecided row whose part is no longer there reads "Changed since the list was made" and has no buttons.
 
 ### Story 13.4: Starter categories for the demo data
 

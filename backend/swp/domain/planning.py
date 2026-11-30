@@ -8,7 +8,7 @@ the step log to the planning copy, the effective moves and each part's current l
 (AD-5, FR-33, FR-34, FR-36); none of its results are stored.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
@@ -441,6 +441,31 @@ def append_step(
     )
     return state.model_copy(
         update={"steps": [*state.steps, step], "next_move_number": state.next_move_number + 1}
+    )
+
+
+def append_steps(
+    state: PlanState, moves: Iterable[tuple[str, str, str]], *, rule: Rule
+) -> PlanState:
+    """A new state with one step per (part, from-location, to-location) appended in order, in
+    the current round under the next move numbers: `append_step` for many steps in one pass
+    (a command of thousands of moves must not copy the log once per step)."""
+    round_now = current_round(state)
+    steps = list(state.steps)
+    for part, from_location, to_location in moves:
+        steps.append(
+            Step(
+                move_number=state.next_move_number + len(steps) - len(state.steps),
+                part=part,
+                from_location=from_location,
+                to_location=to_location,
+                rule=rule,
+                round=round_now,
+            )
+        )
+    added = len(steps) - len(state.steps)
+    return state.model_copy(
+        update={"steps": steps, "next_move_number": state.next_move_number + added}
     )
 
 

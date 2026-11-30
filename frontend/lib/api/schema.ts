@@ -267,6 +267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plans/{plan_id}/category-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Category Moves */
+        get: operations["get_category_moves_api_plans__plan_id__category_moves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plans/{plan_id}/commands": {
         parameters: {
             query?: never;
@@ -785,6 +802,27 @@ export interface components {
             transactions?: string | null;
         };
         /**
+         * CancelCategoryMoves
+         * @description Take back category moves as one change (FR-52): each listed move, as it was made
+         *     (`from` → `to`) and still in the plan, moves the part back to `from`. All or nothing.
+         */
+        CancelCategoryMoves: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Moves */
+            moves: components["schemas"]["CategoryMove"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "cancel_category_moves";
+        };
+        /**
          * CategoryCheck
          * @description The category check of the plan as it is now (FR-46, AD-3).
          */
@@ -807,6 +845,105 @@ export interface components {
             aisle_categories: string[];
             /** Category */
             category: string;
+            current_location: components["schemas"]["LocationRef"];
+            /** Description */
+            description: string;
+            /** Part */
+            part: string;
+        };
+        /**
+         * CategoryMove
+         * @description One move of a category command: all of `part`'s stock at `from` to `to` (FR-52).
+         */
+        CategoryMove: {
+            /** From */
+            from: string;
+            /** Part */
+            part: string;
+            /** To */
+            to: string;
+        };
+        /**
+         * CategoryMoveRow
+         * @description A suggested category move (FR-52): all of `part`'s stock at its current location to an
+         *     empty location, not best, in an aisle that has the part's category.
+         */
+        CategoryMoveRow: {
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            from_location: components["schemas"]["LocationRef"];
+            /** Part */
+            part: string;
+            /** To Aisle Categories */
+            to_aisle_categories: string[];
+            to_location: components["schemas"]["LocationRef"];
+        };
+        /**
+         * CategoryMovesCancelled
+         * @description `count` moves were taken back, each as one manual step back to its from-location
+         *     (FR-52). `last_move_number` is the move number of the last step; `round` is their round.
+         */
+        CategoryMovesCancelled: {
+            /** Count */
+            count: number;
+            /** Last Move Number */
+            last_move_number: number;
+            /** Round */
+            round: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "category_moves_cancelled";
+        };
+        /**
+         * CategoryMovesDone
+         * @description `count` parts were moved to an aisle meant for their category, each as one manual step
+         *     (FR-52). `last_move_number` is the move number of the last step; `round` is their round.
+         */
+        CategoryMovesDone: {
+            /** Count */
+            count: number;
+            /** Last Move Number */
+            last_move_number: number;
+            /** Round */
+            round: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "category_moves_done";
+        };
+        /**
+         * CategoryMovesView
+         * @description The suggested category moves of the plan as it is now and the parts that stay, both in
+         *     the category check's order (FR-52, AD-3).
+         */
+        CategoryMovesView: {
+            /** Moves */
+            moves: components["schemas"]["CategoryMoveRow"][];
+            /** Stays */
+            stays: components["schemas"]["CategoryStayRow"][];
+            /** Version */
+            version: number;
+        };
+        /**
+         * CategoryStayRow
+         * @description A part of the check with no suggested move, and why. `aisles` are the import's aisles
+         *     that have the part's category, in aisle order (empty for `no_aisle`).
+         */
+        CategoryStayRow: {
+            /** Aisles */
+            aisles: string[];
+            /** Category */
+            category: string;
+            /**
+             * Cause
+             * @enum {string}
+             */
+            cause: "kept" | "best_location" | "no_aisle" | "no_space";
             current_location: components["schemas"]["LocationRef"];
             /** Description */
             description: string;
@@ -893,7 +1030,7 @@ export interface components {
          */
         CommandResult: {
             /** Events */
-            events: (components["schemas"]["MarkSet"] | components["schemas"]["MarkRemoved"] | components["schemas"]["MoveMade"] | components["schemas"]["MovesCombined"] | components["schemas"]["MoveRemoved"] | components["schemas"]["SwapMade"] | components["schemas"]["RunDone"] | components["schemas"]["RecommendationsOutdated"] | components["schemas"]["ApplyAllDone"] | components["schemas"]["KeepSet"] | components["schemas"]["KeepRemoved"] | components["schemas"]["StepUndone"] | components["schemas"]["PlanReset"])[];
+            events: (components["schemas"]["MarkSet"] | components["schemas"]["MarkRemoved"] | components["schemas"]["MoveMade"] | components["schemas"]["MovesCombined"] | components["schemas"]["MoveRemoved"] | components["schemas"]["SwapMade"] | components["schemas"]["CategoryMovesDone"] | components["schemas"]["CategoryMovesCancelled"] | components["schemas"]["RunDone"] | components["schemas"]["RecommendationsOutdated"] | components["schemas"]["ApplyAllDone"] | components["schemas"]["KeepSet"] | components["schemas"]["KeepRemoved"] | components["schemas"]["StepUndone"] | components["schemas"]["PlanReset"])[];
             /** Version */
             version: number;
         };
@@ -1389,6 +1526,29 @@ export interface components {
              * @enum {string}
              */
             type: "move_removed";
+        };
+        /**
+         * MoveToCategories
+         * @description Make category moves as one change (FR-52). Each move takes a part that is outside its
+         *     aisle's categories from its current location to an empty location that is not best, in an
+         *     aisle meant for the part's category; it never takes a part out of a best location or a
+         *     kept part. All or nothing: one move that breaks a rule rejects the whole command.
+         */
+        MoveToCategories: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Moves */
+            moves: components["schemas"]["CategoryMove"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "move_to_categories";
         };
         /**
          * MovesCombined
@@ -3494,6 +3654,55 @@ export interface operations {
             };
         };
     };
+    get_category_moves_api_plans__plan_id__category_moves_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryMovesView"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     post_command_api_plans__plan_id__commands_post: {
         parameters: {
             query?: never;
@@ -3505,7 +3714,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ClearBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
+                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ClearBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["MoveToCategories"] | components["schemas"]["CancelCategoryMoves"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
             };
         };
         responses: {
