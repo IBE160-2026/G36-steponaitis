@@ -43,5 +43,9 @@ Verifisert:
 - Panelet, menyen og dialogen er sett på skjermbilder fra Chromium.
 - Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo). CI er ikke sjekket etter pushen.
 
+**CI (kl. 18:58):** Justas ba meg sjekke CI. Kjøring 46476110000 (`7480b96`) er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend (OpenAPI-diff, ESLint, typecheck, Vitest) og Playwright i Chromium. Kjøring 46476134254 (`9e44542`, samme kode pluss loggen) var ikke ferdig da dette ble skrevet: frontend og Python var grønne, `tests/app` på Postgres og Playwright gikk fortsatt.
+
+**Bekreftet av Justas (kl. 18:58):** Justas prøvde Reset selv og skrev «all works fine».
+
 ### Åpne punkter
 Ingen.
