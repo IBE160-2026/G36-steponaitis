@@ -78,7 +78,7 @@ Justas ba meg løse de åpne punktene («solve issues»). Jeg tolket det som de 
 - Kjøre alle portene på nytt, siden kjernen i domenet er endret.
 
 ### Resultat
-Ikke committet (Justas har ikke bedt om commit av disse endringene): `backend/swp/domain/planning.py`, `backend/tests/domain/test_replay.py` og `frontend/e2e/user-journeys.spec.ts`.
+Commit `94b6096` (`backend/swp/domain/planning.py`, `backend/tests/domain/test_replay.py` og `frontend/e2e/user-journeys.spec.ts`), pushet til `main`; se nederst i Resultat.
 
 **WebKit-feilen (`user-journeys.spec.ts:649`, uj5):**
 - Gjenskapt: 12 gjentakelser av testen i WebKit med 6 arbeidere ga 2 feil der New Plan fikk tomme filer («can't be read as .xlsx or .csv»).
@@ -99,6 +99,8 @@ Verifisert:
 - `npm run test:py`: 1 343 bestått, 2 hoppet over som før. `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` rene.
 - `npm run e2e` (chromium, firefox, msedge, webkit): 636 bestått, 0 feilet, 0 flaky, 0 hoppet over (26,5 min), i første kjøring.
 - Ikke kjørt: `npm run test:web` (ingen endring i appens frontend, bare i en e2e-test) og `npm run e2e:production`. CI er ikke kjørt: endringene er ikke pushet.
+
+**Commit og push (kl. 22:24):** Justas ba meg committe og pushe. `94b6096` «perf(replay): fold the step log in linear time; test(e2e): the demo journey uploads unrouted in WebKit» er pushet til `main` (`0cfd35c..94b6096`), sammen med loggcommiten.
 
 ### Åpne punkter
 - uj5 (`user-journeys.spec.ts:649`) feilet på Demo version og på Log out da 12 kopier av testen logget inn som `demo` samtidig i WebKit. Porten kjører aldri så mange samtidig, og feilene er ikke sett i en vanlig kjøring; ikke undersøkt om innloggingsstrupingen eller belastningen er årsaken.
