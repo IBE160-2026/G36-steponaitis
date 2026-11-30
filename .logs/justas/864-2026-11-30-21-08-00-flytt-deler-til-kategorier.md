@@ -59,7 +59,9 @@ Verifisert:
 
 **Bekreftet av Justas (kl. 21:19):** Justas bekreftet tolkningene: en del som står i en beste lokasjon flyttes aldri, og ingen del flyttes inn i en beste lokasjon; deler som er kept in place blir stående; Cancel tar tilbake en avgjørelse på raden; brukte flytt er manuelle flytt; lista lages én gang per trykk. Punktet er lukket i `issues.md`, og PRD-ens `.memlog.md` sier nå at tolkningene er bekreftet. Plasseringen av gangnavnene (Aisle categories-fanen og lista) ble ikke kommentert.
 
-**Commit og push (kl. 21:20):** Justas ba meg committe og pushe. `45c5a81` «feat(categories): Move parts to categories on the Category check, and one line for the Categories pages» er pushet til `main` (`24dd292..45c5a81`), sammen med de to loggcommitene. CI var ikke ferdig da dette ble skrevet.
+**Commit og push (kl. 21:20):** Justas ba meg committe og pushe. `45c5a81` «feat(categories): Move parts to categories on the Category check, and one line for the Categories pages» er pushet til `main` (`24dd292..45c5a81`), sammen med de to loggcommitene.
+
+**CI (kl. 21:40):** kjøring 46505087591 (`45c5a81`) og 46505113664 (`d871aec`, med loggen) er grønne i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend (OpenAPI-diff, ESLint, typecheck, Vitest) og Playwright i Chromium.
 
 ### Åpne punkter
 - `user-journeys.spec.ts:649` (uj5, WebKit) feilet én gang i full e2e-port: New Plan fikk tomme filer. Samme Playwright-WebKit-oppførsel som i `new-plan.spec.ts:38` (logg 867): en multipart-forespørsel sendes videre med tomme filer når `page.route` er i bruk, her fra `turnDemoOn`. Avgjør om testen skal skjermes i webkit-prosjektet.
