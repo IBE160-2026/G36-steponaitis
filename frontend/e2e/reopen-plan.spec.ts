@@ -17,10 +17,17 @@ async function command(request: APIRequestContext, planId: string, body: Record<
 }
 
 /** From any page: the product link to the saved-plans list, then the plan's row. */
+/**
+ * Back to the saved-plans list and into the plan again. The list is drawn at once from the plans
+ * the toolbar already read and is then read again; plans other tests make meanwhile move the rows
+ * down under a pointer. A press and a release that land on two rows open nothing, and a press on
+ * the moved list opens another plan. So the row is opened with `Enter`, which follows the row
+ * wherever it moves; `saved-plans.spec.ts` covers opening a row with a click.
+ */
 async function reopenFromList(page: Page, name: string) {
   await page.getByRole("link", { name: "Smart Warehouse Planner" }).click();
   await expect(page).toHaveURL(/\/plans$/);
-  await page.getByRole("main").getByRole("table", { name: "Saved plans" }).getByRole("row", { name }).click();
+  await page.getByRole("main").getByRole("table", { name: "Saved plans" }).getByRole("row", { name }).press("Enter");
 }
 
 test.describe("uj3 reopen a plan", () => {
