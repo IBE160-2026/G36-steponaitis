@@ -208,3 +208,41 @@ Commit `68a695c` (22 filer), pushet til `main`; se nederst i Resultat.
 ### Åpne punkter
 - Lokasjoner som holder flere deler: planen kan da, sjelden, flytte én del mindre enn det som er mulig (målt 11 av 1 500 svært trange tilfeldige lagre mot uttømmende søk). Demodataene har ingen slike lokasjoner. Avgjør om det skal følges opp når ekte data viser hvor vanlig delte lokasjoner er.
 - Ingen andre nye. Run recommendations trenger fortsatt flere kjøringer (3 på demodataene); det er besluttet av Justas og ikke et åpent punkt. De 16 retro-punktene i `sprint-status.yaml` er ikke rørt (neste er punkt 39).
+
+## 2026-12-01 kl. 23:39 — Justas
+
+### Oppgave
+Justas svarte på det åpne punktet om lokasjoner med flere deler: «if there are multiple parts in one location, skip that location.»
+
+### Plan
+- La Move parts to categories la en lokasjon som holder flere deler være: delene der får ingen flytt, og ingen flytt går inn dit.
+- Vise grunnen under Parts that stay, og la kommandoen avslå et slikt flytt, slik at lista og kommandoen dømmer likt.
+- Forenkle planleggeren, som da kan anta at hver kandidat står alene i sin lokasjon, og vise at planen er eksakt.
+- Oppdatere tester og dokumenter, og kjøre alle portene.
+
+### Resultat
+Endringene er ikke committet (Justas har ikke bedt om commit for denne delen).
+
+**Oppførsel nå:**
+- En del som deler lokasjon med en annen del, får ingen flytt og står under Parts that stay med grunnen «Shares its location with another part» (ny årsak `shared_location`).
+- Ingen flytt går inn i en slik lokasjon (den er aldri tom, og tømmes aldri av lista).
+- `move_to_categories` avslår et flytt ut av en delt lokasjon: «P1 shares A-01 with another part and stays there.»
+- En dels andre beholdning i en lokasjon teller som en del der.
+- Demodataene er uendret, for ingen lokasjon der holder to deler: ett trykk gir fortsatt 1 329 flytt, og 26 deler står.
+
+**Det åpne punktet er lukket.** Lista flytter nå alltid så mange deler som kan flyttes: planen er lik uttømmende søk i alle 3 000 tilfeldige, trange lagre i testen, også de med delte lokasjoner. Forsøkene og rundene planleggeren hadde for delte lokasjoner, er fjernet.
+
+**Kode:** `backend/swp/domain/categories.py` (`StayCause`, `_Scene.held`, `_fixed_cause`, `_move_refusal`), `backend/swp/domain/category_plan.py` (forenklet), `backend/swp/domain/commands.py` (docstring), `frontend/lib/copy` (årsakstekst og notatet over lista), `frontend/lib/api/schema.ts` regenerert.
+
+**Tester:** `test_fr52_a_location_that_holds_several_parts_is_left_alone` i `test_category_moves.py` (erstatter testen om delt lokasjon fra tidligere i dag); `test_category_plan.py`: sammenligningen med uttømmende søk gjelder nå alle 3 000 lagre, og en ny test viser at planen holder reglene også om en kandidat mot regelen ikke står alene; `frontend/tests/category-moves.test.tsx` har den nye årsaken.
+
+**Dokumenter:** PRD FR-52 og §10 med `.memlog.md`; `ARCHITECTURE-SPINE.md` (AD-6) med `.memlog.md`; `epics.md`; `epic-13-context.md`; `README.md` (demosteg 12).
+
+**Verifisert:**
+- `npm run test:py`: 1 364 bestått, 2 hoppet over som før. `npm run test:web`: 873 bestått.
+- `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` er rene.
+- `npm run e2e` (chromium, firefox, msedge, webkit): 656 bestått, 0 feilet, 0 flaky, 0 hoppet over (23,6 min), i første kjøring.
+- Ikke kjørt: `npm run e2e:production`. CI er ikke kjørt: ingenting av dette er pushet.
+
+### Åpne punkter
+- Justas bekrefter lesningen av «skip that location»: delene i en delt lokasjon blir stående **og** ingen del flyttes inn dit, og en dels andre beholdning i en lokasjon teller som en del der.
