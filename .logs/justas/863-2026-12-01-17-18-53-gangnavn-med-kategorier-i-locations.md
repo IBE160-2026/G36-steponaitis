@@ -46,6 +46,16 @@ Verifisert:
 - Hele e2e-porten (`npm run e2e`, fire nettlesere) var ikke ferdig da det ble pushet: 87 tester bestått og ingen feilet på det tidspunktet. Se åpent punkt.
 - Ikke kjørt: `npm run test:py` og Python-lint (ingen endring i backend), `npm run e2e:production`.
 
+**Kategorier på gangfanene også (kl. 17:30):** Justas spurte hva «gangfane» er (fanene A–I øverst i Locations og Best locations) og ba så om kategoriene der også («add the categories to the tabs too»). Commit `735f3b7` «feat(locations): the aisle tabs list the aisle's categories» (13 filer), pushet til `main` (`77065f7..735f3b7`) etter at Justas ba om «commit and push».
+- Hver gangfane har en tredje linje med gangens kategorier («Filters, Fluids») under antall flytt, i begge stegene. En gang uten kategorier har ingen linje.
+- En fane er minst 58 px høy i stedet for nøyaktig 58 px. En lang liste brytes inne i fanen (112 px bred), og fanene i en rad er like høye.
+- På 1440 px bredde får de ni fanene i demodataene fortsatt plass på én rad. På 1280 px går den siste fanen (I) ned på en ny rad.
+- Kode: `components/common/wall/aisle-tabs.tsx` (ny prop `aisleCategories`), sendt inn fra `locations-wall.tsx` og `marking-wall.tsx`; `aisleCardCategories` i `lib/copy` heter nå `aisleCategoriesLine` og brukes av både fane og kort.
+- Tester: ny `fr45_fr42_an_aisle_tab_lists_the_aisles_categories` (`best-locations-wall.test.tsx`); `aisle-names.spec.ts` sjekker fanene i begge stegene, at ingenting kuttes og at fanene i en rad er like høye.
+- Dokumenter: `EXPERIENCE.md` (komponenttabellen og One aisle) og `.memlog.md`, PRD-ens `.memlog.md`, `epics.md`, `epic-13-context.md`.
+- Verifisert: `npm run test:web` 865 bestått; `npm run lint`, `npm run typecheck` og `npm run trace` rene; `aisle-names.spec.ts` består i Chromium; fanene er sett på skjermbilder i 1440 og 1280 px. Én av mine egne nye testpåstander var feil skrevet og ble rettet før commit.
+- Den første fulle e2e-kjøringen ble stoppet av meg på 246 bestått og 0 feilet, fordi den ikke dekket fanene. En ny full kjøring på den endelige koden gikk fortsatt da det ble pushet (23 bestått, 0 feilet på det tidspunktet). Se åpent punkt.
+- Plasseringen av gangnavnene: Justas ba bare om fanene i tillegg. Jeg leser det som at resten av plasseringen er godtatt (min tolkning), og punktet er lukket i `issues.md`.
+
 ### Åpne punkter
-- Justas bekrefter plasseringen av gangnavnene: overskriften over veggen, kortene i Whole warehouse, linjene og gangfilteret i listene. Gangfanene viser fortsatt bare bokstaven; si fra hvis kategoriene skal stå der også.
-- Hele e2e-porten (fire nettlesere) og CI for `a1d5045` var ikke ferdige da det ble pushet; resultatet må kontrolleres.
+- Hele e2e-porten (fire nettlesere) på den endelige koden (`735f3b7`) og CI for `a1d5045` og `735f3b7` var ikke ferdige da det ble pushet; resultatet må kontrolleres.
