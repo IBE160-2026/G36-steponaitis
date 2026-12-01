@@ -149,3 +149,62 @@ Verifisert:
 
 ### Åpne punkter
 - Ingen nye. Disse står fortsatt åpne i `issues.md` og trenger et menneske eller er noe å følge med på: tidsgrensen på 3 s for låser på Postgres (følg med), de to øyekontrollene av utskrift i Firefox (Story 8.4), og at noen andre kjører README-flyten før innlevering (SM-2). 16 retro-punkter gjenstår, ett per økt; neste er punkt 39.
+
+## 2026-12-01 kl. 22:52 — Justas
+
+### Oppgave
+Justas ba om at **Move parts to categories** på Category check flytter alle delene på lista til riktige ganger med ett trykk («goal is to manage it with 1 run»), med så mye innsats som mulig, og at samme mål skulle gjelde **Run recommendations**. Senere i økten ba han om «commit and push».
+
+### Plan
+- Måle på demodataene hvor mange trykk og kjøringer som trengs i dag, og finne årsaken.
+- Planlegge lista som én helhet: også lokasjoner som andre rader på samme liste frigjør, og bytte av plass i fulle ganger.
+- La kommandoen dømme om en til-lokasjon er tom på resultatet av hele kommandoen, og la siden håndtere rader som venter på hverandre.
+- Oppdatere tester og dokumenter, og kjøre alle portene.
+- Run recommendations: spørre Justas før noe endres, fordi det snur regler han har besluttet i PRD (FR-25, FR-26, FR-27) og krever at fasiten (`data/answer-key/expected.json`) skrives om for hånd, noe `AGENTS.md` forbyr uten hans ord.
+
+### Resultat
+Commit `68a695c` (22 filer), pushet til `main`; se nederst i Resultat.
+
+**Målt før endringen (demodata, ingen beste lokasjoner):**
+- Move parts to categories trengte 5 trykk (416, 298, 279, 236 og 100 flytt) og lot 26 deler stå.
+- Run recommendations trenger 3 kjøringer (186, 44 og 4 anbefalinger, med gang A som beste).
+- Årsaken er den samme: en liste tilbyr bare lokasjoner som er tomme når den lages, aldri en som en annen rad på samme liste frigjør.
+
+**Oppførsel nå (Move parts to categories):**
+- Ett trykk gir 1 329 av 1 355 deler. En ny liste etter Apply all har ingen flytt.
+- De 26 som står, har ikke plass: gang C har 228 deler ment for seg og 222 lokasjoner, gang D har 231 og 222, og noen lokasjoner der holdes av delers andre beholdning.
+- Med gang A som beste: 1 056 flytt, 156 deler står i en beste lokasjon og 143 har ikke plass. Regelen om beste lokasjoner er uendret (bekreftet 2026-11-30).
+- De første radene er de samme som før (flytt inn i lokasjoner som er tomme nå, i sjekkens rekkefølge). Deretter kommer flytt inn i lokasjonene de første forlater, og så videre. Største ventedybde på demodataene er 4, og ingen deler må bytte plass der.
+- En rad som venter, viser «after <del>» under til-lokasjonen. **Apply** på raden tar med de åpne radene den venter på, som én endring. **Cancel** på en brukt rad tar med de brukte radene som fulgte etter den. En rad bak en hoppet-over rad kan ikke brukes, og knappen sier hvorfor («… has to move first, and it is skipped.»). **Apply all** teller radene som kan brukes.
+- Årsaksteksten «No empty location outside the best locations in aisle …» er nå «No room outside the best locations in aisle …». Notatet over lista er skrevet om.
+
+**Kode:**
+- Ny ren modul `backend/swp/domain/category_plan.py` (`plan_moves`). Hvilke deler som flytter, er en minimum-kost-flyt over grupper av like deler; den er eksakt når hver lokasjon holder én del. Lokasjonene deles ut i bølger (tomme nå, så de som forrige bølge forlot), og delene som blir igjen, bytter plass parvis eller i ring. En tom lokasjon foretrekkes framfor å vente.
+- `backend/swp/domain/categories.py`: `build_category_moves_view` bruker planen, og raden har nytt felt `waits_for`. `move_to_categories` godtar en til-lokasjon som er tom, eller som samme kommando tømmer; ellers svarer den «… is no longer empty. Make the list again.». `cancel_category_moves` er uendret. Ingen ny kommando, hendelse eller lagret felt.
+- Frontend: `modules/categories/category-moves.ts` (`applyWith`, `cancelWith`, `appliable`, feltene `after` og `blockedBy`), `use-category-moves.ts`, `category-moves-list.tsx`, tekster i `lib/copy`, `lib/api/schema.ts` regenerert med `npm run gen:api`.
+
+**Tester:**
+- Ny `backend/tests/domain/test_category_plan.py` (11 tester): sammenligning med uttømmende søk på 1 500 tilfeldige, svært trange lagre (alltid likt når hver lokasjon holder én del), at en ny plan på resultatet ikke flytter noe, rekkefølgen i en ring, og 25 000 deler på rundt 1,3 s.
+- `test_category_moves.py` og `test_fr52_category_moves_api.py` er oppdatert og utvidet (kjede, bytte av plass over HTTP, delt lokasjon).
+- `frontend/tests/category-moves.test.tsx` er utvidet. Ny e2e-reise i `frontend/e2e/category-moves.spec.ts`: «uj1 fr52 a move into a location another move leaves is applied and taken back with it».
+- `swp.domain.category_plan` er lagt inn i `KERNEL_MODULES` i `backend/tests/rules/test_layer_rules.py`.
+
+**Dokumenter:** PRD (FR-52, ordlisten «Category move», §10) og `.memlog.md`; `ARCHITECTURE-SPINE.md` (AD-6) og `.memlog.md`; `epics.md` (FR-52 og tillegget til Story 13.3); `epic-13-context.md`; `README.md` (demosteg 12).
+
+**Run recommendations er ikke endret.** Jeg spurte Justas (kl. ca. 22:05) om én kjøring også skulle gi alt, og forklarte at det snur FR-25, FR-26 og FR-27 og krever at fasiten skrives om for hånd (kjøring 1 ville fått 12 anbefalinger i stedet for 8). Justas valgte «Leave Run recommendations». Beslutningen står i PRD §10 og `.memlog.md`.
+
+**Verifisert:**
+- `npm run test:py`: 1 364 bestått, 2 hoppet over som før. Første hele kjøring hadde 1 feil (den nye modulen var ikke ført i regeltesten); kjørt helt på nytt etter rettelsen.
+- `npm run test:web`: 873 bestått.
+- `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck` og `npm run trace` (FR-52: 93 tester) er rene.
+- `npm run e2e` (chromium, firefox, msedge, webkit): 656 bestått, 0 feilet, 0 flaky, 0 hoppet over (28,0 min), i første kjøring.
+- Siden er sett på skjermbilder i Chromium (lista, en ventende rad, en sperret Apply med grunn, Parts that stay).
+- Ikke kjørt: `npm run e2e:production` (ingen endring i innlogging eller demo).
+
+**Commit og push (kl. 22:25):** Justas ba meg committe og pushe mens e2e-porten gikk. `68a695c` «feat(categories): one list of Move parts to categories moves every part that can move» ble pushet til `main` (`62b942a..68a695c`) før porten var ferdig. Porten ble ren etterpå, på samme kode.
+
+**CI (kl. 22:50):** kjøring 46747827814 (`68a695c`) er grønn.
+
+### Åpne punkter
+- Lokasjoner som holder flere deler: planen kan da, sjelden, flytte én del mindre enn det som er mulig (målt 11 av 1 500 svært trange tilfeldige lagre mot uttømmende søk). Demodataene har ingen slike lokasjoner. Avgjør om det skal følges opp når ekte data viser hvor vanlig delte lokasjoner er.
+- Ingen andre nye. Run recommendations trenger fortsatt flere kjøringer (3 på demodataene); det er besluttet av Justas og ikke et åpent punkt. De 16 retro-punktene i `sprint-status.yaml` er ikke rørt (neste er punkt 39).
