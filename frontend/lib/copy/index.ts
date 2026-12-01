@@ -1222,8 +1222,8 @@ export function aisleOptionLabel(aisle: string, categories: readonly string[]): 
   return categories.length === 0 ? aisle : `${aisle} ${categoriesInBrackets(categories)}`;
 }
 
-/** An aisle card's categories line in Whole warehouse: "Filters, Fluids". */
-export function aisleCardCategories(categories: readonly string[]): string {
+/** An aisle's categories on its tab and on its Whole warehouse card: "Filters, Fluids". */
+export function aisleCategoriesLine(categories: readonly string[]): string {
   return categories.join(", ");
 }
 

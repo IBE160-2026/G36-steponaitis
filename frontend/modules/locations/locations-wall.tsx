@@ -69,7 +69,7 @@ export function LocationsWall({
   /** Focus the control's checked radio once mounted (after a scope switch), then `onScopeFocused`. */
   focusScope?: boolean;
   onScopeFocused?: () => void;
-  /** Each aisle's categories (FR-45): the open aisle's heading names them. */
+  /** Each aisle's categories (FR-45): the tabs list them and the open aisle's heading names them. */
   aisleCategories?: AisleCategoryNames;
 }) {
   const idPrefix = useId();
@@ -90,7 +90,14 @@ export function LocationsWall({
         search={search}
       />
       <div className="flex flex-col items-start gap-2">
-        <AisleTabs aisles={view.aisles} selected={selected} onSelect={onSelect} idPrefix={idPrefix} panelId={panelId} />
+        <AisleTabs
+          aisles={view.aisles}
+          selected={selected}
+          onSelect={onSelect}
+          idPrefix={idPrefix}
+          panelId={panelId}
+          aisleCategories={aisleCategories}
+        />
         <button
           type="button"
           onClick={() => onScopeChange?.("warehouse")}

@@ -17,7 +17,7 @@ import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisl
 import type { AisleLayout, LayoutView } from "@/lib/api/imports";
 import type { WallMove, WarehouseView } from "@/lib/api/plans";
 import {
-  aisleCardCategories,
+  aisleCategoriesLine,
   aisleCardLine,
   aisleTabMoves,
   BEST_TAG,
@@ -219,7 +219,7 @@ export function WholeWarehouse({
                     <span className="type-caption text-ink-secondary">{aisleCardLine(counts)}</span>
                     {categories.length > 0 && (
                       <span className="type-caption text-ink-secondary" data-aisle-categories={counts.aisle}>
-                        {aisleCardCategories(categories)}
+                        {aisleCategoriesLine(categories)}
                       </span>
                     )}
                   </span>

@@ -4,9 +4,10 @@ import { createSamplePlan } from "./support/sample-plan";
 import { expect, test } from "./support/test";
 
 // UJ-1, FR-45 (user request 2026-12-01): the Locations and Best locations steps name an aisle with
-// its categories, "Aisle A (Filters, Fluids)". Aisle categories are global and start from the
-// seeded starter list (FR-47); no spec writes aisle A or B, so their starter categories are read
-// here as they are. `categories.spec.ts` covers a category added on the Categories page.
+// its categories: "Aisle A (Filters, Fluids)" over the wall, "Filters, Fluids" on the aisle's tab.
+// Aisle categories are global and start from the seeded starter list (FR-47); no spec writes aisle
+// A or B, so their starter categories are read here as they are. `categories.spec.ts` covers a
+// category added on the Categories page.
 
 test.describe("uj1 aisle names", () => {
   test.beforeEach(async ({ page }) => {
@@ -18,11 +19,27 @@ test.describe("uj1 aisle names", () => {
     const planId = (await createSamplePlan(request, `Aisle names ${randomUUID().slice(0, 8)}`)).id;
     const main = page.getByRole("main");
 
-    // One aisle: the open aisle's heading, and the next aisle's when its tab opens.
+    // One aisle: every tab lists its aisle's categories; several come in the server's order (by name).
     await page.goto(`/plans/${planId}/locations?aisle=A`);
     await expect(main.getByRole("grid", { name: "Aisle A bin wall" })).toBeVisible();
+    const tabs = main.getByRole("tablist", { name: "Aisles" });
+    await expect(tabs.locator('[data-aisle-tab="A"] [data-aisle-tab-categories="A"]')).toHaveText("Filters, Fluids");
+    await expect(tabs.locator('[data-aisle-tab="B"] [data-aisle-tab-categories="B"]')).toHaveText("Brakes");
+    await expect(tabs.locator('[data-aisle-tab="D"] [data-aisle-tab-categories="D"]')).toHaveText(
+      "Electrical, Ignition, Sensors",
+    );
+    // A long list wraps inside its tab: nothing is cut off, and the tabs of a row are equally tall.
+    const tabD = tabs.locator('[data-aisle-tab="D"]');
+    expect(await tabD.evaluate((tab) => tab.scrollWidth <= tab.clientWidth && tab.scrollHeight <= tab.clientHeight)).toBe(
+      true,
+    );
+    const boxA = await tabs.locator('[data-aisle-tab="A"]').boundingBox();
+    const boxB = await tabs.locator('[data-aisle-tab="B"]').boundingBox();
+    expect(boxA).not.toBeNull();
+    expect(boxA?.height).toBe(boxB?.height);
+    // The open aisle's heading, and the next aisle's when its tab opens.
     await expect(main.getByRole("heading", { level: 2, name: "Aisle A (Filters, Fluids)", exact: true })).toBeVisible();
-    await main.getByRole("tablist", { name: "Aisles" }).getByRole("tab", { name: /^B/ }).click();
+    await tabs.getByRole("tab", { name: /^B/ }).click();
     await expect(main.getByRole("heading", { level: 2, name: "Aisle B (Brakes)", exact: true })).toBeVisible();
 
     // Whole warehouse: every card lists its aisle's categories under the counts.
@@ -30,7 +47,6 @@ test.describe("uj1 aisle names", () => {
     await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
     await expect(main.locator('[data-aisle-card="A"] [data-aisle-categories="A"]')).toHaveText("Filters, Fluids");
     await expect(main.locator('[data-aisle-card="B"] [data-aisle-categories="B"]')).toHaveText("Brakes");
-    // Several categories come in the server's order (by name).
     await expect(main.locator('[data-aisle-card="D"] [data-aisle-categories="D"]')).toHaveText(
       "Electrical, Ignition, Sensors",
     );
@@ -53,11 +69,14 @@ test.describe("uj1 aisle names", () => {
     const planId = (await createSamplePlan(request, `Aisle names best ${randomUUID().slice(0, 8)}`)).id;
     const main = page.getByRole("main");
 
-    // The marking wall: the open aisle's heading.
+    // The marking wall: the tabs and the open aisle's heading.
     await page.goto(`/plans/${planId}/best-locations?aisle=B`);
     await expect(main.getByRole("grid", { name: "Aisle B bin wall" })).toBeVisible();
+    const tabs = main.getByRole("tablist", { name: "Aisles" });
+    await expect(tabs.locator('[data-aisle-tab="A"] [data-aisle-tab-categories="A"]')).toHaveText("Filters, Fluids");
+    await expect(tabs.locator('[data-aisle-tab="B"] [data-aisle-tab-categories="B"]')).toHaveText("Brakes");
     await expect(main.getByRole("heading", { level: 2, name: "Aisle B (Brakes)", exact: true })).toBeVisible();
-    await main.getByRole("tablist", { name: "Aisles" }).getByRole("tab", { name: /^A/ }).click();
+    await tabs.getByRole("tab", { name: /^A/ }).click();
     await expect(main.getByRole("heading", { level: 2, name: "Aisle A (Filters, Fluids)", exact: true })).toBeVisible();
     // Marking and Reset still name the aisle alone.
     await expect(main.getByRole("grid", { name: "Aisle A bin wall" })).toBeVisible();

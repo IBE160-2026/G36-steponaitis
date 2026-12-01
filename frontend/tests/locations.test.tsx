@@ -10,7 +10,7 @@ import {
 } from "@/components/common/locations-table";
 import { aisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisle-categories";
 import type { LocationRow, LocationsView as LocationsData } from "@/lib/api/plans";
-import { aisleCardCategories, aisleOptionLabel } from "@/lib/copy";
+import { aisleCategoriesLine, aisleOptionLabel } from "@/lib/copy";
 import { parseLocationParams, planStepHref } from "@/lib/view-state/urls";
 import { LocationsView } from "@/modules/locations/locations-page";
 
@@ -166,7 +166,7 @@ describe("uxdr57 occupancy in words", () => {
     expect(NO_AISLE_CATEGORY_NAMES("A")).toEqual([]);
     expect(aisleOptionLabel("A", ["Filters", "Fluids"])).toBe("A (Filters, Fluids)");
     expect(aisleOptionLabel("A", [])).toBe("A");
-    expect(aisleCardCategories(["Filters", "Fluids"])).toBe("Filters, Fluids");
+    expect(aisleCategoriesLine(["Filters", "Fluids"])).toBe("Filters, Fluids");
   });
 
   it("uxdr9_aisle_from_url_filters_rows", () => {

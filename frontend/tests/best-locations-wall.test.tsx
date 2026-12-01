@@ -514,6 +514,26 @@ describe("fr21 marking wall step", () => {
     );
     expect(markup).toMatch(/data-aisle-tab="B"/);
     expect(markup).toMatch(/aria-selected="true"[^>]*data-aisle-tab="B"|data-aisle-tab="B"[^>]*aria-selected="true"/);
+    expect(markup).not.toContain("data-aisle-tab-categories");
+  });
+
+  it("fr45_fr42_an_aisle_tab_lists_the_aisles_categories", () => {
+    const markup = renderToStaticMarkup(
+      <AisleTabs
+        aisles={[counts("A", true), counts("B")]}
+        selected="A"
+        onSelect={() => {}}
+        idPrefix="p"
+        panelId="x"
+        aisleCategories={CATEGORY_NAMES}
+      />,
+    );
+    // Under the moves, in the tab's own text; an aisle without categories has no line.
+    expect(markup).toMatch(/<span[^>]*data-aisle-tab-categories="A"[^>]*>Filters, Fluids<\/span><\/span><\/button>/);
+    expect([...markup.matchAll(/data-aisle-tab-categories="([^"]+)"/g)].map((match) => match[1])).toEqual(["A"]);
+    // A tab grows with its categories instead of cutting them off.
+    expect(markup).toContain("min-h-[58px]");
+    expect(markup).not.toMatch(/[" ]h-\[58px\]/);
   });
 });
 

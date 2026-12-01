@@ -210,7 +210,7 @@ export function MarkingWall({
   onSend: (body: CommandBody) => Promise<SendResult>;
   /** Opens the Outdated recommendations (the mark toast's **View**). */
   onViewOutdated?: () => void;
-  /** Each aisle's categories (FR-45): the open aisle's heading names them. */
+  /** Each aisle's categories (FR-45): the tabs list them and the open aisle's heading names them. */
   aisleCategories?: AisleCategoryNames;
 }) {
   // Mounted only once the views have loaded (client side), so reading storage here is safe.
@@ -298,7 +298,14 @@ export function MarkingWall({
           {OPEN_AS_LIST}
         </Button>
       </div>
-      <AisleTabs aisles={view.aisles} selected={selected} onSelect={select} idPrefix={idPrefix} panelId={panelId} />
+      <AisleTabs
+        aisles={view.aisles}
+        selected={selected}
+        onSelect={select}
+        idPrefix={idPrefix}
+        panelId={panelId}
+        aisleCategories={aisleCategories}
+      />
       <div className="flex flex-wrap items-center gap-4">
         <SegmentedControl label="Marking mode" options={MODES} value={mode} onChange={changeMode} />
         {mode === "level" && <SegmentedControl label="Level scope" options={SCOPES} value={scope} onChange={setScope} />}
