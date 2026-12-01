@@ -865,8 +865,11 @@ export interface components {
         };
         /**
          * CategoryMoveRow
-         * @description A suggested category move (FR-52): all of `part`'s stock at its current location to an
-         *     empty location, not best, in an aisle that has the part's category.
+         * @description A suggested category move (FR-52): all of `part`'s stock at its current location to a
+         *     location, not best, in an aisle that has the part's category. `waits_for` are the parts
+         *     that hold stock at the to-location now, in part-number order: each has a move of the same
+         *     list that takes it away, and the location is free once those are made. Empty when the
+         *     to-location is empty now.
          */
         CategoryMoveRow: {
             /** Category */
@@ -879,6 +882,8 @@ export interface components {
             /** To Aisle Categories */
             to_aisle_categories: string[];
             to_location: components["schemas"]["LocationRef"];
+            /** Waits For */
+            waits_for: string[];
         };
         /**
          * CategoryMovesCancelled
@@ -918,8 +923,8 @@ export interface components {
         };
         /**
          * CategoryMovesView
-         * @description The suggested category moves of the plan as it is now and the parts that stay, both in
-         *     the category check's order (FR-52, AD-3).
+         * @description The suggested category moves of the plan as it is now, in an order they can be made
+         *     in, and the parts that stay, in the category check's order (FR-52, AD-3).
          */
         CategoryMovesView: {
             /** Moves */
@@ -1530,9 +1535,11 @@ export interface components {
         /**
          * MoveToCategories
          * @description Make category moves as one change (FR-52). Each move takes a part that is outside its
-         *     aisle's categories from its current location to an empty location that is not best, in an
-         *     aisle meant for the part's category; it never takes a part out of a best location or a
-         *     kept part. All or nothing: one move that breaks a rule rejects the whole command.
+         *     aisle's categories from its current location to a location that is not best, in an aisle
+         *     meant for the part's category, and that holds nothing but the part once the command's
+         *     moves are made (it is empty, or the same command moves away what it holds); it never takes
+         *     a part out of a best location or a kept part. All or nothing: one move that breaks a rule
+         *     rejects the whole command.
          */
         MoveToCategories: {
             /** Base Version */

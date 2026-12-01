@@ -8,6 +8,8 @@ import {
   applyAllCategoryMovesQuestion,
   cancelAllCategoryMovesQuestion,
   categoriesInBrackets,
+  categoryMoveAfter,
+  categoryMoveBlocked,
   categoryMovesAnnouncement,
   categoryMovesCancelledToast,
   categoryMovesCountLine,
@@ -26,8 +28,11 @@ import {
 import { type CategoryMovesControl, CategoryCheckView, makeListReason } from "@/modules/categories/category-check-page";
 import {
   afterSaving,
+  appliable,
   applyMovesCommand,
+  applyWith,
   cancelMovesCommand,
+  cancelWith,
   listedMoves,
   moveCounts,
   type MovesList,
@@ -47,7 +52,14 @@ function ref(code: string, aisle: string, isBest = false) {
   return { code, aisle, level: "1", section: null, position: null, is_best: isBest };
 }
 
-function move(part: string, from: string, to: string, category: string, toCategories: string[]): CategoryMoveRow {
+function move(
+  part: string,
+  from: string,
+  to: string,
+  category: string,
+  toCategories: string[],
+  waitsFor: string[] = [],
+): CategoryMoveRow {
   return {
     part,
     description: `Description ${part}`,
@@ -55,6 +67,7 @@ function move(part: string, from: string, to: string, category: string, toCatego
     from_location: ref(from, from[0]),
     to_location: ref(to, to[0]),
     to_aisle_categories: toCategories,
+    waits_for: waitsFor,
   };
 }
 
@@ -78,9 +91,24 @@ const MOVES: CategoryMovesView = {
   ],
 };
 
+// One list that moves every part that can move: P3 takes the location P9 leaves and P1 the one P3
+// leaves; S1 and S2 stand in full aisles and change places.
+const CHAIN: CategoryMovesView = {
+  version: 4,
+  moves: [
+    move("P9", "A-01", "B-03", "Oils", ["Oils"]),
+    move("P3", "B-01", "A-01", "Filters", ["Filters"], ["P9"]),
+    move("P1", "A-02", "B-01", "Oils", ["Oils"], ["P3"]),
+    move("S1", "C-01", "D-01", "Belts", ["Belts"], ["S2"]),
+    move("S2", "D-01", "C-01", "Wipers", ["Wipers"], ["S1"]),
+  ],
+  stays: [],
+};
+const CHAIN_PARTS = ["P9", "P3", "P1", "S1", "S2"];
+
 /** The check with these parts outside their aisle's categories, each at its list from-location. */
 function check(parts: readonly string[], moved: Record<string, string> = {}): CategoryCheck {
-  const rows = MOVES.moves
+  const rows = [...MOVES.moves, ...CHAIN.moves.filter((row) => !ALL.includes(row.part))]
     .filter((row) => parts.includes(row.part))
     .map((row) => ({
       part: row.part,
@@ -202,11 +230,18 @@ describe("fr52 category moves copy", () => {
     expect(categoryStayText({ cause: "best_location", category: "Oils", aisles: ["B"] })).toBe("In a best location");
     expect(categoryStayText({ cause: "no_aisle", category: "Oils", aisles: [] })).toBe("No aisle has the category Oils");
     expect(categoryStayText({ cause: "no_space", category: "Oils", aisles: ["B"] })).toBe(
-      "No empty location outside the best locations in aisle B",
+      "No room outside the best locations in aisle B",
     );
     expect(categoryStayText({ cause: "no_space", category: "Oils", aisles: ["B", "C", "D"] })).toBe(
-      "No empty location outside the best locations in aisles B, C and D",
+      "No room outside the best locations in aisles B, C and D",
     );
+  });
+
+  it("fr52_a_row_that_waits_says_for_which_parts", () => {
+    expect(categoryMoveAfter(["P9"])).toBe("after P9");
+    expect(categoryMoveAfter(["P9", "P3"])).toBe("after P9 and P3");
+    expect(categoryMoveAfter(["P9", "P3", "P1"])).toBe("after 3 other moves");
+    expect(categoryMoveBlocked("P9")).toBe("P9 has to move first, and it is skipped.");
   });
 
   it("fr52_fr29_outdated_count_adds_up_the_events", () => {
@@ -276,6 +311,90 @@ describe("fr52 category moves list state", () => {
     expect(after[1].status).toBe("skipped");
   });
 
+  it("fr52_a_row_names_the_parts_that_still_hold_its_to_location", () => {
+    const fresh = listedMoves(newMovesList(CHAIN), check(CHAIN_PARTS));
+    expect(fresh.map((row) => [row.part, row.after, row.blockedBy])).toEqual([
+      ["P9", [], null],
+      ["P3", ["P9"], null],
+      ["P1", ["P3"], null],
+      ["S1", ["S2"], null],
+      ["S2", ["S1"], null],
+    ]);
+    // P9 has moved: P3's to-location is free, and P1 still waits for P3.
+    const applied = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "applied") };
+    const after = listedMoves(applied, check(["P3", "P1", "S1", "S2"]));
+    expect(after.map((row) => [row.part, row.status, row.after])).toEqual([
+      ["P9", "applied", []],
+      ["P3", "open", []],
+      ["P1", "open", ["P3"]],
+      ["S1", "open", ["S2"]],
+      ["S2", "open", ["S1"]],
+    ]);
+  });
+
+  it("fr52_a_row_that_waits_for_a_skipped_row_cannot_be_applied", () => {
+    const skipped = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9", "S2"], "skipped") };
+    const rows = listedMoves(skipped, check(CHAIN_PARTS));
+    // P3 waits for the skipped P9, and P1 waits for P3: neither can move. S1 changes places with S2.
+    expect(rows.map((row) => [row.part, row.status, row.blockedBy])).toEqual([
+      ["P9", "skipped", null],
+      ["P3", "open", "P9"],
+      ["P1", "open", "P9"],
+      ["S1", "open", "S2"],
+      ["S2", "skipped", null],
+    ]);
+    expect(appliable(rows)).toEqual([]);
+    expect(appliable(listedMoves(newMovesList(CHAIN), check(CHAIN_PARTS))).map((row) => row.part)).toEqual(CHAIN_PARTS);
+  });
+
+  it("fr52_applying_a_row_applies_the_open_rows_it_waits_for", () => {
+    const rows = listedMoves(newMovesList(CHAIN), check(CHAIN_PARTS));
+    const parts = (found: readonly { part: string }[]) => found.map((row) => row.part);
+    expect(parts(applyWith(rows, [rows[0]]))).toEqual(["P9"]);
+    expect(parts(applyWith(rows, [rows[1]]))).toEqual(["P9", "P3"]);
+    expect(parts(applyWith(rows, [rows[2]]))).toEqual(["P9", "P3", "P1"]);
+    // Parts that change places go together, whichever row is applied.
+    expect(parts(applyWith(rows, [rows[3]]))).toEqual(["S1", "S2"]);
+    expect(parts(applyWith(rows, [rows[4]]))).toEqual(["S1", "S2"]);
+    // A row that is already applied is not sent again.
+    const applied = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "applied") };
+    const later = listedMoves(applied, check(["P3", "P1", "S1", "S2"]));
+    expect(parts(applyWith(later, [later[2]]))).toEqual(["P3", "P1"]);
+  });
+
+  it("fr52_taking_a_row_back_takes_back_the_applied_rows_that_followed_it", () => {
+    const parts = (found: readonly { part: string }[]) => found.map((row) => row.part);
+    const all = { ...newMovesList(CHAIN), decisions: withDecisions({}, CHAIN_PARTS, "applied") };
+    const rows = listedMoves(all, check([]));
+    expect(parts(cancelWith(rows, [rows[0]]))).toEqual(["P9", "P3", "P1"]);
+    expect(parts(cancelWith(rows, [rows[1]]))).toEqual(["P3", "P1"]);
+    expect(parts(cancelWith(rows, [rows[2]]))).toEqual(["P1"]);
+    expect(parts(cancelWith(rows, [rows[3]]))).toEqual(["S1", "S2"]);
+    expect(parts(cancelWith(rows, [rows[4]]))).toEqual(["S1", "S2"]);
+    // Only applied rows follow: P1 is still open here.
+    const some = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9", "P3"], "applied") };
+    const partly = listedMoves(some, check(["P1", "S1", "S2"]));
+    expect(parts(cancelWith(partly, [partly[0]]))).toEqual(["P9", "P3"]);
+    // Putting a skipped row back is about that row only.
+    const skipped = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "skipped") };
+    const waiting = listedMoves(skipped, check(CHAIN_PARTS));
+    expect(parts(cancelWith(waiting, [waiting[0]]))).toEqual(["P9"]);
+  });
+
+  it("fr52_several_rows_at_once_take_along_what_each_needs", () => {
+    const parts = (found: readonly { part: string }[]) => found.map((row) => row.part);
+    const rows = listedMoves(newMovesList(CHAIN), check(CHAIN_PARTS));
+    expect(parts(applyWith(rows, [rows[1], rows[4]]))).toEqual(["P9", "P3", "S1", "S2"]);
+    expect(parts(applyWith(rows, rows))).toEqual(CHAIN_PARTS);
+    // Rows are read as the list has them now: one that is no longer open is left out.
+    const applied = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "applied") };
+    const later = listedMoves(applied, check(["P3", "P1", "S1", "S2"]));
+    expect(parts(applyWith(later, [rows[0], rows[1]]))).toEqual(["P3"]);
+    const all = { ...newMovesList(CHAIN), decisions: withDecisions(withDecisions({}, ["P9", "P3"], "applied"), ["S1"], "skipped") };
+    const mixed = listedMoves(all, check(["P1", "S1", "S2"]));
+    expect(parts(cancelWith(mixed, [mixed[0], mixed[3]]))).toEqual(["P9", "P3", "S1"]);
+  });
+
   it("fr52_commands_carry_the_rows_as_from_and_to", () => {
     const rows = MOVES.moves.slice(0, 2);
     const wire = [
@@ -341,6 +460,32 @@ describe("fr52 category moves list", () => {
     expect(text(markup)).toContain("Cancel all (2)");
   });
 
+  it("fr52_a_row_that_waits_says_so_under_its_to_location", () => {
+    const rows = bodyRows(tableOf(listMarkup(newMovesList(CHAIN), check(CHAIN_PARTS)), "Moves to category aisles"));
+    expect(rows[0]).not.toContain("data-move-after");
+    expect(rows[1]).toContain('data-move-after="P3"');
+    expect(text(rows[1])).toContain("after P9");
+    expect(text(rows[3])).toContain("after S2");
+    expect(text(rows[4])).toContain("after S1");
+    // Once P9 is applied, P3's to-location is free and the line is gone.
+    const applied = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "applied") };
+    const later = bodyRows(tableOf(listMarkup(applied, check(["P3", "P1", "S1", "S2"])), "Moves to category aisles"));
+    expect(later[1]).not.toContain("data-move-after");
+    expect(text(later[2])).toContain("after P3");
+  });
+
+  it("fr52_nfr10_apply_is_off_on_a_row_that_waits_for_a_skipped_row_and_says_why", () => {
+    const skipped = { ...newMovesList(CHAIN), decisions: withDecisions({}, ["P9"], "skipped") };
+    const markup = listMarkup(skipped, check(CHAIN_PARTS));
+    const rows = bodyRows(tableOf(markup, "Moves to category aisles"));
+    expect(rows[1]).toMatch(/aria-disabled="true"[^>]*aria-label="Apply P3"|aria-label="Apply P3"[^>]*aria-disabled="true"/);
+    expect(text(rows[1])).toContain("P9 has to move first, and it is skipped.");
+    expect(rows[1]).not.toMatch(/aria-disabled="true"[^>]*aria-label="Skip P3"|aria-label="Skip P3"[^>]*aria-disabled="true"/);
+    // Apply all takes the rows that can be applied: the two parts that change places.
+    expect(text(markup)).toContain("Apply all (2)");
+    expect(text(markup)).toContain("Skip all (4)");
+  });
+
   it("fr52_a_changed_row_has_no_buttons", () => {
     const rows = bodyRows(tableOf(listMarkup(newMovesList(MOVES), check(["P1", "P3"])), "Moves to category aisles"));
     expect(rows[0]).toContain('data-move-status="changed"');
@@ -386,7 +531,7 @@ describe("fr52 category moves list", () => {
     expect(text(markup)).toContain("Parts that stay (4)");
     const rows = bodyRows(tableOf(markup, "Parts that stay"));
     expect(rows.map((row) => /data-open-part="([^"]+)"/.exec(row)?.[1])).toEqual(["P4", "P5", "P6", "P7"]);
-    expect(text(rows[0])).toContain("No empty location outside the best locations in aisles B and C");
+    expect(text(rows[0])).toContain("No room outside the best locations in aisles B and C");
     expect(text(rows[1])).toContain("In a best location");
     expect(text(rows[2])).toContain("Kept in place");
     expect(text(rows[3])).toContain("No aisle has the category Oils");

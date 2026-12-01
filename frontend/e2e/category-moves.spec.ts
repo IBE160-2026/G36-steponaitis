@@ -9,10 +9,16 @@ import { expect, type Locator, type Page, test, toasts } from "./support/test";
 // Keyword rules and aisle categories are global and other specs change aisles B–I while this one
 // runs (the starter categories of F–I always stay; B–E are cleared for a while). So the journey
 // reads the tables and never writes them, and it works only with parts that stand in aisle A (no
-// test writes it) and move to aisle F, G, H or I. It never applies the whole list: it skips all,
-// takes its own rows back and applies those.
+// test writes it) and move to aisle F, G, H or I, or that stand in F–I and move to A. It never
+// applies the whole list: it skips all, takes its own rows back and applies those.
 
-type MoveRow = { part: string; from_location: Ref; to_location: Ref; to_aisle_categories: string[] };
+type MoveRow = {
+  part: string;
+  from_location: Ref;
+  to_location: Ref;
+  to_aisle_categories: string[];
+  waits_for: string[];
+};
 type StayRow = { part: string; cause: string; current_location: Ref };
 type MovesView = { moves: MoveRow[]; stays: StayRow[] };
 type Summary = { move_count: number };
@@ -24,11 +30,38 @@ function movesOf(request: Parameters<typeof getJson>[0], planId: string): Promis
   return getJson<MovesView>(request, `/api/plans/${planId}/category-moves`);
 }
 
-/** The first two suggested moves from aisle A into an aisle no other spec empties. */
+/** The first two suggested moves from aisle A into an empty location of an aisle no other spec empties. */
 function steadyMoves(view: MovesView): MoveRow[] {
   return view.moves
-    .filter((row) => row.from_location.aisle === "A" && STEADY_AISLES.includes(row.to_location.aisle))
+    .filter(
+      (row) =>
+        row.waits_for.length === 0 &&
+        row.from_location.aisle === "A" &&
+        STEADY_AISLES.includes(row.to_location.aisle),
+    )
     .slice(0, 2);
+}
+
+/**
+ * Two moves that go together: the first takes a part out of aisle A into an empty location of a
+ * steady aisle; the second brings a part from a steady aisle into the location the first leaves.
+ */
+function steadyChain(view: MovesView): [MoveRow, MoveRow] | undefined {
+  const byPart = new Map(view.moves.map((row) => [row.part, row]));
+  for (const second of view.moves) {
+    if (second.waits_for.length !== 1 || !STEADY_AISLES.includes(second.from_location.aisle)) continue;
+    const first = byPart.get(second.waits_for[0]);
+    if (
+      first &&
+      first.waits_for.length === 0 &&
+      first.from_location.aisle === "A" &&
+      first.from_location.code === second.to_location.code &&
+      STEADY_AISLES.includes(first.to_location.aisle)
+    ) {
+      return [first, second];
+    }
+  }
+  return undefined;
 }
 
 async function moveCount(request: Parameters<typeof getJson>[0], planId: string): Promise<number> {
@@ -212,6 +245,72 @@ test.describe("uj1 category moves", () => {
     await main.getByRole("button", { name: "Close the list", exact: true }).click();
     await expect(movesTable(page)).toHaveCount(0);
     await expect(main.getByRole("table", { name: "Category check" })).toBeVisible();
+  });
+
+  test("uj1 fr52 a move into a location another move leaves is applied and taken back with it", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const planId = (await createSamplePlan(request, `Category chain ${randomUUID().slice(0, 8)}`)).id;
+    const view = await movesOf(request, planId);
+    // One list reaches further than the locations that are empty now.
+    expect(view.moves.some((row) => row.waits_for.length > 0)).toBe(true);
+    const chain = steadyChain(view);
+    expect(chain, "a move out of aisle A and a move into the location it leaves").toBeDefined();
+    const [first, second] = chain as [MoveRow, MoveRow];
+    const main = page.getByRole("main");
+
+    await page.goto(`/plans/${planId}/categories/check`);
+    await makeList(page);
+
+    // The second row says what it waits for; the first, into an empty location, says nothing.
+    await expect(moveRow(page, second.part).locator("[data-move-after]")).toHaveText(`after ${first.part}`);
+    await expect(moveRow(page, first.part).locator("[data-move-after]")).toHaveCount(0);
+    await expect(moveRow(page, second.part).locator(`[data-location-chip="${first.from_location.code}"]`)).toBeVisible();
+
+    // While the first row is skipped, the second cannot be applied, and says why.
+    await rowButton(page, "Skip", first.part).click();
+    await expectStatus(page, first.part, "skipped");
+    await expect(rowButton(page, "Apply", second.part)).toHaveAttribute("aria-disabled", "true");
+    await expect(moveRow(page, second.part)).toContainText(`${first.part} has to move first, and it is skipped.`);
+    await rowButton(page, "Cancel", first.part).click();
+    await expectStatus(page, first.part, "open");
+    await expect(rowButton(page, "Apply", second.part)).not.toHaveAttribute("aria-disabled", "true");
+
+    // Apply on the second row makes both moves as one change.
+    await rowButton(page, "Apply", second.part).click();
+    await expectStatus(page, second.part, "applied");
+    await expectStatus(page, first.part, "applied");
+    await expect(
+      toasts(page).getByText("Moved 2 parts to aisles that have their category (Manual, round 0)", { exact: true }),
+    ).toBeVisible();
+    expect(await moveCount(request, planId)).toBe(2);
+    expect((await partDetail(request, planId, first.part)).current_location?.code).toBe(first.to_location.code);
+    expect((await partDetail(request, planId, second.part)).current_location?.code).toBe(first.from_location.code);
+    await expect(moveRow(page, second.part).locator("[data-move-after]")).toHaveCount(0);
+
+    // Cancel on the first row takes the second back with it: its location is needed again.
+    await rowButton(page, "Cancel", first.part).click();
+    await expectStatus(page, first.part, "open");
+    await expectStatus(page, second.part, "open");
+    await expect(toasts(page).getByText("Moved 2 parts back to where they were", { exact: true })).toBeVisible();
+    expect(await moveCount(request, planId)).toBe(0);
+    expect((await partDetail(request, planId, first.part)).current_location?.code).toBe(first.from_location.code);
+    expect((await partDetail(request, planId, second.part)).current_location?.code).toBe(second.from_location.code);
+    await expect(moveRow(page, second.part).locator("[data-move-after]")).toHaveText(`after ${first.part}`);
+
+    // The first row alone is still one move; then the second needs nothing more.
+    await rowButton(page, "Apply", first.part).click();
+    await expectStatus(page, first.part, "applied");
+    await expectStatus(page, second.part, "open");
+    await expect(moveRow(page, second.part).locator("[data-move-after]")).toHaveCount(0);
+    await rowButton(page, "Apply", second.part).click();
+    await expectStatus(page, second.part, "applied");
+    expect(await moveCount(request, planId)).toBe(2);
+    await expect(countLine(page)).toContainText("· 2 applied ·");
+    await main.getByRole("button", { name: "Close the list", exact: true }).click();
+    await expect(movesTable(page)).toHaveCount(0);
   });
 
   test("uj1 fr52 fr21 category moves leave the best locations alone", async ({ page, request }) => {

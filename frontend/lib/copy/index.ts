@@ -1236,7 +1236,7 @@ export const CATEGORY_MOVES_LOAD_FAILED = "Could not make the list. Try again.";
 export const NOTHING_OUTSIDE_CATEGORIES = "No part is outside its aisle's categories.";
 export const CATEGORY_MOVES_TITLE = "Moves to category aisles";
 export const CATEGORY_MOVES_NOTE =
-  "Each part moves to an empty location in an aisle that has its category. Best locations are left alone: a part in a best location stays, and no part moves into one. A move is saved as a manual move. To use the locations these moves free, make the list again.";
+  "Each part moves to a location in an aisle that has its category: an empty one, or one that another move on the list leaves (marked “after” that part). Apply on such a row also makes the moves it waits for, and Cancel also takes back the moves that followed it. Best locations are left alone: a part in a best location stays, and no part moves into one. A move is saved as a manual move.";
 export const CATEGORY_MOVES_EMPTY = "No part can be moved to an aisle that has its category.";
 export const CATEGORY_MOVE_FROM = "From";
 export const CATEGORY_MOVE_TO = "To";
@@ -1270,6 +1270,17 @@ export function countedLabel(label: string, count: number): string {
 /** A row button's accessible name: "Apply 9723950", "Skip 9723950", "Cancel 9723950". */
 export function categoryMoveButtonLabel(label: string, part: string): string {
   return `${label} ${part}`;
+}
+
+/** Under a to-location another row has to leave first: "after 9723950", "after 9723950 and 9723951", "after 3 other moves". */
+export function categoryMoveAfter(parts: readonly string[]): string {
+  if (parts.length > 2) return `after ${formatNumber(parts.length)} other moves`;
+  return `after ${andList(parts)}`;
+}
+
+/** Why Apply is off on a row that waits for a skipped row. */
+export function categoryMoveBlocked(part: string): string {
+  return `${part} has to move first, and it is skipped.`;
 }
 
 /** "12 moves" / "1 move". */
@@ -1361,7 +1372,7 @@ export function categoryStayText(stay: {
     case "no_aisle":
       return `No aisle has the category ${stay.category}`;
     case "no_space":
-      return `No empty location outside the best locations in ${aislesText(stay.aisles)}`;
+      return `No room outside the best locations in ${aislesText(stay.aisles)}`;
   }
 }
 

@@ -30,7 +30,7 @@ export { CATEGORIES_KEY, planAisleCategoriesKey, usePlanAisleCategories };
 export type { AisleCategories, AisleCategory, PlanAisleCategories };
 export type CategoryCheck = components["schemas"]["CategoryCheck"];
 export type CategoryCheckRow = components["schemas"]["CategoryCheckRow"];
-/** The suggested category moves and the parts that stay (FR-52), both in the check's order. */
+/** The suggested category moves, in an order they can be made in, and the parts that stay (FR-52). */
 export type CategoryMovesView = components["schemas"]["CategoryMovesView"];
 export type CategoryMoveRow = components["schemas"]["CategoryMoveRow"];
 export type CategoryStayRow = components["schemas"]["CategoryStayRow"];

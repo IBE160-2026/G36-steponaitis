@@ -116,6 +116,7 @@ def test_fr52_category_moves_lists_a_move_per_part_of_the_check(client: TestClie
                     "is_best": False,
                 },
                 "to_aisle_categories": ["Oils"],
+                "waits_for": [],
             },
             {
                 "part": "P2",
@@ -138,6 +139,7 @@ def test_fr52_category_moves_lists_a_move_per_part_of_the_check(client: TestClie
                     "is_best": False,
                 },
                 "to_aisle_categories": ["Oils"],
+                "waits_for": [],
             },
         ],
         "stays": [],
@@ -192,6 +194,66 @@ def test_fr52_move_to_categories_over_http_is_one_version(client: TestClient) ->
     assert _get(client, plan_id, "category-check")["rows"] == []
     assert _get(client, plan_id, "category-moves") == {"version": 2, "moves": [], "stays": []}
     assert _move_count(client, plan_id) == 2
+
+
+def _full_plan() -> str:
+    """Two oils stand in the Filters aisle A and a filter in the Oils aisle B; no location is
+    empty."""
+    files = {
+        "locations": UploadedFile(
+            "Locations.csv", b"Location,Walk Path,Aisle,Level\nA-01,0,A,1\nA-02,1,A,2\nB-01,2,B,1\n"
+        ),
+        "inventory": UploadedFile(
+            "Inventory.csv",
+            b"Part,Part Description,Quantity,Location\n"
+            b"P1,Gear oil,3,A-01\nP2,Engine oil,2,A-02\nP3,Air filter,1,B-01\n",
+        ),
+        "transactions": UploadedFile("transactions.csv", TX_CSV),
+    }
+    plan_id = str(plans.create("Full", read_import(files), now=NOW).id)
+    categories.create_rule("oil", "Oils", now=NOW)
+    categories.create_rule("filter", "Filters", now=NOW)
+    categories.set_aisle_categories("A", ["Filters"])
+    categories.set_aisle_categories("B", ["Oils"])
+    return plan_id
+
+
+def test_fr52_parts_in_full_aisles_change_places_over_http(client: TestClient) -> None:
+    plan_id = _full_plan()
+
+    view = _get(client, plan_id, "category-moves")
+
+    swap = [("P1", "A-01", "B-01"), ("P3", "B-01", "A-01")]
+    assert _listed(view) == swap
+    assert [row["waits_for"] for row in view["moves"]] == [["P3"], ["P1"]]
+    assert [(row["part"], row["cause"]) for row in view["stays"]] == [("P2", "no_space")]
+    # One of the two alone would leave two parts in one location.
+    alone = _command(client, plan_id, _body("move_to_categories", swap[:1], 1))
+    assert alone.status_code == 409
+    assert _error(alone)["message"] == "B-01 is no longer empty. Make the list again."
+
+    moved = _command(client, plan_id, _body("move_to_categories", swap, 1))
+
+    assert moved.status_code == 200, moved.text
+    assert moved.json() == {
+        "version": 2,
+        "events": [{"type": "category_moves_done", "count": 2, "last_move_number": 2, "round": 0}],
+    }
+    assert [row["part"] for row in _get(client, plan_id, "category-check")["rows"]] == ["P2"]
+    again = _get(client, plan_id, "category-moves")
+    assert again["moves"] == []
+    assert [(row["part"], row["cause"]) for row in again["stays"]] == [("P2", "no_space")]
+    locations = {
+        row["location"]["code"]: [part["part"] for part in row["contents"]]
+        for row in _get(client, plan_id, "locations")["locations"]
+    }
+    assert locations == {"A-01": ["P3"], "A-02": ["P2"], "B-01": ["P1"]}
+
+    back = _command(client, plan_id, _body("cancel_category_moves", swap, 2))
+
+    assert back.status_code == 200, back.text
+    assert _move_count(client, plan_id) == 0
+    assert _listed(_get(client, plan_id, "category-moves")) == swap
 
 
 def test_fr52_a_repeated_command_id_returns_the_stored_result(client: TestClient) -> None:

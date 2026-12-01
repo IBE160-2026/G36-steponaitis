@@ -96,6 +96,12 @@ def facts(analysis: Analysis) -> Analysis:
     return analysis.model_copy(update={"parts": parts, "pick_groups": []})
 
 
+FULL = PlanState(
+    best_marks=[LevelMark(level="3"), LocationMark(location="C-02")], keep_marks=["P2"]
+)
+"""B-03 and C-02 are best and P2 is kept: no location a part may fill is empty."""
+
+
 def _view(facts: Analysis, state: PlanState, version: int = 1) -> CategoryMovesView:
     rules = [KeywordRule(keyword=keyword, category=category) for keyword, category in RULES]
     return build_category_moves_view(_data(), facts, state, version, rules, AISLES)
@@ -107,6 +113,19 @@ def _moves(view: CategoryMovesView) -> list[tuple[str, str, str]]:
 
 def _stays(view: CategoryMovesView) -> list[tuple[str, str]]:
     return [(row.part, row.cause) for row in view.stays]
+
+
+def _with_what_it_waits_for(view: CategoryMovesView, part: str) -> list[tuple[str, str, str]]:
+    """The move of `part` and, before it, the moves it waits for, in list order."""
+    rows = {row.part: row for row in view.moves}
+    needed: set[str] = set()
+    todo = [part]
+    while todo:
+        current = todo.pop()
+        if current not in needed:
+            needed.add(current)
+            todo.extend(rows[current].waits_for)
+    return [move for move in _moves(view) if move[0] in needed]
 
 
 def _command(type_: str, moves: list[tuple[str, str, str]], **extra: Any) -> Command:
@@ -133,15 +152,20 @@ def _rejected(facts: Analysis, state: PlanState, command: Command) -> str:
     return caught.value.message
 
 
-def test_fr52_each_part_gets_the_first_free_location_of_its_category_aisles(
-    facts: Analysis,
-) -> None:
+def test_fr52_one_list_moves_every_part_that_can_move(facts: Analysis) -> None:
     view = _view(facts, PlanState.new(), version=7)
 
     assert view.version == 7
     # Check order (A-01, A-02, A-03, B-01, C-01). Oils: aisle B first (B-03), then C (C-02).
-    assert _moves(view) == [("P1", "A-01", "B-03"), ("P2", "A-02", "C-02")]
-    first, second = view.moves
+    # Then the filter takes the location the first oil left, and the last oil the filter's.
+    assert _moves(view) == [
+        ("P1", "A-01", "B-03"),
+        ("P2", "A-02", "C-02"),
+        ("P3", "B-01", "A-01"),
+        ("P4", "A-03", "B-01"),
+    ]
+    assert [row.waits_for for row in view.moves] == [[], [], ["P1"], ["P3"]]
+    first, second = view.moves[:2]
     assert first.description == "Gear oil"
     assert first.category == "Oils"
     assert first.from_location.aisle == "A"
@@ -149,10 +173,98 @@ def test_fr52_each_part_gets_the_first_free_location_of_its_category_aisles(
     assert first.to_location.is_best is False
     assert first.to_aisle_categories == ["Oils"]
     assert second.to_aisle_categories == ["Belts", " oils"]
-    # P4 finds no free location in B or C, P3 none in A, and no aisle has Wipers.
-    assert _stays(view) == [("P4", "no_space"), ("P3", "no_space"), ("P6", "no_aisle")]
-    assert [row.aisles for row in view.stays] == [["B", "C"], ["A"], []]
-    assert view.stays[0].current_location.code == "A-03"
+    # No aisle has Wipers.
+    assert _stays(view) == [("P6", "no_aisle")]
+    assert view.stays[0].aisles == []
+    assert view.stays[0].current_location.code == "C-01"
+
+
+def test_fr52_the_first_moves_are_the_ones_into_locations_that_are_empty_now(
+    facts: Analysis,
+) -> None:
+    view = _view(facts, PlanState.new())
+
+    empty_now = [not row.waits_for for row in view.moves]
+    assert empty_now == sorted(empty_now, reverse=True)
+    listed = [row.part for row in view.moves]
+    for row in view.moves:
+        if set(row.waits_for) & set(listed[: listed.index(row.part)]) != set(row.waits_for):
+            # Only parts that change places wait for a later row.
+            assert row.part in {w for other in view.moves for w in other.waits_for}
+
+
+def test_fr52_a_second_list_after_all_moves_are_made_has_no_moves(facts: Analysis) -> None:
+    for state in (
+        PlanState.new(),
+        PlanState(best_marks=[LevelMark(level="3")], keep_marks=["P2"]),
+        FULL,
+        PlanState(best_marks=[LocationMark(location="B-03")]),
+        PlanState(keep_marks=["P1"]),
+    ):
+        first = _view(facts, state)
+        assert first.moves
+
+        after = _do(facts, state, _command("move_to_categories", _moves(first))).state
+
+        second = _view(facts, after)
+        assert _moves(second) == []
+        assert _stays(second) == _stays(first)
+
+
+def test_fr52_parts_in_full_aisles_change_places(facts: Analysis) -> None:
+    # P2 is kept and no location an oil may fill is empty: the filter has none in A either.
+    state = FULL
+
+    view = _view(facts, state)
+
+    assert _moves(view) == [("P1", "A-01", "B-01"), ("P3", "B-01", "A-01")]
+    assert [row.waits_for for row in view.moves] == [["P3"], ["P1"]]
+    applied = _do(facts, state, _command("move_to_categories", _moves(view)))
+    copy = planning_copy(_data(), applied.state)
+    assert stock_at(copy, "P1", "B-01") == 3
+    assert stock_at(copy, "P3", "A-01") == 4
+    assert stock_at(copy, "P3", "B-01") == 0
+    assert stock_at(copy, "P1", "A-01") == 0
+
+
+def test_fr52_a_location_is_a_target_only_when_every_part_in_it_moves(facts: Analysis) -> None:
+    # A-01 holds two oils, P1 and P7.
+    data = _data()
+    shared = data.model_copy(
+        update={
+            "inventory": [
+                *data.inventory,
+                InventoryLine(part="P7", location="A-01", quantity=Decimal(1)),
+            ],
+            "parts": {**PARTS, "P7": "Motor oil"},
+        }
+    )
+    parts = {part: PartAnalysis(picks=1, movement_class="slow") for part in shared.parts}
+    analysis = facts.model_copy(update={"parts": parts})
+    rules = [KeywordRule(keyword=keyword, category=category) for keyword, category in RULES]
+
+    # P7 is kept: P1 leaves, but A-01 never empties, so the filter has no location in A.
+    kept = PlanState(keep_marks=["P2", "P4", "P7"])
+    view = build_category_moves_view(shared, analysis, kept, 1, rules, AISLES)
+    assert _moves(view) == [("P1", "A-01", "B-03")]
+    assert ("P3", "no_space") in _stays(view)
+    made = apply(kept, _command("move_to_categories", _moves(view)), CTX, shared, analysis)
+    assert _moves(build_category_moves_view(shared, analysis, made.state, 1, rules, AISLES)) == []
+    refused = _command("move_to_categories", [("P1", "A-01", "B-03"), ("P3", "B-01", "A-01")])
+    with pytest.raises(DomainError) as caught:
+        apply(kept, refused, CTX, shared, analysis)
+    assert caught.value.message == "A-01 is no longer empty. Make the list again."
+
+    # Both oils may move: they leave A-01, and the filter moves in after both.
+    view = build_category_moves_view(
+        shared, analysis, PlanState(keep_marks=["P2", "P4"]), 1, rules, AISLES
+    )
+    assert _moves(view) == [
+        ("P1", "A-01", "B-03"),
+        ("P7", "A-01", "C-02"),
+        ("P3", "B-01", "A-01"),
+    ]
+    assert view.moves[2].waits_for == ["P1", "P7"]
 
 
 def test_fr52_fr46_every_part_of_the_check_moves_or_stays(facts: Analysis) -> None:
@@ -172,8 +284,14 @@ def test_fr52_fr21_a_best_location_is_never_a_target(facts: Analysis) -> None:
 
     view = _view(facts, state)
 
-    assert _moves(view) == [("P1", "A-01", "C-02")]
-    assert ("P2", "no_space") in _stays(view)
+    assert _moves(view) == [
+        ("P1", "A-01", "C-02"),
+        ("P3", "B-01", "A-01"),
+        ("P2", "A-02", "B-01"),
+    ]
+    # Oils have one location less: the last oil finds none in B or C.
+    assert _stays(view) == [("P4", "no_space"), ("P6", "no_aisle")]
+    assert view.stays[0].aisles == ["B", "C"]
     assert all(not row.to_location.is_best for row in view.moves)
 
 
@@ -198,7 +316,11 @@ def test_fr52_fr32_a_kept_part_stays_and_leaves_its_target_to_the_next_part(
 ) -> None:
     view = _view(facts, PlanState(keep_marks=["P1"]))
 
-    assert _moves(view) == [("P2", "A-02", "B-03"), ("P4", "A-03", "C-02")]
+    assert _moves(view) == [
+        ("P2", "A-02", "B-03"),
+        ("P4", "A-03", "C-02"),
+        ("P3", "B-01", "A-02"),
+    ]
     assert _stays(view)[0] == ("P1", "kept")
 
 
@@ -213,6 +335,7 @@ def test_fr52_the_moves_follow_the_planning_copy(facts: Analysis) -> None:
         ("P1", "A-01", "B-02"),
         ("P2", "A-02", "B-03"),
         ("P4", "A-03", "C-02"),
+        ("P3", "B-01", "A-01"),
     ]
 
 
@@ -231,16 +354,23 @@ def test_fr52_move_to_categories_appends_one_manual_step_per_move(facts: Analysi
     assert [
         (s.move_number, s.part, s.from_location, s.to_location, s.rule, s.round)
         for s in applied.state.steps
-    ] == [(1, "P1", "A-01", "B-03", "manual", 0), (2, "P2", "A-02", "C-02", "manual", 0)]
-    assert applied.state.next_move_number == 3
-    assert applied.events == [CategoryMovesDone(count=2, last_move_number=2, round=0)]
+    ] == [
+        (1, "P1", "A-01", "B-03", "manual", 0),
+        (2, "P2", "A-02", "C-02", "manual", 0),
+        (3, "P3", "B-01", "A-01", "manual", 0),
+        (4, "P4", "A-03", "B-01", "manual", 0),
+    ]
+    assert applied.state.next_move_number == 5
+    assert applied.events == [CategoryMovesDone(count=4, last_move_number=4, round=0)]
     copy = planning_copy(_data(), applied.state)
     assert stock_at(copy, "P1", "B-03") == 3
     assert stock_at(copy, "P1", "A-01") == 0
-    # The moved parts left the list; A-01 and A-02 are free now, so the filter gets a target.
+    assert stock_at(copy, "P3", "A-01") == 4
+    assert stock_at(copy, "P4", "B-01") == 1
+    # Every part that could move has moved: the check has only the wiper left.
     after = _view(facts, applied.state)
-    assert _moves(after) == [("P3", "B-01", "A-01")]
-    assert _stays(after) == [("P4", "no_space"), ("P6", "no_aisle")]
+    assert _moves(after) == []
+    assert _stays(after) == [("P6", "no_aisle")]
 
 
 def test_fr52_move_to_categories_can_make_one_of_the_suggested_moves(facts: Analysis) -> None:
@@ -279,9 +409,10 @@ def test_fr52_move_to_categories_accepts_another_free_location_of_a_category_ais
         ([("P1", "A-01", "FLSKRS")], "FLSKRS is a virtual location, not a shelf."),
         ([("P1", "A-01", "B-03"), ("P1", "A-01", "C-02")], "P1 is chosen twice."),
         ([("P1", "A-01", "B-03"), ("P2", "A-02", "B-03")], "B-03 is chosen twice."),
-        # A location an earlier move of the same command frees is not a target.
+        # A location that holds a part the command does not move away is not a target.
+        ([("P3", "B-01", "A-01")], "A-01 is no longer empty. Make the list again."),
         (
-            [("P1", "A-01", "B-03"), ("P3", "B-01", "A-01")],
+            [("P2", "A-02", "B-03"), ("P3", "B-01", "A-01")],
             "A-01 is no longer empty. Make the list again.",
         ),
     ],
@@ -292,6 +423,38 @@ def test_fr52_move_to_categories_rejects_a_move_that_breaks_a_rule(
     command = _command("move_to_categories", moves)
 
     assert _rejected(facts, PlanState.new(), command) == message
+
+
+def test_fr52_move_to_categories_fills_a_location_the_same_command_empties(
+    facts: Analysis,
+) -> None:
+    # In either order: the rule is that A-01 holds only the filter once both moves are made.
+    for moves in (
+        [("P1", "A-01", "B-03"), ("P3", "B-01", "A-01")],
+        [("P3", "B-01", "A-01"), ("P1", "A-01", "B-03")],
+    ):
+        applied = _do(facts, PlanState.new(), _command("move_to_categories", moves))
+
+        copy = planning_copy(_data(), applied.state)
+        assert stock_at(copy, "P3", "A-01") == 4
+        assert stock_at(copy, "P1", "A-01") == 0
+        assert [(s.part, s.from_location, s.to_location) for s in applied.state.steps] == moves
+
+
+def test_fr52_fr34_cancel_category_moves_takes_back_parts_that_changed_places(
+    facts: Analysis,
+) -> None:
+    state = FULL
+    swap = [("P1", "A-01", "B-01"), ("P3", "B-01", "A-01")]
+    made = _do(facts, state, _command("move_to_categories", swap)).state
+
+    cancelled = _do(facts, made, _command("cancel_category_moves", swap))
+
+    replayed = replay(_data(), cancelled.state.steps)
+    assert replayed.moves == ()
+    assert stock_at(replayed.copy, "P1", "A-01") == 3
+    assert stock_at(replayed.copy, "P3", "B-01") == 4
+    assert _moves(_view(facts, cancelled.state)) == swap
 
 
 def test_fr52_move_to_categories_is_all_or_nothing(facts: Analysis) -> None:
@@ -326,21 +489,28 @@ def test_fr52_fr32_move_to_categories_rejects_a_kept_part(facts: Analysis) -> No
     assert message == "P1 is kept in place."
 
 
-def test_fr52_every_suggested_move_passes_the_command_alone_and_together(
+def test_fr52_every_suggested_move_passes_the_command_with_what_it_waits_for_and_together(
     facts: Analysis,
 ) -> None:
     for state in (
         PlanState.new(),
         PlanState(best_marks=[LevelMark(level="3")], keep_marks=["P2"]),
+        FULL,
         PlanState(best_marks=[LocationMark(location="B-03")]),
     ):
-        suggested = _moves(_view(facts, state))
+        view = _view(facts, state)
+        suggested = _moves(view)
         assert suggested
         together = _do(facts, state, _command("move_to_categories", suggested))
         assert len(together.state.steps) == len(suggested)
-        for move in suggested:
-            alone = _do(facts, state, _command("move_to_categories", [move]))
-            assert len(alone.state.steps) == 1
+        for row in view.moves:
+            needed = _with_what_it_waits_for(view, row.part)
+            made = _do(facts, state, _command("move_to_categories", needed))
+            assert len(made.state.steps) == len(needed)
+            if row.waits_for:
+                alone = [move for move in suggested if move[0] == row.part]
+                message = _rejected(facts, state, _command("move_to_categories", alone))
+                assert message == f"{alone[0][2]} is no longer empty. Make the list again."
 
 
 def test_fr52_move_to_categories_needs_the_category_tables(facts: Analysis) -> None:

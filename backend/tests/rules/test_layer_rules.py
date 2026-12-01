@@ -168,6 +168,9 @@ KERNEL_MODULES = {
     # The dispatcher that imports the command slices (AD-6); listed as kernel only so this
     # check accepts it.
     "swp.domain.apply",
+    # The plan behind one list of category moves (FR-52): plain values only, it imports
+    # nothing of the domain, and only the categories slice uses it.
+    "swp.domain.category_plan",
     "swp.domain.commands",
     "swp.domain.errors",
     "swp.domain.import_data",

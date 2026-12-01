@@ -120,7 +120,7 @@ PRD glossary terms (§3) and IDs (FR-n, NFR-n, UJ-n, AD-n) are used verbatim. Wh
 - FR-45 `[S2]`: The planner can assign one or more categories to each aisle; aisle categories are global.
 - FR-46 `[S2]`: Category check lists every part whose category is not assigned to its current aisle in the planning copy; parts without a category and aisles without categories are not checked; deterministic; recommendations don't use categories.
 - FR-47 `[S2]`: The demo setup ships starter keyword rules and aisle categories so the check runs on the demo data via the README without manual setup.
-- FR-52 `[S2]`: From the category check, **Move parts to categories** lists a move for each part the check lists, to the first empty location, not best, of an aisle that has the part's category; a part in a best location or kept in place gets none, and parts without a move are listed with the reason. The planner applies, skips or cancels the moves one by one or all at once; applied moves are manual moves; the list is made on request and not stored (added 2026-11-30).
+- FR-52 `[S2]`: From the category check, **Move parts to categories** makes one list that moves every part of the check that can move, each to a location, not best, of an aisle that has the part's category, which is empty or is emptied by another move of the list (changed 2026-12-01: before, only locations that were empty, so the list had to be made again and again); a part in a best location or kept in place gets none, and parts without a move are listed with the reason. The planner applies, skips or cancels the moves one by one or all at once; applied moves are manual moves; the list is made on request and not stored (added 2026-11-30).
 
 **4.14 Location labels (stage 2)**
 
@@ -2612,12 +2612,14 @@ Added 2026-11-30 (FR-52, user request), built in the same slice:
 
 **Given** a plan, the keyword rules and the aisle categories
 **When** `GET /api/plans/{id}/category-moves` is called
-**Then** it runs one `replay` and returns, in the check's order, a suggested move for each part of the check: from its current location to the first empty location, not best and not virtual, of the aisles that have the part's category (aisles in `aisle_order`, locations in `location_order`), each location suggested to one part only, with the to-aisle's categories (FR-52, AD-3, AD-14)
-**And** a part that is kept in place, in a best location, without an aisle for its category, or without a free location gets no move and is returned with that cause; the view writes nothing and is deterministic.
+**Then** it runs one `replay` and returns a suggested move for every part of the check that can move: from its current location to a shelf, not best and not virtual, of the aisles that have the part's category (aisles in `aisle_order`, locations in `location_order`) that holds nothing but the part once the list's moves are made, each location suggested to one part only, with the to-aisle's categories and the parts the move waits for (`waits_for`) (FR-52, AD-3, AD-14)
+**And** the moves come in an order they can be made in: first those into locations that are empty now, in the check's order; then those into the locations the earlier ones leave; last the parts that change places (changed 2026-12-01)
+**And** as many parts move as can move at once, and a new list after all moves are applied has no moves
+**And** a part that is kept in place, in a best location, without an aisle for its category, or without room in the aisles that have it gets no move and is returned with that cause; the view writes nothing and is deterministic.
 
 **Given** the command `move_to_categories` with a list of `{part, from, to}`
 **When** it is sent
-**Then** every move is judged on the plan as it is before the command: the part is in the check and not kept, `from` is its current location and not best, `to` is a shelf that is empty, not best and in an aisle that has the part's category, and no part or to-location is listed twice; one failing move rejects the whole command with its sentence and nothing is saved (AD-6, AD-7)
+**Then** every move is judged: the part is in the check and not kept, `from` is its current location and not best, `to` is a shelf that is not best, in an aisle that has the part's category, and holds nothing but the part once the command's moves are made (it is empty, or every part with stock there is moved away from it by the same command), and no part or to-location is listed twice; one failing move rejects the whole command with its sentence and nothing is saved (AD-6, AD-7; changed 2026-12-01)
 **And** an accepted command appends one manual step per move in the current round and answers with one `category_moves_done{count, last_move_number, round}`; `revalidate` then outdates open recommendations as for any manual move (FR-29).
 
 **Given** the command `cancel_category_moves` with the moves as they were made
@@ -2626,12 +2628,12 @@ Added 2026-11-30 (FR-52, user request), built in the same slice:
 
 **Given** the Category check page
 **When** I press **Move parts to categories**
-**Then** the list takes the place of the check's table: a count line ("416 moves · 0 applied · 0 skipped · 939 parts stay"), one row per move with part, description, category, From, To, the to-aisle with its categories ("Aisle H (Lighting, Wheels)") and **Apply** and **Skip**; under it **Parts that stay** with the reason per part; **Close the list** brings the table back (FR-52, UX-DR18)
+**Then** the list takes the place of the check's table: a count line ("1,329 moves · 0 applied · 0 skipped · 26 parts stay"), one row per move with part, description, category, From, To (with "after 9723950" under a to-location that part still has to leave), the to-aisle with its categories ("Aisle H (Lighting, Wheels)") and **Apply** and **Skip**; under it **Parts that stay** with the reason per part; **Close the list** brings the table back (FR-52, UX-DR18)
 **And** the list is kept as it was made: it is not remade after a move, and pressing the button again makes a new one.
 
 **Given** a row of the list
 **When** I press **Apply**, **Skip** or **Cancel**
-**Then** Apply sends the move and the row says "Applied" after the server confirms, with a toast "Moved 9723950 A-01-01-01 → H-01-01-02 (Manual, round 0)" and **Undo**; Skip marks the row "Skipped" without changing the plan; Cancel takes back what was decided for the row (an applied move goes back with a toast "Moved 9723950 back to A-01-01-01", a skipped row is open again)
+**Then** Apply sends the move, together with the open moves it waits for (changed 2026-12-01), and the row says "Applied" after the server confirms, with a toast "Moved 9723950 A-01-01-01 → H-01-01-02 (Manual, round 0)" and **Undo**; Skip marks the row "Skipped" without changing the plan; Cancel takes back what was decided for the row (an applied move goes back with a toast "Moved 9723950 back to A-01-01-01", a skipped row is open again)
 **And** Apply, Skip and Cancel each keep their own place in the row, so a second click in the same spot never undoes the first; after a keyboard press the focus moves to the row's next button (NFR-10).
 
 **Given** the list's header

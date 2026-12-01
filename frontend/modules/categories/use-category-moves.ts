@@ -5,9 +5,11 @@
 // Cancel of an applied row sends `cancel_category_moves`, and Skip (and Cancel of a skipped row)
 // only changes the list. Nothing shows as applied before the server confirms it (AD-12); a
 // rejected command leaves the rows as they were and the command flow toasts the server's reason.
+// Rows that wait for each other go in one command: Apply takes along the open rows a row waits
+// for, Cancel the applied rows that followed it (`applyWith`, `cancelWith`).
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { showToast, type ToastOptions } from "@/components/common/toast";
 import { ApiError } from "@/lib/api/errors";
@@ -24,11 +26,14 @@ import {
   UNDO_ACTION,
 } from "@/lib/copy";
 
-import { fetchCategoryMoves, planCategoryCheckKey } from "./api";
+import { type CategoryCheck, fetchCategoryMoves, planCategoryCheckKey } from "./api";
 import {
   afterSaving,
   applyMovesCommand,
+  applyWith,
   cancelMovesCommand,
+  cancelWith,
+  listedMoves,
   type ListedMove,
   type MovesList,
   newMovesList,
@@ -68,6 +73,19 @@ export function useCategoryMoves(planId: string, notify: Notify = showToast): Ca
   const [list, setList] = useState<MovesList | null>(null);
   const [making, setMaking] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  // The list as it is now, for the actions: they are stable, so the list's rows are not redrawn.
+  const latest = useRef(list);
+  useEffect(() => {
+    latest.current = list;
+  }, [list]);
+  /** The rows the actions were given, with their state now; `rows` when the list cannot be read. */
+  const withTheirRows = useCallback(
+    (rows: readonly ListedMove[], together: typeof applyWith): readonly ListedMove[] => {
+      const check = queryClient.getQueryData<CategoryCheck>(planCategoryCheckKey(planId));
+      return latest.current && check ? together(listedMoves(latest.current, check), rows) : rows;
+    },
+    [queryClient, planId],
+  );
 
   const make = useCallback(async () => {
     setMaking(true);
@@ -90,7 +108,7 @@ export function useCategoryMoves(planId: string, notify: Notify = showToast): Ca
 
   const apply = useCallback(
     async (rows: readonly ListedMove[]) => {
-      const open = rows.filter((row) => row.status === "open");
+      const open = withTheirRows(rows, applyWith).filter((row) => row.status === "open");
       if (open.length === 0) return;
       setList((current) => current && withSaving(current, open));
       const result = await sendWithEvents(applyMovesCommand(open));
@@ -105,7 +123,7 @@ export function useCategoryMoves(planId: string, notify: Notify = showToast): Ca
       const undo = () => void sendUndo(sendWithEvents, done.last_move_number, notify);
       notify(message, open.length === 1 ? { action: { label: UNDO_ACTION, onClick: undo } } : undefined);
     },
-    [sendWithEvents, notify],
+    [sendWithEvents, notify, withTheirRows],
   );
 
   const skip = useCallback((rows: readonly ListedMove[]) => {
@@ -114,7 +132,8 @@ export function useCategoryMoves(planId: string, notify: Notify = showToast): Ca
   }, []);
 
   const cancel = useCallback(
-    async (rows: readonly ListedMove[]) => {
+    async (given: readonly ListedMove[]) => {
+      const rows = withTheirRows(given, cancelWith);
       const applied = rows.filter((row) => row.status === "applied");
       const decided = parts(rows.filter((row) => row.status === "applied" || row.status === "skipped"));
       if (applied.length === 0) {
@@ -127,7 +146,7 @@ export function useCategoryMoves(planId: string, notify: Notify = showToast): Ca
       setList((current) => current && afterSaving(current, confirmed ? { parts: decided, decision: undefined } : undefined));
       if (confirmed) notify(categoryMovesCancelledToast(wireMoves(applied), outdatedCount(result.events)));
     },
-    [sendWithEvents, notify],
+    [sendWithEvents, notify, withTheirRows],
   );
 
   const close = useCallback(() => {

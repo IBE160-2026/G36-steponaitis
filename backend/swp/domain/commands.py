@@ -186,9 +186,11 @@ class CategoryMove(BaseModel):
 
 class MoveToCategories(BaseModel):
     """Make category moves as one change (FR-52). Each move takes a part that is outside its
-    aisle's categories from its current location to an empty location that is not best, in an
-    aisle meant for the part's category; it never takes a part out of a best location or a
-    kept part. All or nothing: one move that breaks a rule rejects the whole command."""
+    aisle's categories from its current location to a location that is not best, in an aisle
+    meant for the part's category, and that holds nothing but the part once the command's
+    moves are made (it is empty, or the same command moves away what it holds); it never takes
+    a part out of a best location or a kept part. All or nothing: one move that breaks a rule
+    rejects the whole command."""
 
     type: Literal["move_to_categories"] = "move_to_categories"
     command_id: uuid.UUID

@@ -6,7 +6,9 @@
 // once. Under the moves, the parts that stay and why. The server suggests the moves, judges each
 // command and words every refusal (AD-3); the list itself is kept as it was made
 // (category-moves.ts). Apply, Skip and Cancel each keep their own place in a row, so a second click
-// in the same spot never undoes the first.
+// in the same spot never undoes the first. A row whose to-location another row has to leave first
+// says so under the location ("after 9723950"): Apply makes those moves too, and Cancel takes back
+// the moves that followed.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -45,6 +47,8 @@ import {
   CATEGORY_MOVES_TITLE,
   CATEGORY_STAY_CAUSE,
   CATEGORY_STAYS_TITLE,
+  categoryMoveAfter,
+  categoryMoveBlocked,
   categoryMoveButtonLabel,
   categoryMovesCountLine,
   categoryStayText,
@@ -56,7 +60,7 @@ import {
 import { formatNumber } from "@/lib/format";
 
 import type { CategoryStayRow } from "./api";
-import { type ListedMove, moveCounts } from "./category-moves";
+import { appliable, type ListedMove, moveCounts } from "./category-moves";
 import { type OpenPart, PartButton } from "./part-button";
 
 export type MoveRowsHandler = (rows: readonly ListedMove[]) => void;
@@ -68,9 +72,13 @@ export type CategoryMovesListProps = {
   /** "Saving the last change…" while a command is unconfirmed (lib/commands). */
   savingReason?: string;
   onOpenPart?: OpenPart;
+  /** Applies the rows, and with them the open rows they wait for. */
   onApply: MoveRowsHandler;
   onSkip: MoveRowsHandler;
-  /** Takes back what was decided for the rows: an applied move goes back, a skipped row is open again. */
+  /**
+   * Takes back what was decided for the rows: an applied move goes back (and with it the applied
+   * moves that followed it), a skipped row is open again.
+   */
   onCancel: MoveRowsHandler;
   onClose: () => void;
 };
@@ -86,6 +94,7 @@ function Decision({
   onCancel,
 }: { row: ListedMove; savingReason?: string } & RowHandlers) {
   const reason = row.saving ? CATEGORY_MOVE_SAVING : savingReason;
+  const blocked = row.blockedBy === null ? undefined : categoryMoveBlocked(row.blockedBy);
   return (
     <div
       data-move-actions={row.part}
@@ -99,7 +108,7 @@ function Decision({
             size="sm"
             className="w-full"
             aria-label={categoryMoveButtonLabel(CATEGORY_MOVE_APPLY, row.part)}
-            disabledReason={reason}
+            disabledReason={reason ?? blocked}
             onClick={() => onApply(row)}
           >
             {CATEGORY_MOVE_APPLY}
@@ -160,7 +169,16 @@ export function categoryMoveColumns(
     {
       key: "to",
       header: CATEGORY_MOVE_TO,
-      cell: (row) => <LocationChip planId={planId} location={row.to_location} />,
+      cell: (row) => (
+        <span className="inline-flex flex-col items-start gap-0.5">
+          <LocationChip planId={planId} location={row.to_location} />
+          {row.after.length > 0 && row.status !== "applied" && (
+            <span className="type-reason text-ink-secondary" data-move-after={row.part}>
+              {categoryMoveAfter(row.after)}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: "to_aisle",
@@ -211,6 +229,7 @@ export function CategoryMovesList({
 
   const counts = moveCounts(rows, stays.length);
   const open = rows.filter((row) => row.status === "open");
+  const ready = appliable(rows);
   const applied = rows.filter((row) => row.status === "applied");
   const decided = rows.filter((row) => row.status === "applied" || row.status === "skipped");
   const busy = rows.some((row) => row.saving);
@@ -268,10 +287,10 @@ export function CategoryMovesList({
             variant="secondary"
             size="md"
             aria-haspopup="dialog"
-            disabledReason={open.length === 0 ? NO_CATEGORY_MOVES_TO_APPLY : savingReason}
+            disabledReason={ready.length === 0 ? NO_CATEGORY_MOVES_TO_APPLY : savingReason}
             onClick={() => setConfirm("apply")}
           >
-            {countedLabel(CATEGORY_MOVES_APPLY_ALL, open.length)}
+            {countedLabel(CATEGORY_MOVES_APPLY_ALL, ready.length)}
           </Button>
           <Button
             variant="tertiary"
@@ -329,10 +348,10 @@ export function CategoryMovesList({
         open={confirm === "apply"}
         onOpenChange={(next) => setConfirm(next ? "apply" : null)}
         title={CATEGORY_MOVES_APPLY_ALL}
-        description={applyAllCategoryMovesQuestion(open.length)}
+        description={applyAllCategoryMovesQuestion(ready.length)}
         confirmLabel={CATEGORY_MOVES_APPLY_ALL}
         destructive={false}
-        onConfirm={() => onApply(open)}
+        onConfirm={() => onApply(ready)}
       />
       <ConfirmDialog
         open={confirm === "cancel"}
