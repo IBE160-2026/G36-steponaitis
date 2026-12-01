@@ -71,5 +71,7 @@ Verifisert:
 - Ikke kjørt: en ny full kjøring av hele porten i ett etter denne rettelsen. Grunnlaget er den fulle kjøringen (tre nettlesere rene), WebKit-kjøringen alene (ren) og de gjentatte kjøringene av den rettede testen. CI for `7e110a3` var ikke ferdig da loggen ble skrevet.
 - Punktet om porten og CI er lukket i `issues.md`.
 
+**Beslutning om lista Saved plans (kl. 18:10):** Justas besluttet å la lista være som den er («leave it as it is»): at et klikk kan gå tapt eller åpne naboplanen når en annen planlegger lagrer en plan i samme øyeblikk, er godtatt som kjent begrensning. Punktet er lukket i `issues.md`. Appen er ikke endret.
+
 ### Åpne punkter
-- Lista Saved plans kan flytte seg under pekeren også for en vanlig bruker: åpner man lista mens en annen planlegger lagrer eller lager en plan, kan et klikk i det øyeblikket ikke åpne noe, eller åpne naboplanen. Sjeldent i vanlig bruk. Avgjør om det skal rettes i appen (for eksempel ved å ikke tegne lista fra gamle data) eller godtas.
+Ingen.
