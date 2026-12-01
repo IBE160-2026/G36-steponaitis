@@ -3,8 +3,10 @@
 // Locations step (FR-14, FR-42, UX-DR27, UX-DR40–43/45/48, UX-DR57). By default the open aisle is
 // a bin wall (Story 10.2): aisle tabs in server order with the whole-warehouse figure, the aisle's
 // header line, the wall and its Key. Every count, occupancy and best flag comes from the plan's wall
-// view; the cells come from the import layout. The aisle opens from `?aisle=`, else the plan's
-// stored last aisle, else the first.
+// view; the cells come from the import layout. Every scope names an aisle with its categories
+// (FR-45, lib/api/aisle-categories): "Aisle A (Filters, Fluids)" over the wall and in the list's
+// occupancy lines, the categories on the aisle's card and in the aisle filter. The aisle opens from
+// `?aisle=`, else the plan's stored last aisle, else the first.
 //
 // The wall is a keyboard grid with tooltips (Story 10.3): `?aisle=&loc=` (a LocationChip, a search
 // location result) opens the wall on that aisle with the location's dialog pinned, once per `loc`.
@@ -49,6 +51,7 @@ import {
 import { usePanelPlanData, usePartPanel, WithPartPanel } from "@/components/common/part-panel";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { SearchField } from "@/components/common/search-field";
+import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES, useAisleCategoryNames } from "@/lib/api/aisle-categories";
 import { useImportLayout } from "@/lib/api/imports";
 import {
   type LocationsView as LocationsData,
@@ -56,7 +59,7 @@ import {
   usePlanSummary,
   usePlanWarehouse,
 } from "@/lib/api/plans";
-import { OPEN_AS_WALL } from "@/lib/copy";
+import { aisleWithCategories, OPEN_AS_WALL } from "@/lib/copy";
 import {
   isSelectedWallMove,
   type LocationParams,
@@ -86,6 +89,7 @@ export function LocationsView({
   search,
   onOpenPart,
   actions,
+  aisleCategories = NO_AISLE_CATEGORY_NAMES,
 }: {
   view: LocationsData;
   params?: LocationParams;
@@ -96,6 +100,8 @@ export function LocationsView({
   onOpenPart?: OpenPart;
   /** Beside the occupancy lines: **Open as wall**. */
   actions?: ReactNode;
+  /** Each aisle's categories (FR-45): the aisle's occupancy line and the aisle filter name them. */
+  aisleCategories?: AisleCategoryNames;
 }) {
   const fromUrl = aisleFromParams(params, view.aisles);
   const [filters, setFilters] = useState<LocationFilters>({ ...NO_FILTERS, aisle: fromUrl });
@@ -135,7 +141,7 @@ export function LocationsView({
         <ul className="flex flex-col gap-0.5" aria-label="Occupancy per aisle">
           {view.aisles.map((aisle) => (
             <li key={aisle.aisle} className="type-body text-ink-secondary" data-occupancy-line={aisle.aisle}>
-              {occupancyLine(`Aisle ${aisle.aisle}`, aisle)}
+              {occupancyLine(aisleWithCategories(aisle.aisle, aisleCategories(aisle.aisle)), aisle)}
             </li>
           ))}
         </ul>
@@ -146,6 +152,7 @@ export function LocationsView({
         onFiltersChange={changeFilters}
         focusKey={params.loc}
         onOpenPart={onOpenPart}
+        aisleCategories={aisleCategories}
       />
     </div>
   );
@@ -212,6 +219,7 @@ function WarehouseMode({
   switchScope: ScopeSwitch;
 }) {
   const warehouse = usePlanWarehouse(planId, true);
+  const aisleCategories = useAisleCategoryNames(planId);
   const panel = usePartPanel(planId, "locations");
   const data = usePanelPlanData(planId, warehouse, panel.part);
   // `?rec=` / `?move=` select one of the warehouse's move entries; any other id selects nothing.
@@ -246,6 +254,7 @@ function WarehouseMode({
             layout={layout.data}
             selectedMove={selectedMove}
             onSelectAisle={switchScope.toAisle}
+            aisleCategories={aisleCategories}
           />
         ) : showsLoadError(warehouse.error) ? (
           <PlanLoadError message={warehouse.error.message} />
@@ -259,6 +268,7 @@ function WarehouseMode({
 
 function ListMode({ planId, params }: { planId: string; params: LocationParams }) {
   const locations = usePlanLocations(planId);
+  const aisleCategories = useAisleCategoryNames(planId);
   const panel = usePartPanel(planId, "locations");
   const data = usePanelPlanData(planId, locations, panel.part);
   if (!data) {
@@ -285,6 +295,7 @@ function ListMode({ planId, params }: { planId: string; params: LocationParams }
         params={params}
         search={<SearchField planId={planId} onOpenPart={panel.open} />}
         onOpenPart={panel.open}
+        aisleCategories={aisleCategories}
         onAisleChange={(aisle) =>
           window.history.replaceState(
             null,

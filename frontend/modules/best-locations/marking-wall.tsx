@@ -17,6 +17,7 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useId, useState } from "react";
 
+import { AisleName } from "@/components/common/aisle-name";
 import { Button } from "@/components/common/button";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { SegmentedControl } from "@/components/common/segmented-control";
@@ -35,11 +36,11 @@ import {
   type WallMarking,
   type WallRangeTargets,
 } from "@/components/common/wall";
+import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES, useAisleCategoryNames } from "@/lib/api/aisle-categories";
 import { type AisleLayout, type LayoutView, useImportLayout } from "@/lib/api/imports";
 import { type BestMark, usePlanWall, type WallLocation, type WallView } from "@/lib/api/plans";
 import { type CommandBody, type SendResult, usePlanCommands } from "@/lib/commands";
 import {
-  aisleHeading,
   MARK_RANGE_HINT,
   noBestInAisle,
   OPEN_AS_LIST,
@@ -194,6 +195,7 @@ export function MarkingWall({
   disabledReason,
   onSend,
   onViewOutdated,
+  aisleCategories = NO_AISLE_CATEGORY_NAMES,
 }: {
   planId: string;
   /** The plan's wall view of the open aisle (may still be the previous aisle while the next loads). */
@@ -208,6 +210,8 @@ export function MarkingWall({
   onSend: (body: CommandBody) => Promise<SendResult>;
   /** Opens the Outdated recommendations (the mark toast's **View**). */
   onViewOutdated?: () => void;
+  /** Each aisle's categories (FR-45): the open aisle's heading names them. */
+  aisleCategories?: AisleCategoryNames;
 }) {
   // Mounted only once the views have loaded (client side), so reading storage here is safe.
   const [mode, setMode] = useState<MarkingMode>(() => readMode(planId));
@@ -325,7 +329,9 @@ export function MarkingWall({
           data-wall-aisle={aisle}
         >
           <div className="flex flex-col gap-1">
-            <h2 className="type-section-title">{aisleHeading(aisle)}</h2>
+            <h2 className="type-section-title">
+              <AisleName aisle={aisle} categories={aisleCategories(aisle)} />
+            </h2>
             {counts && aisleLayout && (
               <p className="type-body text-ink-secondary" data-aisle-line="">
                 {wallAisleLine(counts, aisleLayout.walk_path_first, aisleLayout.walk_path_last)}
@@ -363,6 +369,7 @@ export function BestLocationsWall({
   const aisles = layout.data?.aisles.map((entry) => entry.aisle) ?? [];
   const aisle = markingAisle(params.aisle, aisles);
   const wall = usePlanWall(planId, aisle ?? "", aisle !== undefined);
+  const aisleCategories = useAisleCategoryNames(planId);
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
   const router = useRouter();
 
@@ -394,6 +401,7 @@ export function BestLocationsWall({
       disabledReason={disabledReason}
       onSend={sendWithEvents}
       onViewOutdated={() => router.push(recommendationsTabHref(planId, "outdated"))}
+      aisleCategories={aisleCategories}
     />
   );
 }

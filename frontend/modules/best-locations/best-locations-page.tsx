@@ -6,7 +6,8 @@
 // (remembered per plan in this browser); the mode's button marks, or unmarks an exactly equal mark.
 // Beside the table, the "N best · M empty" counts and Reset (the filter's aisle, or every aisle).
 // Every change goes through lib/commands; best status, counts and marks come only from the
-// refetched server views, rendered as one version-consistent set.
+// refetched server views, rendered as one version-consistent set. The wall's heading and the list's
+// aisle filter name an aisle with its categories (FR-45): "Aisle A (Filters, Fluids)".
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useId, useState } from "react";
@@ -23,6 +24,7 @@ import {
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { SegmentedControl } from "@/components/common/segmented-control";
 import { showToast } from "@/components/common/toast";
+import { type AisleCategoryNames, useAisleCategoryNames } from "@/lib/api/aisle-categories";
 import {
   type BestMark,
   type LocationRow,
@@ -95,6 +97,7 @@ export function BestLocationsView({
   onViewOutdated,
   initialAisle,
   onOpenWall,
+  aisleCategories,
 }: {
   planId: string;
   summary: PlanSummary;
@@ -108,6 +111,8 @@ export function BestLocationsView({
   onSend: (body: CommandBody) => Promise<SendResult>;
   /** Opens the Outdated recommendations (the mark toast's **View**). */
   onViewOutdated?: () => void;
+  /** Each aisle's categories (FR-45): the aisle filter names them. */
+  aisleCategories?: AisleCategoryNames;
 }) {
   // Mounted only once the views have loaded (client side), so reading storage here is safe.
   const [mode, setMode] = useState<MarkingMode>(() => readMode(planId));
@@ -227,6 +232,7 @@ export function BestLocationsView({
             filters={filters}
             onFiltersChange={setFilters}
             extraColumns={mode === "single" ? [markColumn] : undefined}
+            aisleCategories={aisleCategories}
           />
         </div>
       </div>
@@ -239,6 +245,7 @@ function BestLocationsList({ planId, params }: { planId: string; params: Locatio
   const summary = usePlanSummary(planId);
   const locations = usePlanLocations(planId);
   const data = useConsistentPlanQueries([summary, locations]);
+  const aisleCategories = useAisleCategoryNames(planId);
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
   const router = useRouter();
   if (data) {
@@ -252,6 +259,7 @@ function BestLocationsList({ planId, params }: { planId: string; params: Locatio
         onSend={sendWithEvents}
         onViewOutdated={() => router.push(recommendationsTabHref(planId, "outdated"))}
         initialAisle={params.aisle}
+        aisleCategories={aisleCategories}
         onOpenWall={(aisle) =>
           window.history.replaceState(null, "", planStepHref(planId, "best-locations", { aisle }))
         }

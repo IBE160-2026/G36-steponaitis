@@ -8,7 +8,9 @@
 import { useId, useMemo } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
+import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisle-categories";
 import type { LocationRow, LocationsView, Occupancy } from "@/lib/api/plans";
+import { aisleOptionLabel } from "@/lib/copy";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { LocationParams } from "@/lib/view-state/urls";
@@ -169,6 +171,7 @@ export function LocationsTable({
   extraColumns = NO_EXTRA_COLUMNS,
   focusKey,
   onOpenPart,
+  aisleCategories = NO_AISLE_CATEGORY_NAMES,
 }: {
   view: LocationsView;
   filters: LocationFilters;
@@ -179,6 +182,8 @@ export function LocationsTable({
   focusKey?: string;
   /** When set, each part number in the Parts cell is a button that opens the part panel (UX-DR24). */
   onOpenPart?: OpenPart;
+  /** Each aisle's categories (FR-45): the aisle filter names an aisle "A (Filters, Fluids)". */
+  aisleCategories?: AisleCategoryNames;
 }) {
   const rows = filterLocations(view.locations, filters);
   const aisleSelect = useId();
@@ -203,7 +208,7 @@ export function LocationsTable({
             <option value={ALL_AISLES}>All aisles</option>
             {view.aisles.map((aisle) => (
               <option key={aisle.aisle} value={aisle.aisle}>
-                {aisle.aisle}
+                {aisleOptionLabel(aisle.aisle, aisleCategories(aisle.aisle))}
               </option>
             ))}
           </select>

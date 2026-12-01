@@ -2,6 +2,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { aisleCategoryNames } from "@/lib/api/aisle-categories";
 import type { AisleLayout, LayoutCell } from "@/lib/api/imports";
 import type { AisleCounts, WallMove, WarehouseView } from "@/lib/api/plans";
 import {
@@ -209,6 +210,24 @@ describe("fr42 warehouse view (UX-DR45/58)", () => {
     // No selection: no route, no selected-move line.
     expect(markup).not.toContain("data-warehouse-route");
     expect(markup).not.toContain("data-selected-move");
+  });
+
+  it("fr45_fr42_a_card_lists_the_aisles_categories", () => {
+    const names = aisleCategoryNames({
+      aisles: [
+        { aisle: "A", categories: [{ category: "Filters", has_rule: true }, { category: "Fluids", has_rule: true }] },
+        { aisle: "G", categories: [] },
+      ],
+      rule_categories: ["Filters", "Fluids"],
+    });
+    const markup = renderToStaticMarkup(
+      <WholeWarehouse view={VIEW} layout={{ aisles: LAYOUTS }} onSelectAisle={() => {}} aisleCategories={names} />,
+    );
+    const plain = text(markup);
+    // Under the counts, before the moves; an aisle without categories has no line.
+    expect(plain).toContain("A 85.1% BEST 194 of 228 · 34 empty Filters, Fluids 1 move");
+    expect(plain).toContain("G 85.1% 194 of 228 · 34 empty 1 move");
+    expect([...markup.matchAll(/data-aisle-categories="([^"]+)"/g)].map((match) => match[1])).toEqual(["A"]);
   });
 
   it("fr42_warehouse_mini_wall_is_decorative", () => {

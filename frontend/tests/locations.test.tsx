@@ -8,7 +8,9 @@ import {
   NO_FILTERS,
   occupancyLine,
 } from "@/components/common/locations-table";
+import { aisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisle-categories";
 import type { LocationRow, LocationsView as LocationsData } from "@/lib/api/plans";
+import { aisleCardCategories, aisleOptionLabel } from "@/lib/copy";
 import { parseLocationParams, planStepHref } from "@/lib/view-state/urls";
 import { LocationsView } from "@/modules/locations/locations-page";
 
@@ -127,6 +129,44 @@ describe("uxdr57 occupancy in words", () => {
     expect(plain).toContain("None");
     expect(plain).toContain("stock 4");
     expect(plain).toContain("1,250");
+  });
+
+  it("fr45_fr14_the_list_names_each_aisle_with_its_categories", () => {
+    const names = aisleCategoryNames({
+      aisles: [
+        { aisle: "A", categories: [{ category: "Filters", has_rule: true }, { category: "Fluids", has_rule: true }] },
+        { aisle: "B", categories: [{ category: "Brakes", has_rule: false }] },
+        { aisle: "C", categories: [] },
+      ],
+      rule_categories: ["Filters", "Fluids"],
+    });
+    const markup = renderToStaticMarkup(<LocationsView view={view} aisleCategories={names} />);
+    const plain = text(markup);
+    expect(plain).toContain("Aisle A (Filters, Fluids) · 50.0% occupied · 1 of 2 locations · 1 empty");
+    expect(plain).toContain("Aisle B (Brakes) · 50.0% occupied");
+    expect(plain).toContain("Aisle C · 100.0% occupied · 1 of 1 location · 0 empty");
+    // The aisle filter: the value stays the aisle, the text names its categories.
+    expect(markup).toContain('<option value="A">A (Filters, Fluids)</option>');
+    expect(markup).toContain('<option value="B">B (Brakes)</option>');
+    expect(markup).toContain('<option value="C">C</option>');
+    // The Aisle column of a row stays the aisle alone.
+    expect(markup).not.toMatch(/<td[^>]*>[^<]*\(Filters/);
+  });
+
+  it("fr45_aisle_category_names_follow_the_server_list", () => {
+    const names = aisleCategoryNames({
+      aisles: [{ aisle: "A", categories: [{ category: "Fluids", has_rule: true }, { category: "Filters", has_rule: true }] }],
+      rule_categories: [],
+    });
+    // The server's order, by the aisle's exact text; an unknown aisle and a list not read yet have none.
+    expect(names("A")).toEqual(["Fluids", "Filters"]);
+    expect(names("a")).toEqual([]);
+    expect(names("Z")).toEqual([]);
+    expect(aisleCategoryNames(undefined)).toBe(NO_AISLE_CATEGORY_NAMES);
+    expect(NO_AISLE_CATEGORY_NAMES("A")).toEqual([]);
+    expect(aisleOptionLabel("A", ["Filters", "Fluids"])).toBe("A (Filters, Fluids)");
+    expect(aisleOptionLabel("A", [])).toBe("A");
+    expect(aisleCardCategories(["Filters", "Fluids"])).toBe("Filters, Fluids");
   });
 
   it("uxdr9_aisle_from_url_filters_rows", () => {

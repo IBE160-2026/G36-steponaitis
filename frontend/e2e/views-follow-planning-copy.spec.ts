@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "./support/test";
 
 import {
+  aisleOccupancyLine,
   type Detail,
   getJson,
   locationRows,
   moveFromPanel,
   type Occupancy,
-  occupancyLine,
   partDetail,
 } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
@@ -45,7 +45,7 @@ test("uj1 locations show the emptied location after a manual move", async ({ pag
   await page.goto(`/plans/${planId}/locations?aisle=${source.aisle}&mode=list&part=${encodeURIComponent(part)}`);
   const main = page.getByRole("main");
   const line = main.locator(`[data-occupancy-line="${source.aisle}"]`);
-  await expect(line).toHaveText(occupancyLine(`Aisle ${source.aisle}`, aisleBefore));
+  await expect(line).toHaveText(aisleOccupancyLine(source.aisle, aisleBefore));
   const body = main.getByRole("table", { name: "Locations" }).locator("tbody tr");
   const sourceRow = body.filter({ has: page.getByRole("cell", { name: source.code, exact: true }) });
   await expect(sourceRow.locator("[data-occupancy]")).toHaveText("Occupied");
@@ -59,7 +59,7 @@ test("uj1 locations show the emptied location after a manual move", async ({ pag
   const aisleAfter = after.aisles.find((aisle) => aisle.aisle === source.aisle)!;
   expect(aisleAfter.occupied).toBe(aisleBefore.occupied - 1);
   expect(aisleAfter.empty).toBe(aisleBefore.empty + 1);
-  await expect(line).toHaveText(occupancyLine(`Aisle ${source.aisle}`, aisleAfter));
+  await expect(line).toHaveText(aisleOccupancyLine(source.aisle, aisleAfter));
   await expect(panel.locator(`[data-location-chip="${target}"]`)).toBeVisible();
 });
 

@@ -1217,6 +1217,16 @@ export function categoriesInBrackets(categories: readonly string[]): string {
   return categories.length === 0 ? "" : `(${categories.join(", ")})`;
 }
 
+/** An aisle in the aisle filter: "A (Filters, Fluids)"; "A" when it has no categories. */
+export function aisleOptionLabel(aisle: string, categories: readonly string[]): string {
+  return categories.length === 0 ? aisle : `${aisle} ${categoriesInBrackets(categories)}`;
+}
+
+/** An aisle card's categories line in Whole warehouse: "Filters, Fluids". */
+export function aisleCardCategories(categories: readonly string[]): string {
+  return categories.join(", ");
+}
+
 // Category moves (FR-52): Move parts to categories on the Category check, its list and toasts.
 // The server suggests the moves and words every refusal (AD-3); the page only shows them.
 

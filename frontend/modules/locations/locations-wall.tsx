@@ -2,22 +2,19 @@
 
 // The Locations wall in One aisle (Stories 10.2–10.6; FR-42): the page header, the aisle tabs with
 // the whole-warehouse figure, the open aisle's header line, its wall, the Key and the moves drawer.
+// The open aisle is named with its categories ("Aisle A (Filters, Fluids)", FR-45).
 // Split out of locations-page.tsx in Story 12.2 (epic-10 retro item 89); `AisleMode` feeds it.
 
 import Link from "next/link";
 import { type ReactNode, useId } from "react";
 
+import { AisleName } from "@/components/common/aisle-name";
 import { Button, buttonClassName } from "@/components/common/button";
 import { aisleTabId, AisleTabs, AisleWall, type AisleWallProps, Key } from "@/components/common/wall";
+import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisle-categories";
 import type { LayoutView } from "@/lib/api/imports";
 import type { WallView } from "@/lib/api/plans";
-import {
-  aisleHeading,
-  EDIT_BEST_MARKS,
-  OPEN_AS_LIST,
-  wallAisleLine,
-  wholeWarehouseFigure,
-} from "@/lib/copy";
+import { EDIT_BEST_MARKS, OPEN_AS_LIST, wallAisleLine, wholeWarehouseFigure } from "@/lib/copy";
 import { planStepHref } from "@/lib/view-state/urls";
 
 import type { WallScope } from "./aisle-choice";
@@ -51,6 +48,7 @@ export function LocationsWall({
   onScopeChange,
   focusScope = false,
   onScopeFocused,
+  aisleCategories = NO_AISLE_CATEGORY_NAMES,
 }: {
   planId: string;
   view: WallView;
@@ -71,6 +69,8 @@ export function LocationsWall({
   /** Focus the control's checked radio once mounted (after a scope switch), then `onScopeFocused`. */
   focusScope?: boolean;
   onScopeFocused?: () => void;
+  /** Each aisle's categories (FR-45): the open aisle's heading names them. */
+  aisleCategories?: AisleCategoryNames;
 }) {
   const idPrefix = useId();
   const panelId = `${idPrefix}-panel`;
@@ -110,7 +110,9 @@ export function LocationsWall({
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h2 className="type-section-title">{aisleHeading(view.aisle)}</h2>
+            <h2 className="type-section-title">
+              <AisleName aisle={view.aisle} categories={aisleCategories(view.aisle)} />
+            </h2>
             {counts && aisleLayout && (
               <p className="type-body text-ink-secondary" data-aisle-line="">
                 {wallAisleLine(counts, aisleLayout.walk_path_first, aisleLayout.walk_path_last)}

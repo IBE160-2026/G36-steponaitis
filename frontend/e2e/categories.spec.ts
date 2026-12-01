@@ -13,7 +13,7 @@ import { expect, type Page, test } from "./support/test";
 // its starter categories. A failed run still deletes its rules and gives the aisle its earlier
 // list back (`finally`), so no chip is left on aisle G, H or I. Another browser's add or delete
 // between a refetch and a Move click is refused as stale (409): the list reloads and the move is
-// tried again.
+// tried again. While the run's category is on the aisle, the Locations step names the aisle with it.
 
 /** One aisle per browser project, so parallel runs never replace each other's aisle list. */
 const AISLE_BY_PROJECT: Record<string, string> = { chromium: "G", firefox: "H", msedge: "I" };
@@ -119,6 +119,15 @@ test.describe("uj8 categories", () => {
       await row.getByRole("button", { name: `Add the category to aisle ${aisle}` }).click();
       await expect(chip).toBeVisible();
       await expect(row).not.toContainText("no keyword rule gives this category");
+
+      // The Locations step names the aisle with the new category at once (FR-45), without a reload.
+      await page.getByRole("navigation", { name: "Plan steps" }).getByRole("link", { name: /^\d*Locations/ }).click();
+      const main = page.getByRole("main");
+      await main.getByRole("tablist", { name: "Aisles" }).getByRole("tab", { name: new RegExp(`^${aisle}`) }).click();
+      const heading = main.getByRole("heading", { level: 2, name: new RegExp(`^Aisle ${aisle} \\(`) });
+      await expect(heading).toContainText(first.category);
+      await page.goto(`/plans/${plan.id}/categories?tab=aisles`);
+      await expect(chip).toBeVisible();
 
       // Delete the rule that gives it: the category stays on the aisle, marked.
       await page.getByRole("tab", { name: "Keyword rules" }).click();

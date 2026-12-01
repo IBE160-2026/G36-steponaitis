@@ -16,6 +16,7 @@ import { OtherLocationAction } from "@/components/common/other-location";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { SearchField } from "@/components/common/search-field";
 import { moveKey, recommendationsAtVersion } from "@/components/common/wall";
+import { useAisleCategoryNames } from "@/lib/api/aisle-categories";
 import type { useImportLayout } from "@/lib/api/imports";
 import { type RecommendationRow, usePlanRecommendations, usePlanWall } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
@@ -61,6 +62,7 @@ export function AisleMode({
   const panel = usePartPanel(planId, "locations");
   const data = usePanelPlanData(planId, wall, panel.part);
   const recommendations = usePlanRecommendations(planId);
+  const aisleCategories = useAisleCategoryNames(planId);
   const { disabledReason, sendWithEvents } = usePlanCommands(planId);
   // Which side asked for the last selection, so the other side scrolls to it.
   const [wallScroll, setWallScroll] = useState<{ code: string; seq: number } | undefined>(undefined);
@@ -192,6 +194,7 @@ export function AisleMode({
             }}
             focusScope={switchScope.focusControl}
             onScopeFocused={switchScope.onFocused}
+            aisleCategories={aisleCategories}
             part={panel.part}
             search={
               <SearchField

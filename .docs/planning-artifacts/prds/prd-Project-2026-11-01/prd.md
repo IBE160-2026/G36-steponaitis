@@ -662,6 +662,7 @@ The planner can assign one or more categories to each aisle.
 
 **Consequences (testable):**
 - Aisle categories are global and apply to every plan with that aisle.
+- Where the tool names an aisle to the planner in the Categories pages, the locations list (FR-14), the warehouse view (FR-42) and the Best locations step (FR-21), the aisle's categories follow its name in brackets: "Aisle A (Filters, Fluids)"; an aisle without categories is named alone ("Aisle A").
 
 #### FR-46: Run the category check
 

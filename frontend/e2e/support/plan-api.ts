@@ -97,3 +97,14 @@ export function occupancyLine(label: string, occupancy: Occupancy): string {
   const noun = occupancy.locations === 1 ? "location" : "locations";
   return `${label} · ${occupancy.occupied_percent}% occupied · ${n(occupancy.occupied)} of ${n(occupancy.locations)} ${noun} · ${n(occupancy.empty)} empty`;
 }
+
+/**
+ * An aisle's occupancy line in the Locations list, with whatever categories the aisle has just now
+ * ("Aisle A · …" or "Aisle A (Filters, Fluids) · …", FR-45): aisle categories are global, and other
+ * specs give aisles categories while this one runs.
+ */
+export function aisleOccupancyLine(aisle: string, occupancy: Occupancy): RegExp {
+  const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const figures = occupancyLine("", occupancy);
+  return new RegExp(`^Aisle ${literal(aisle)}( \\(.+\\))?${literal(figures)}$`);
+}

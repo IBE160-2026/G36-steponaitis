@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, isSafari, test } from "./support/test";
 
-import { type Occupancy, occupancyLine } from "./support/plan-api";
+import { aisleOccupancyLine, type Occupancy } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1: the planner opens the Locations step, reads the occupancy lines, filters by aisle and
@@ -52,7 +52,7 @@ test("uj1 reads the locations table with occupancy, filters it and opens a locat
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=A&mode=list$`));
   await expect(body).toHaveCount(aisleA.locations);
   expect(aisleA.locations).toBe(223);
-  await expect(main.getByText(occupancyLine("Aisle A", aisleA), { exact: true })).toBeVisible();
+  await expect(main.locator('[data-occupancy-line="A"]')).toHaveText(aisleOccupancyLine("A", aisleA));
 
   // Empty: only aisle A's empty locations, each in words.
   const emptyButton = main.getByRole("group", { name: "Filter by occupancy" }).getByRole("button", { name: "Empty" });

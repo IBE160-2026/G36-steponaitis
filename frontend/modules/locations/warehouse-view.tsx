@@ -2,19 +2,22 @@
 
 // Whole warehouse (Story 10.6, FR-42, UX-DR45/58, AD-15): the Locations wall's second scope. Four
 // figures from the server, then nine aisle cards in server order (letter plate, BEST tag, %, counts,
-// moves and a decorative mini-wall), then the Key. Selecting a card opens that aisle. The selected
-// move (`?rec=` / `?move=`) is drawn as one cased violet route from its from-cell to its to-cell,
-// across cards when it crosses aisles, in an `aria-hidden` overlay; a text line names it, so the
-// route is never the only cue. Every count, occupancy, class and move comes from the server's
-// warehouse view; the cells come from the import layout; only pixels are computed here.
+// the aisle's categories (FR-45), moves and a decorative mini-wall), then the Key. Selecting a card
+// opens that aisle. The selected move (`?rec=` / `?move=`) is drawn as one cased violet route from
+// its from-cell to its to-cell, across cards when it crosses aisles, in an `aria-hidden` overlay; a
+// text line names it, so the route is never the only cue. Every count, occupancy, class and move
+// comes from the server's warehouse view; the cells come from the import layout; only pixels are
+// computed here.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { SegmentedControl } from "@/components/common/segmented-control";
 import { arrowPath, cellRect, Key, MOVE_ARROW, type Rect, runTops, wallNaturalSize } from "@/components/common/wall";
+import { type AisleCategoryNames, NO_AISLE_CATEGORY_NAMES } from "@/lib/api/aisle-categories";
 import type { AisleLayout, LayoutView } from "@/lib/api/imports";
 import type { WallMove, WarehouseView } from "@/lib/api/plans";
 import {
+  aisleCardCategories,
   aisleCardLine,
   aisleTabMoves,
   BEST_TAG,
@@ -118,6 +121,7 @@ export function WholeWarehouse({
   layout,
   selectedMove,
   onSelectAisle,
+  aisleCategories = NO_AISLE_CATEGORY_NAMES,
 }: {
   view: WarehouseView;
   /** The import's layout; the mini-walls are drawn once it is here. */
@@ -125,6 +129,8 @@ export function WholeWarehouse({
   /** The move `?rec=` / `?move=` selects among `view.moves`, if any. */
   selectedMove?: WallMove;
   onSelectAisle: (aisle: string) => void;
+  /** Each aisle's categories (FR-45): a card with categories lists them under its counts. */
+  aisleCategories?: AisleCategoryNames;
 }) {
   const layouts = useMemo(() => layout?.aisles ?? [], [layout]);
   const locations = useMemo(() => new Map(view.locations.map((entry) => [entry.code, entry])), [view.locations]);
@@ -188,6 +194,7 @@ export function WholeWarehouse({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3" data-aisle-cards="">
           {view.aisles.map((counts) => {
             const aisleLayout = layouts.find((entry) => entry.aisle === counts.aisle);
+            const categories = aisleCategories(counts.aisle);
             return (
               <button
                 key={counts.aisle}
@@ -210,6 +217,11 @@ export function WholeWarehouse({
                       )}
                     </span>
                     <span className="type-caption text-ink-secondary">{aisleCardLine(counts)}</span>
+                    {categories.length > 0 && (
+                      <span className="type-caption text-ink-secondary" data-aisle-categories={counts.aisle}>
+                        {aisleCardCategories(categories)}
+                      </span>
+                    )}
                   </span>
                   <span className="ml-auto shrink-0 type-caption text-ink-secondary">{aisleTabMoves(counts.moves)}</span>
                 </span>

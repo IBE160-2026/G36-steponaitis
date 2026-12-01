@@ -17,6 +17,7 @@ import {
   WallTooltip,
   wallCells,
 } from "@/components/common/wall";
+import { aisleCategoryNames } from "@/lib/api/aisle-categories";
 import type { AisleLayout, LayoutCell, LayoutView } from "@/lib/api/imports";
 import type { AisleCounts, BestMark, LocationsView, PlanSummary, WallLocation, WallView } from "@/lib/api/plans";
 import { SAVING_REASON } from "@/lib/commands";
@@ -133,6 +134,14 @@ function storage(values: Record<string, string>): Storage {
     },
   } as unknown as Storage;
 }
+
+const CATEGORY_NAMES = aisleCategoryNames({
+  aisles: [
+    { aisle: "A", categories: [{ category: "Filters", has_rule: true }, { category: "Fluids", has_rule: true }] },
+    { aisle: "B", categories: [] },
+  ],
+  rule_categories: ["Filters", "Fluids"],
+});
 
 function renderWall(props: { marks?: BestMark[]; mode?: string; disabledReason?: string } = {}) {
   vi.stubGlobal("localStorage", storage(props.mode ? { [bestLocationsModeKey(PLAN)]: props.mode } : {}));
@@ -471,6 +480,27 @@ describe("fr21 marking wall step", () => {
     expect(renderWall({ mode: "level" })).not.toMatch(/aria-disabled="true"[^>]*data-level-mark/);
   });
 
+  it("fr45_fr21_the_marking_wall_names_the_open_aisle_with_its_categories", () => {
+    vi.stubGlobal("localStorage", storage({}));
+    const markup = renderToStaticMarkup(
+      <MarkingWall
+        planId={PLAN}
+        view={wall()}
+        layout={LAYOUT}
+        selected="A"
+        onSelect={() => {}}
+        onOpenList={() => {}}
+        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        aisleCategories={CATEGORY_NAMES}
+      />,
+    );
+    expect(markup).toMatch(/<h2[^>]*>Aisle A<span[^>]*data-aisle-categories="A"[^>]*> \(Filters, Fluids\)<\/span><\/h2>/);
+    // Without categories the heading is the aisle alone; Reset names the aisle as before.
+    const plain = renderWall();
+    expect(plain).toMatch(/<h2[^>]*>Aisle A<\/h2>/);
+    expect(plain).not.toContain("data-aisle-categories");
+  });
+
   it("fr21_unknown_aisle_opens_the_first_layout_aisle", () => {
     expect(markingAisle("ZZ", ["A", "B"])).toBe("A");
     expect(markingAisle(undefined, ["A", "B"])).toBe("A");
@@ -520,5 +550,21 @@ describe("fr21 list mode", () => {
     expect(markup).toMatch(/<option value="A" selected="">/);
     expect(markup).not.toContain('role="grid"');
     expect(renderList("ZZ")).not.toMatch(/<option value="A" selected="">/);
+  });
+
+  it("fr45_fr21_list_mode_aisle_filter_names_the_categories", () => {
+    const markup = renderToStaticMarkup(
+      <BestLocationsView
+        planId={PLAN}
+        summary={SUMMARY}
+        view={VIEW}
+        initialAisle="A"
+        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        aisleCategories={CATEGORY_NAMES}
+      />,
+    );
+    expect(markup).toContain('<option value="A" selected="">A (Filters, Fluids)</option>');
+    expect(markup).toContain('<option value="B">B</option>');
+    expect(renderList("A")).toContain('<option value="A" selected="">A</option>');
   });
 });

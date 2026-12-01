@@ -13,6 +13,7 @@ import {
   wallNaturalSize,
   wallScale,
 } from "@/components/common/wall";
+import { aisleCategoryNames } from "@/lib/api/aisle-categories";
 import type { AisleLayout, LayoutCell } from "@/lib/api/imports";
 import type { AisleCounts, WallLocation, WallView } from "@/lib/api/plans";
 import {
@@ -344,6 +345,38 @@ describe("fr42 wall copy", () => {
     expect(markup).not.toMatch(/role="region"[^>]*tabindex/);
     expect(markup.indexOf("data-wall-panel")).toBeLessThan(markup.indexOf("data-wall-key"));
     expect(markup).toMatch(/role="tabpanel" id="([^"]+)" aria-labelledby="[^"]+-tab-A"/);
+  });
+
+  it("fr45_fr42_the_open_aisle_is_named_with_its_categories", () => {
+    const names = aisleCategoryNames({
+      aisles: [
+        { aisle: "A", categories: [{ category: "Filters", has_rule: true }, { category: "Fluids", has_rule: false }] },
+        { aisle: "B", categories: [] },
+      ],
+      rule_categories: ["Filters"],
+    });
+    const wallOf = (view: WallView) =>
+      renderToStaticMarkup(
+        <LocationsWall
+          planId="p1"
+          view={view}
+          layout={{ aisles: [LAYOUT] }}
+          selected={view.aisle}
+          onSelect={() => {}}
+          onOpenList={() => {}}
+          aisleCategories={names}
+        />,
+      );
+    const markup = wallOf(WALL);
+    // The name is the heading's own text; the categories follow it in brackets, in the server's order.
+    expect(markup).toMatch(/<h2[^>]*>Aisle A<span[^>]*data-aisle-categories="A"[^>]*> \(Filters, Fluids\)<\/span><\/h2>/);
+    // The tabs, the wall's names and the aisle line are as before.
+    expect(text(markup)).toContain("A 86.8% BEST 7 moves");
+    expect(markup).toContain('role="grid" aria-label="Aisle A bin wall"');
+    // An aisle without categories is just "Aisle B".
+    const plain = wallOf({ ...WALL, aisle: "B" });
+    expect(plain).toMatch(/<h2[^>]*>Aisle B<\/h2>/);
+    expect(plain).not.toContain("data-aisle-categories");
   });
 });
 

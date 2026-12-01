@@ -11,15 +11,23 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import {
+  type AisleCategories,
+  type AisleCategory,
+  CATEGORIES_KEY,
+  planAisleCategoriesKey,
+  type PlanAisleCategories,
+  usePlanAisleCategories,
+} from "@/lib/api/aisle-categories";
 import { getJson, planRootKey } from "@/lib/api/plans";
 import type { components } from "@/lib/api/schema";
 import { sendJson } from "@/lib/api/send-json";
 
 export type KeywordRule = components["schemas"]["KeywordRule"];
 export type KeywordRules = components["schemas"]["KeywordRules"];
-export type AisleCategory = components["schemas"]["AisleCategory"];
-export type AisleCategories = components["schemas"]["AisleCategories"];
-export type PlanAisleCategories = components["schemas"]["PlanAisleCategories"];
+// The aisle categories read is shared with the steps that name aisles (lib/api/aisle-categories).
+export { CATEGORIES_KEY, planAisleCategoriesKey, usePlanAisleCategories };
+export type { AisleCategories, AisleCategory, PlanAisleCategories };
 export type CategoryCheck = components["schemas"]["CategoryCheck"];
 export type CategoryCheckRow = components["schemas"]["CategoryCheckRow"];
 /** The suggested category moves and the parts that stay (FR-52), both in the check's order. */
@@ -27,15 +35,8 @@ export type CategoryMovesView = components["schemas"]["CategoryMovesView"];
 export type CategoryMoveRow = components["schemas"]["CategoryMoveRow"];
 export type CategoryStayRow = components["schemas"]["CategoryStayRow"];
 
-/** The prefix of every categories query: rules and aisle categories are refetched together. */
-export const CATEGORIES_KEY = ["categories"] as const;
-
 export function keywordRulesKey() {
   return [...CATEGORIES_KEY, "keyword-rules"] as const;
-}
-
-export function planAisleCategoriesKey(planId: string) {
-  return [...CATEGORIES_KEY, "aisles", planId] as const;
 }
 
 /** Under `['plan', planId]`, so a confirmed command refetches it. */
@@ -75,13 +76,6 @@ export function useKeywordRules() {
   return useQuery({
     queryKey: keywordRulesKey(),
     queryFn: () => getJson<KeywordRules>("/api/keyword-rules"),
-  });
-}
-
-export function usePlanAisleCategories(planId: string) {
-  return useQuery({
-    queryKey: planAisleCategoriesKey(planId),
-    queryFn: () => getJson<PlanAisleCategories>(`/api/plans/${encodeURIComponent(planId)}/aisle-categories`),
   });
 }
 
