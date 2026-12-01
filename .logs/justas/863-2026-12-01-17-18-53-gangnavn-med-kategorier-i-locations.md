@@ -57,5 +57,19 @@ Verifisert:
 - Den første fulle e2e-kjøringen ble stoppet av meg på 246 bestått og 0 feilet, fordi den ikke dekket fanene. En ny full kjøring på den endelige koden gikk fortsatt da det ble pushet (23 bestått, 0 feilet på det tidspunktet). Se åpent punkt.
 - Plasseringen av gangnavnene: Justas ba bare om fanene i tillegg. Jeg leser det som at resten av plasseringen er godtatt (min tolkning), og punktet er lukket i `issues.md`.
 
+**E2e-porten og CI (kl. 18:05):**
+- CI: kjøring 46689641092 (`a1d5045`) og 46691422226 (`fa841c8`, som inneholder faneendringen fra `735f3b7`) er grønne. Kjøringene for `77065f7` og `735f3b7` ble avbrutt av GitHub da neste push kom.
+- Hele e2e-porten på den endelige koden (`npm run e2e`, fire nettlesere, 23,9 min): 651 bestått, 1 feilet. Chromium, Firefox og Edge besto alle sine tester.
+- Feilen: `reopen-plan.spec.ts:87` i WebKit («uj3 opens the overview without error when storage is blocked»). Etter klikket på planen i lista Saved plans sto siden fortsatt på lista.
+- En ny kjøring av hele WebKit-prosjektet alene: 163 bestått, 0 feilet (6,5 min).
+
+**Rettet e2e-feilen (kl. 18:05):** Justas ba meg rette den («fix the last issue») og committe og pushe. Commit `7e110a3` «test(e2e): reopen a plan from the list with Enter, not a click on a moving row» (`frontend/e2e/reopen-plan.spec.ts`), pushet til `main` (`fa841c8..7e110a3`).
+- Årsak: lista Saved plans tegnes straks fra planene verktøylinja allerede har hentet, og hentes så på nytt. Planer som andre tester lager i mellomtiden, flytter radene nedover under pekeren. Det har ingenting med gangnavnene å gjøre.
+- Gjenskapt med en midlertidig test i Chromium og WebKit: flytter radene seg mellom museknapp ned og opp, åpnes ingenting og siden blir stående på lista (feilen i porten). Flytter de seg rett før trykket, åpnes en annen plan.
+- Rettelse i testhjelperen `reopenFromList`: raden åpnes med `Enter` i stedet for et museklikk. `Enter` følger raden uansett hvor den flytter seg; med samme flytting åpnet den riktig plan i Chromium, Firefox og WebKit. Å åpne en rad med klikk dekkes fortsatt av `saved-plans.spec.ts`.
+- Verifisert: `reopen-plan`, `saved-plans` og `reuse-import` fire ganger hver i alle fire nettlesere: 144 bestått, 0 feilet. `npm run lint` og `npm run typecheck` rene. Den midlertidige testen er slettet.
+- Ikke kjørt: en ny full kjøring av hele porten i ett etter denne rettelsen. Grunnlaget er den fulle kjøringen (tre nettlesere rene), WebKit-kjøringen alene (ren) og de gjentatte kjøringene av den rettede testen. CI for `7e110a3` var ikke ferdig da loggen ble skrevet.
+- Punktet om porten og CI er lukket i `issues.md`.
+
 ### Åpne punkter
-- Hele e2e-porten (fire nettlesere) på den endelige koden (`735f3b7`) og CI for `a1d5045` og `735f3b7` var ikke ferdige da det ble pushet; resultatet må kontrolleres.
+- Lista Saved plans kan flytte seg under pekeren også for en vanlig bruker: åpner man lista mens en annen planlegger lagrer eller lager en plan, kan et klikk i det øyeblikket ikke åpne noe, eller åpne naboplanen. Sjeldent i vanlig bruk. Avgjør om det skal rettes i appen (for eksempel ved å ikke tegne lista fra gamle data) eller godtas.
