@@ -37,3 +37,20 @@ Committet som `9a3f184` og pushet til `origin/main` etter at Justas skrev «comm
 ### Åpne punkter
 - Justas bekrefter eller endrer tolkningene: fire typer, at en skjult type også tar med seg løftet kasse og stiplet mål, at valget gjelder per plan, og navnet «Move markers».
 - Hele e2e-porten og CI for `9a3f184` var ikke ferdige da det ble pushet; resultatet må kontrolleres.
+
+## 2026-12-02 kl. 22:26 — Justas
+
+### Oppgave
+Justas meldte tilbake etter at Move markers var pushet: «all works good. push it».
+
+### Plan
+- Lukke punktet som ventet på Justas' bekreftelse, og pushe loggcommiten.
+
+### Resultat
+- **Bekreftet av Justas i økten:** «all works good». Min lesning (Claude): det dekker tolkningene som ventet på ham, og alt beholdes som bygget: fire typer, at en skjult type også tar med seg løftet kasse og stiplet mål, at valget gjelder per plan, og navnet «Move markers». Han kommenterte ikke den runde brikken for anvendt flytt særskilt.
+- Punktet er lukket i `issues.md`.
+- Loggcommitene pushes til `origin/main` etter at Justas skrev «push it».
+- **Status da dette ble skrevet:** hele e2e-porten hadde 147 av 664 bestått og ingen feilet; CI-kjøring 46973801196 på `9a3f184` var i gang. Ingen av dem var ferdige.
+
+### Åpne punkter
+- Fortsatt åpent: hele e2e-porten og CI for `9a3f184` må kontrolleres når de er ferdige.
