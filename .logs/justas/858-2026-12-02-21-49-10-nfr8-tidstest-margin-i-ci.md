@@ -15,6 +15,7 @@ Justas ba om å løse det siste åpne punktet fra dagens økter og pushe: tidste
 - Ny test `test_nfr8_action_budget_is_1_s_and_doubled_only_on_ci`.
 - **Begrunnelse:** NFR-8 gjelder «a typical laptop». En delt CI-maskin er to til tre ganger tregere, så 2 s der fanger fortsatt en reell forverring: en handling som tar 1 s på en bærbar, tar godt over 2 s i CI.
 - **Verifisert:** `pytest tests/app/test_nfr8_timing.py` 5 bestått både uten og med `CI=true`; ruff, ruff format og `npm run trace` rene. Hele `npm run test:py` er ikke kjørt på nytt lokalt; endringen rører bare denne testfila, og CI kjører alt.
+- **CI:** pushet til `origin/main` (`2c90339`); kjøring 46967556529 er grønn i alle fire jobber, også «tests/app on Postgres 17».
 - Punktet er lukket i `issues.md`. Dette endrer beslutningen fra 2026-11-29 («budsjettet er fortsatt 1 s» overalt, `6b6b546`).
 
 ### Åpne punkter
