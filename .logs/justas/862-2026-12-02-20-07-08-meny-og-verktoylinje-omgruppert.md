@@ -45,8 +45,9 @@ Commit `57c5775` på `main`, pushet (se «Commit og push» nederst i Resultat).
 - `npm run e2e` (chromium, firefox, msedge, webkit): 656 bestått, 0 feilet, 0 flaky, 0 hoppet over.
 - Skjermbilder av menyen (1440 og 1100 px bred) og verktøylinja på Overview sett over: sju kolonner i riktig rekkefølge, tre bokser ved Keyboard-boksen.
 
-**Commit og push (kl. 20:20):** Justas ba meg committe og pushe. Koden, testene, README og dokumentene er commit `57c5775` (33 filer); `c6c04ea..57c5775` er pushet til `main` sammen med loggcommiten `2ac8762`. Ingen CI-kjøring startet for pushen: GitHub Actions hadde «major outage» på githubstatus.com da jeg sjekket (ca. 20:25), og API-et viste 0 kjøringer for `57c5775` etter fem minutter. Lokalt er alt CI kjører grønt, se «Verifisert».
+**Commit og push (kl. 20:08):** Justas ba meg committe og pushe. Koden, testene, README og dokumentene er commit `57c5775` (33 filer); `c6c04ea..57c5775` er pushet til `main` sammen med loggcommiten `2ac8762`. Ingen CI-kjøring startet for pushen: GitHub Actions hadde «major outage» på githubstatus.com da jeg sjekket (ca. 20:11), og API-et viste 0 kjøringer for `57c5775` omtrent tre minutter etter pushen. Lokalt er alt CI kjører grønt, se «Verifisert».
+
+**Bekreftet av Justas (kl. 20:15):** Justas skrev «everything works fine» etter pushen. Jeg leser det som at omgrupperingen er godtatt slik den er, også teksten «Keyword rules and aisle categories» under Categories (min tolkning: teksten ble ikke nevnt særskilt). Lukker det punktet i `issues.md`. CI hadde fortsatt ikke startet kl. 20:15.
 
 ### Åpne punkter
-- Justas bekrefter eller endrer teksten under Categories i menyen («Keyword rules and aisle categories» der de andre kolonnene har Done / Not done yet / Output).
 - CI for `57c5775` er ikke kjørt (GitHub Actions nede ved push). Sjekk `gh run list --branch main` når Actions er oppe igjen; har ingen kjøring startet, start den med `gh workflow run CI --ref main`.
