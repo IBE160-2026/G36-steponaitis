@@ -30,6 +30,7 @@ Committet som `03eb378` og pushet til `origin/main` etter at Justas ba om «comm
 - **Dokumenter:** FR-48 og ordlisten («Part label») i `prd.md` med ny linje i `.memlog.md`, FR-48-linjen, Epic 14 og Story 14.1 i `epics.md`, og FR-48-raden i arkitektur-spinen.
 - **Verifisert på det committede treet:** `npm run test:py` 1365 bestått og 2 hoppet over; `npm run test:web` 878 av 878; ruff, ruff format, import-linter (5 kontrakter), ESLint, tsc og `npm run trace` rene; `npm run e2e -- labels-print user-journeys -g "labels|uj2|label type"` 32 av 32 bestått i chromium, firefox, msedge og webkit. Skjermbilder av menyen og en rad deleetiketter er sett med øynene.
 - **Ikke kjørt lokalt:** hele e2e-porten (`npm run e2e` uten filter). CI kjører hele e2e-settet i Chromium.
+- **CI:** kjøring 46964383194 på `03eb378` er grønn i alle fire jobber: Frontend, Python, tests/app på Postgres 17 og End-to-end (Chromium). GitHub startet kjøringen selv ved push.
 - `sprint-status.yaml` er ikke rørt: Story 14.1 står som `done`.
 
 ### Åpne punkter
