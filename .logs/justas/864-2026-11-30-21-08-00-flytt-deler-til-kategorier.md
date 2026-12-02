@@ -246,3 +246,21 @@ Endringene er ikke committet (Justas har ikke bedt om commit for denne delen).
 
 ### Åpne punkter
 - Justas bekrefter lesningen av «skip that location»: delene i en delt lokasjon blir stående **og** ingen del flyttes inn dit, og en dels andre beholdning i en lokasjon teller som en del der.
+
+## 2026-12-02 kl. 07:03 — Justas
+
+### Oppgave
+Justas ba om «commit and push» for endringen der en lokasjon med flere deler hoppes over.
+
+### Plan
+- Committe de 15 endrede filene (kode, tester, dokumenter) som e2e-porten i går kveld gikk ren på, og pushe `main`.
+- Vente på CI og føre resultatet her.
+
+### Resultat
+- `bc6d759` «feat(categories): a location that holds several parts is left alone by category moves» er committet og pushet til `main` (24e3583..bc6d759). Loggcommiten `dcd5f4e` fra i går kveld fulgte med i samme push.
+- CI-kjøring 46820025449 for `bc6d759` er grønn i alle fire jobber: Python (ruff, import-linter, pytest på SQLite), Frontend (OpenAPI-skjemadiff, ESLint, typecheck, Vitest), tests/app på Postgres 17 og End-to-end (Playwright, Chromium).
+- Ingen kode er endret etter portene som er ført i seksjonen over.
+- Ikke kjørt: `npm run e2e:production`.
+
+### Åpne punkter
+- Uendret: Justas bekrefter lesningen av «skip that location» (står i `issues.md`).
