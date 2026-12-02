@@ -17,7 +17,7 @@ Justas ba om å fjerne «Back to Overview» fra etikettsiden (Location labels). 
 - `frontend/e2e/labels-print.spec.ts`: påstanden om at lenken er skjult i utskrift er fjernet.
 - Verifisert: `npm run typecheck` og `npm run lint` uten feil, `npm run test:web` 875 av 875 bestått, `npm run trace` OK (43 kjerne-FR har test), `npm run e2e -- labels` 20 av 20 bestått i chromium, firefox, msedge og webkit.
 - Ikke kjørt: hele e2e-porten (`npm run e2e` uten filter) og `npm run test:py`; endringen berører bare etikettsiden i frontend.
-- Endringene er ikke committet.
+- Committet som `66be000` og pushet til `origin/main` etter at Justas ba om «commit and push».
 
 ### Åpne punkter
 Ingen.
