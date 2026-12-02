@@ -88,6 +88,7 @@ const MOVES: CategoryMovesView = {
     stay("P5", "A-04", "best_location", ["B"]),
     stay("P6", "A-06", "kept", ["B"]),
     stay("P7", "A-07", "no_aisle", []),
+    stay("P8", "A-08", "shared_location", ["B"]),
   ],
 };
 
@@ -229,6 +230,9 @@ describe("fr52 category moves copy", () => {
     expect(categoryStayText({ cause: "kept", category: "Oils", aisles: ["B"] })).toBe("Kept in place");
     expect(categoryStayText({ cause: "best_location", category: "Oils", aisles: ["B"] })).toBe("In a best location");
     expect(categoryStayText({ cause: "no_aisle", category: "Oils", aisles: [] })).toBe("No aisle has the category Oils");
+    expect(categoryStayText({ cause: "shared_location", category: "Oils", aisles: ["B"] })).toBe(
+      "Shares its location with another part",
+    );
     expect(categoryStayText({ cause: "no_space", category: "Oils", aisles: ["B"] })).toBe(
       "No room outside the best locations in aisle B",
     );
@@ -257,7 +261,7 @@ describe("fr52 category moves list state", () => {
   it("fr52_a_new_list_has_every_row_open_in_server_order", () => {
     const list = newMovesList(MOVES);
     expect(statuses(list, check(ALL))).toEqual(["P9:open", "P1:open", "P3:open"]);
-    expect(moveCounts(listedMoves(list, check(ALL)), 4)).toEqual({ moves: 3, open: 3, applied: 0, skipped: 0, stays: 4 });
+    expect(moveCounts(listedMoves(list, check(ALL)), 5)).toEqual({ moves: 3, open: 3, applied: 0, skipped: 0, stays: 5 });
   });
 
   it("fr52_applied_and_skipped_rows_keep_their_decision", () => {
@@ -266,7 +270,7 @@ describe("fr52 category moves list state", () => {
     // P9 was moved, so the fresh check no longer lists it.
     const view = check(["P1", "P3"]);
     expect(statuses(skipped, view)).toEqual(["P9:applied", "P1:skipped", "P3:open"]);
-    expect(moveCounts(listedMoves(skipped, view), 4)).toEqual({ moves: 3, open: 1, applied: 1, skipped: 1, stays: 4 });
+    expect(moveCounts(listedMoves(skipped, view), 5)).toEqual({ moves: 3, open: 1, applied: 1, skipped: 1, stays: 5 });
   });
 
   it("fr52_fr35_an_applied_row_undone_elsewhere_is_open_again", () => {
@@ -416,7 +420,7 @@ describe("fr52 category moves list", () => {
   it("fr52_rows_in_server_order_with_columns_and_the_to_aisle_with_its_categories", () => {
     const markup = listMarkup(newMovesList(MOVES), check(ALL));
     expect(markup).toContain(">Moves to category aisles</h2>");
-    expect(text(markup)).toContain("3 moves · 0 applied · 0 skipped · 4 parts stay");
+    expect(text(markup)).toContain("3 moves · 0 applied · 0 skipped · 5 parts stay");
     const table = tableOf(markup, "Moves to category aisles");
     const head = table.slice(table.indexOf("<thead"), table.indexOf("</thead>"));
     for (const header of ["Part", "Description", "Category", "From", "To", "To aisle", "Change"]) {
@@ -454,7 +458,7 @@ describe("fr52 category moves list", () => {
     expect(text(rows[1])).toContain("Skipped");
     expect(rows[1]).toContain('aria-label="Cancel P1"');
     expect(rows[2]).toContain('aria-label="Apply P3"');
-    expect(text(markup)).toContain("3 moves · 1 applied · 1 skipped · 4 parts stay");
+    expect(text(markup)).toContain("3 moves · 1 applied · 1 skipped · 5 parts stay");
     expect(text(markup)).toContain("Apply all (1)");
     expect(text(markup)).toContain("Skip all (1)");
     expect(text(markup)).toContain("Cancel all (2)");
@@ -528,13 +532,14 @@ describe("fr52 category moves list", () => {
 
   it("fr52_fr21_fr32_parts_that_stay_are_listed_with_why", () => {
     const markup = listMarkup(newMovesList(MOVES), check(ALL));
-    expect(text(markup)).toContain("Parts that stay (4)");
+    expect(text(markup)).toContain("Parts that stay (5)");
     const rows = bodyRows(tableOf(markup, "Parts that stay"));
-    expect(rows.map((row) => /data-open-part="([^"]+)"/.exec(row)?.[1])).toEqual(["P4", "P5", "P6", "P7"]);
+    expect(rows.map((row) => /data-open-part="([^"]+)"/.exec(row)?.[1])).toEqual(["P4", "P5", "P6", "P7", "P8"]);
     expect(text(rows[0])).toContain("No room outside the best locations in aisles B and C");
     expect(text(rows[1])).toContain("In a best location");
     expect(text(rows[2])).toContain("Kept in place");
     expect(text(rows[3])).toContain("No aisle has the category Oils");
+    expect(text(rows[4])).toContain("Shares its location with another part");
     expect(rows[0]).toContain('data-location-chip="A-03"');
   });
 
@@ -559,12 +564,12 @@ describe("fr52 move parts to categories on the category check", () => {
   });
 
   it("fr52_a_made_list_takes_the_place_of_the_check_table", () => {
-    const markup = page(check(ALL), control({ list: newMovesList(MOVES), announcement: "Moves to category aisles: 3 moves, 4 parts stay" }));
+    const markup = page(check(ALL), control({ list: newMovesList(MOVES), announcement: "Moves to category aisles: 3 moves, 5 parts stay" }));
     expect(markup).toContain('<table aria-label="Moves to category aisles"');
     expect(markup).not.toContain('<table aria-label="Category check"');
     // The check's own count line stays above the list, and the list is announced politely.
     expect(text(markup)).toContain("3 parts outside their aisle's categories");
-    expect(markup).toMatch(/role="status"[^>]*>Moves to category aisles: 3 moves, 4 parts stay</);
+    expect(markup).toMatch(/role="status"[^>]*>Moves to category aisles: 3 moves, 5 parts stay</);
     expect(text(markup)).toContain("Close the list");
   });
 

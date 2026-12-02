@@ -14,11 +14,9 @@ pressing the button again and again would, and more: parts in full aisles change
    the locations the wave before left, and so on. Parts that are left over then sit in full
    aisles and can only change places with each other: pairs swap, the rest go round in a ring.
 
-A location that holds several parts is free only when all of them have left, which the
-transport problem cannot say. A round counts such a location as emptied by one of its parts
-and is solved again without it when another of them turns out to stay; rounds are repeated on
-the result until one moves nothing. With one part per location the plan is the largest there
-is; with shared locations it can, rarely, be a part short of it.
+Every candidate is alone in its location (the caller leaves out the parts of a location that
+holds several: such a location is left alone). So a candidate's move frees its location, the
+transport problem is the whole truth, and no other plan moves more parts.
 
 Pure: plain values in, plain values out; it knows nothing of plans, stock or categories.
 """
@@ -30,8 +28,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Candidate:
-    """A part that may move: its location, that location's aisle, and the aisles meant for
-    its category (never its own), the preferred first."""
+    """A part that may move: its location, where it is the only part, that location's aisle,
+    and the aisles meant for its category (never its own), the preferred first."""
 
     part: str
     location: str
@@ -165,7 +163,8 @@ def _rings(
     A ring is listed so that only its first move enters a location that still holds a part:
     the first part moves in beside the second, then each move fills the location the move
     before it emptied, and the second part leaves last. Nothing is planned when the parts
-    cannot all be placed (a state the waves never leave behind).
+    cannot all be placed (a state the waves never leave behind when every candidate is alone
+    in its location).
     """
     waiting = {aisle: list(queue) for aisle, queue in left.items() if queue}
     routes: dict[tuple[str, str], list[Candidate]] = {}
@@ -210,93 +209,53 @@ def _rings(
     return moves
 
 
-_TRIES = 20
-"""How many times a round is solved again after a shared location turned out not to empty."""
-
-
-def _round(
-    pending: Sequence[Candidate],
+def plan_moves(
+    candidates: Sequence[Candidate],
     shelves: Mapping[str, Sequence[str]],
-    position: Mapping[str, int],
-    held: Mapping[str, Collection[str]],
+    occupants: Mapping[str, Collection[str]],
 ) -> list[PlannedMove]:
-    """One round of the plan on the stock as `held` has it: as many of `pending` as can move
-    at once, in the order their moves can be made.
+    """The moves of one list: for as many of `candidates` as can move at once, a location in
+    one of the part's target aisles that holds nothing once all the moves are made. No other
+    plan moves more parts, and a plan made on the result moves none.
 
-    A fillable location empties when every part it holds moves. The transport problem counts
-    one part per such location as the one that frees it (the last in order). Where a location
-    holds several parts, that is a hope: when the freeing part moves and another stays, the
-    location is taken as kept and the round is solved again.
+    `candidates` are in the list's order (earlier parts choose first), each alone in its
+    location. `shelves` has, per aisle, the locations a move may fill, in the order they are
+    chosen. `occupants` has the parts with stock at each location now. Every candidate moves
+    at most once. A candidate that is not alone in its location (against the rule) may still
+    move, but its location then counts as never emptied.
+
+    The moves come in an order they can be made in: a move comes after the move that empties
+    its to-location, except in a ring of parts that change places, whose first move enters a
+    location the ring's last move empties.
     """
-    order = {candidate.part: index for index, candidate in enumerate(pending)}
-    residents: dict[str, list[Candidate]] = {}
-    for candidate in pending:
-        residents.setdefault(candidate.location, []).append(candidate)
-    freeing = {
-        code: members[-1].part
-        for code, members in residents.items()
-        if code in position and len(members) == len(held.get(code, ()))
-    }
+    position = {code: index for codes in shelves.values() for index, code in enumerate(codes)}
+    held = {code: set(parts) for code, parts in occupants.items() if parts}
+
+    def frees_its_location(candidate: Candidate) -> bool:
+        return candidate.location in position and held.get(candidate.location) == {candidate.part}
+
     free = {
         aisle: deque(code for code in codes if not held.get(code))
         for aisle, codes in shelves.items()
     }
     free_count = {aisle: len(codes) for aisle, codes in free.items()}
-
-    def solve(
-        kept: Collection[str],
-    ) -> tuple[dict[str, _GroupKey], dict[_GroupKey, dict[str, int]]]:
-        """The moving parts, each with its group, and per group how many go to each target
-        aisle, when the locations in `kept` do not empty."""
-        frees = {part for code, part in freeing.items() if code not in kept}
-        groups: dict[_GroupKey, list[Candidate]] = {}
-        for candidate in pending:
-            key = (candidate.aisle, candidate.targets, candidate.part in frees)
-            groups.setdefault(key, []).append(candidate)
-        counts = _movers(groups, free_count)
-        moving: dict[str, _GroupKey] = {}
-
-        def choice(candidate: Candidate) -> tuple[bool, int]:
-            """Which parts of a group move when not all can: a part that frees a location it
-            has alone before one that shares it, and a part beside a freeing part that moves
-            before the others; then the earlier part."""
-            code = candidate.location
-            if candidate.part in frees:
-                return (len(residents[code]) > 1, order[candidate.part])
-            return (freeing.get(code) not in moving, order[candidate.part])
-
-        # The freeing groups first: the others' choice reads which freeing parts move.
-        for key in sorted(groups, key=lambda key: not key[2]):
-            chosen = sorted(groups[key], key=choice)[: sum(counts[key].values())]
-            moving.update((candidate.part, key) for candidate in chosen)
-        return moving, counts
-
-    def stays_taken(moving: Collection[str], kept: Collection[str]) -> set[str]:
-        """The locations counted as emptied whose freeing part moves while another stays."""
-        return {
-            code
-            for code, part in freeing.items()
-            if code not in kept
-            and part in moving
-            and any(member.part not in moving for member in residents[code])
-        }
-
-    kept: set[str] = set()
-    moving, counts = solve(kept)
-    for _ in range(_TRIES):
-        wrong = stays_taken(moving, kept)
-        if not wrong:
-            break
-        kept |= wrong
-        moving, counts = solve(kept)
-    else:
-        kept |= {code for code, members in residents.items() if len(members) > 1}
-        moving, counts = solve(kept)
+    groups: dict[_GroupKey, list[Candidate]] = {}
+    for candidate in candidates:
+        key = (candidate.aisle, candidate.targets, frees_its_location(candidate))
+        groups.setdefault(key, []).append(candidate)
+    counts = _movers(groups, free_count)
+    # Of a group that cannot all move, the earlier parts do.
+    moving = {
+        candidate.part: key
+        for key, members in groups.items()
+        for candidate in members[: sum(counts[key].values())]
+    }
 
     # Each moving part's target aisle. An earlier part chooses first: it takes the first of
     # its group's aisles that still has an empty location; the parts that find none take
     # what is left of their group's aisles and wait for a location to be emptied.
-    movers = [candidate for candidate in pending if candidate.part in moving]
+    movers = [candidate for candidate in candidates if candidate.part in moving]
+    order = {candidate.part: index for index, candidate in enumerate(movers)}
     unclaimed = dict(free_count)
     target_of: dict[str, str] = {}
     for wait in (False, True):
@@ -316,7 +275,6 @@ def _round(
             waiting.setdefault(target_of[candidate.part], deque()).append(
                 (order[candidate.part], candidate)
             )
-    parts_left = {code: len(parts) for code, parts in held.items()}
     moves: list[PlannedMove] = []
     while True:
         wave: list[tuple[int, Candidate, str]] = []
@@ -331,43 +289,8 @@ def _round(
         freed: dict[str, list[str]] = {}
         for _, candidate, target in wave:
             moves.append(PlannedMove(candidate.part, candidate.location, target))
-            parts_left[candidate.location] = parts_left.get(candidate.location, 1) - 1
-            if parts_left[candidate.location] == 0 and candidate.location in position:
+            if frees_its_location(candidate):
                 freed.setdefault(candidate.aisle, []).append(candidate.location)
         for aisle, codes in freed.items():
             free[aisle] = deque(sorted([*free.get(aisle, ()), *codes], key=position.__getitem__))
     return [*moves, *_rings(waiting, position)]
-
-
-def plan_moves(
-    candidates: Sequence[Candidate],
-    shelves: Mapping[str, Sequence[str]],
-    occupants: Mapping[str, Collection[str]],
-) -> list[PlannedMove]:
-    """The moves of one list: for as many of `candidates` as can move at once, a location in
-    one of the part's target aisles that holds nothing once all the moves are made.
-
-    `candidates` are in the list's order (earlier parts choose first). `shelves` has, per
-    aisle, the locations a move may fill, in the order they are chosen. `occupants` has the
-    parts with stock at each location now. Every candidate moves at most once.
-
-    The moves come in an order they can be made in: a move comes after the moves that empty
-    its to-location, except in a ring of parts that change places, whose first move enters a
-    location the ring's last move empties.
-    """
-    position = {code: index for codes in shelves.values() for index, code in enumerate(codes)}
-    held = {code: set(parts) for code, parts in occupants.items() if parts}
-    pending = list(candidates)
-    planned: list[PlannedMove] = []
-    while pending:
-        moves = _round(pending, shelves, position, held)
-        if not moves:
-            break
-        for move in moves:
-            held.get(move.from_location, set()).discard(move.part)
-        for move in moves:
-            held.setdefault(move.to_location, set()).add(move.part)
-        moved = {move.part for move in moves}
-        pending = [candidate for candidate in pending if candidate.part not in moved]
-        planned.extend(moves)
-    return planned

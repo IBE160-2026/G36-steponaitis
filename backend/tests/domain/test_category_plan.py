@@ -67,8 +67,12 @@ def _most(candidates: Sequence[Candidate], shelves: Shelves, occupants: Occupant
     return best
 
 
-def _warehouse(rng: random.Random, *, shared: bool) -> tuple[list[Candidate], Shelves, Occupants]:
-    """A small, crowded warehouse: two to four aisles of one to three locations."""
+def _warehouse(
+    rng: random.Random, *, alone: bool = True
+) -> tuple[list[Candidate], Shelves, Occupants]:
+    """A small, crowded warehouse: two to four aisles of one to three locations, one location
+    in ten with two parts. With `alone` (the rule) only a part that is alone in its location
+    is a candidate."""
     aisles = [chr(ord("A") + index) for index in range(rng.randint(2, 4))]
     shelves: Shelves = {}
     occupants: Occupants = {}
@@ -81,12 +85,12 @@ def _warehouse(rng: random.Random, *, shared: bool) -> tuple[list[Candidate], Sh
             if fillable:
                 shelves.setdefault(aisle, []).append(code)
             roll = rng.random()
-            count = 0 if roll < 0.25 else 2 if shared and roll > 0.9 else 1
+            count = 0 if roll < 0.25 else 2 if roll > 0.9 else 1
             for _ in range(count):
                 part = f"p{number}"
                 number += 1
                 occupants.setdefault(code, set()).add(part)
-                if rng.random() < (0.8 if fillable else 0.1):
+                if (count == 1 or not alone) and rng.random() < (0.8 if fillable else 0.1):
                     others = [other for other in aisles if other != aisle]
                     wanted = rng.sample(others, rng.randint(1, min(2, len(others))))
                     candidates.append(Candidate(part, code, aisle, tuple(sorted(wanted))))
@@ -96,8 +100,8 @@ def _warehouse(rng: random.Random, *, shared: bool) -> tuple[list[Candidate], Sh
 
 def test_fr52_plan_moves_as_many_parts_as_any_plan_can() -> None:
     rng = random.Random(52)
-    for _ in range(1_500):
-        candidates, shelves, occupants = _warehouse(rng, shared=False)
+    for _ in range(3_000):
+        candidates, shelves, occupants = _warehouse(rng)
 
         moves = plan_moves(candidates, shelves, occupants)
 
@@ -105,28 +109,23 @@ def test_fr52_plan_moves_as_many_parts_as_any_plan_can() -> None:
         assert len(moves) == _most(candidates, shelves, occupants), (candidates, shelves)
 
 
-def test_fr52_plan_with_shared_locations_keeps_the_rules_and_is_rarely_short() -> None:
+def test_fr52_plan_keeps_the_rules_when_a_candidate_is_not_alone_in_its_location() -> None:
+    # Against the rule the caller keeps; the plan may then move fewer parts than could move,
+    # but it never fills a location that holds a part.
     rng = random.Random(53)
-    short = 0
     for _ in range(1_500):
-        candidates, shelves, occupants = _warehouse(rng, shared=True)
+        candidates, shelves, occupants = _warehouse(rng, alone=False)
 
         moves = plan_moves(candidates, shelves, occupants)
 
         _check_plan(candidates, shelves, occupants, moves)
-        most = _most(candidates, shelves, occupants)
-        assert len(moves) <= most
-        short += len(moves) < most
-    # A location with several parts is free only when all of them leave; the plan handles
-    # that by trying, not exactly. Measured 11 of 1,500 on these crowded warehouses, of which
-    # 702 have a shared location.
-    assert short <= 15
+        assert len(moves) <= _most(candidates, shelves, occupants)
 
 
 def test_fr52_a_second_plan_on_the_result_moves_nothing() -> None:
     rng = random.Random(54)
     for _ in range(1_500):
-        candidates, shelves, occupants = _warehouse(rng, shared=True)
+        candidates, shelves, occupants = _warehouse(rng)
         moves = plan_moves(candidates, shelves, occupants)
         held = _check_plan(candidates, shelves, occupants, moves)
         moved = {move.part for move in moves}
@@ -139,7 +138,7 @@ def test_fr52_plan_lists_a_move_after_the_moves_that_empty_its_location() -> Non
     rng = random.Random(55)
     rings = 0
     for _ in range(1_500):
-        candidates, shelves, occupants = _warehouse(rng, shared=True)
+        candidates, shelves, occupants = _warehouse(rng)
         moves = plan_moves(candidates, shelves, occupants)
 
         # Made in listed order, a move enters a location that holds a part only as the first
@@ -190,10 +189,10 @@ def test_fr52_plan_takes_an_empty_location_rather_than_wait_for_one() -> None:
 
 def test_fr52_plan_gives_a_free_location_to_the_part_whose_move_lets_another_follow() -> None:
     # One location is empty, in A. "first" and "second" both want it. Only "second" leaves a
-    # fillable location behind (first shares its location with a part that stays), and
-    # "third" is waiting for that location.
-    shelves = {"A": ["A1"], "B": ["B1"], "C": ["C1"]}
-    occupants = {"C1": {"first", "stays"}, "B1": {"second"}, "D1": {"third"}}
+    # fillable location behind (C1 is not one a move may fill), and "third" is waiting for
+    # that location.
+    shelves = {"A": ["A1"], "B": ["B1"]}
+    occupants = {"C1": {"first"}, "B1": {"second"}, "D1": {"third"}}
     candidates = [
         Candidate("first", "C1", "C", ("A",)),
         Candidate("second", "B1", "B", ("A",)),
@@ -244,7 +243,7 @@ def test_fr52_plan_never_fills_a_location_outside_the_shelves() -> None:
 def test_fr52_plan_is_the_same_every_time() -> None:
     rng = random.Random(56)
     for _ in range(200):
-        candidates, shelves, occupants = _warehouse(rng, shared=True)
+        candidates, shelves, occupants = _warehouse(rng)
 
         assert plan_moves(candidates, shelves, occupants) == plan_moves(
             candidates, shelves, occupants

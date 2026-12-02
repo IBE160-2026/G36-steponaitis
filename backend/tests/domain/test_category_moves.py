@@ -227,14 +227,16 @@ def test_fr52_parts_in_full_aisles_change_places(facts: Analysis) -> None:
     assert stock_at(copy, "P1", "A-01") == 0
 
 
-def test_fr52_a_location_is_a_target_only_when_every_part_in_it_moves(facts: Analysis) -> None:
-    # A-01 holds two oils, P1 and P7.
+def test_fr52_a_location_that_holds_several_parts_is_left_alone(facts: Analysis) -> None:
+    # A-01 holds two oils, P1 and P7; A-02 holds the oil P2 and some of the bolt P5, whose
+    # current location is B-02.
     data = _data()
     shared = data.model_copy(
         update={
             "inventory": [
                 *data.inventory,
                 InventoryLine(part="P7", location="A-01", quantity=Decimal(1)),
+                InventoryLine(part="P5", location="A-02", quantity=Decimal(1)),
             ],
             "parts": {**PARTS, "P7": "Motor oil"},
         }
@@ -242,29 +244,36 @@ def test_fr52_a_location_is_a_target_only_when_every_part_in_it_moves(facts: Ana
     parts = {part: PartAnalysis(picks=1, movement_class="slow") for part in shared.parts}
     analysis = facts.model_copy(update={"parts": parts})
     rules = [KeywordRule(keyword=keyword, category=category) for keyword, category in RULES]
+    state = PlanState.new()
 
-    # P7 is kept: P1 leaves, but A-01 never empties, so the filter has no location in A.
-    kept = PlanState(keep_marks=["P2", "P4", "P7"])
-    view = build_category_moves_view(shared, analysis, kept, 1, rules, AISLES)
-    assert _moves(view) == [("P1", "A-01", "B-03")]
-    assert ("P3", "no_space") in _stays(view)
-    made = apply(kept, _command("move_to_categories", _moves(view)), CTX, shared, analysis)
-    assert _moves(build_category_moves_view(shared, analysis, made.state, 1, rules, AISLES)) == []
-    refused = _command("move_to_categories", [("P1", "A-01", "B-03"), ("P3", "B-01", "A-01")])
-    with pytest.raises(DomainError) as caught:
-        apply(kept, refused, CTX, shared, analysis)
-    assert caught.value.message == "A-01 is no longer empty. Make the list again."
+    view = build_category_moves_view(shared, analysis, state, 1, rules, AISLES)
 
-    # Both oils may move: they leave A-01, and the filter moves in after both.
-    view = build_category_moves_view(
-        shared, analysis, PlanState(keep_marks=["P2", "P4"]), 1, rules, AISLES
-    )
-    assert _moves(view) == [
-        ("P1", "A-01", "B-03"),
-        ("P7", "A-01", "C-02"),
-        ("P3", "B-01", "A-01"),
+    # Only P4 and the filter are alone in their locations: P4 takes the first empty Oils
+    # location and the filter the location P4 leaves. B-03 and C-02 are empty, yet the oils
+    # in the shared locations stay, and nothing moves into A-01 or A-02.
+    assert _moves(view) == [("P4", "A-03", "B-03"), ("P3", "B-01", "A-03")]
+    assert _stays(view) == [
+        ("P1", "shared_location"),
+        ("P7", "shared_location"),
+        ("P2", "shared_location"),
+        ("P6", "no_aisle"),
     ]
-    assert view.moves[2].waits_for == ["P1", "P7"]
+    made = apply(state, _command("move_to_categories", _moves(view)), CTX, shared, analysis)
+    again = build_category_moves_view(shared, analysis, made.state, 1, rules, AISLES)
+    assert _moves(again) == []
+    assert _stays(again) == _stays(view)
+    for moves, message in (
+        ([("P1", "A-01", "C-02")], "P1 shares A-01 with another part and stays there."),
+        ([("P2", "A-02", "C-02")], "P2 shares A-02 with another part and stays there."),
+        (
+            [("P4", "A-03", "B-03"), ("P3", "B-01", "A-01")],
+            "A-01 is no longer empty. Make the list again.",
+        ),
+    ):
+        with pytest.raises(DomainError) as caught:
+            apply(state, _command("move_to_categories", moves), CTX, shared, analysis)
+        assert caught.value.code == "command_rejected"
+        assert caught.value.message == message
 
 
 def test_fr52_fr46_every_part_of_the_check_moves_or_stays(facts: Analysis) -> None:

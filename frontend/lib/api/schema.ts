@@ -948,7 +948,7 @@ export interface components {
              * Cause
              * @enum {string}
              */
-            cause: "kept" | "best_location" | "no_aisle" | "no_space";
+            cause: "kept" | "best_location" | "no_aisle" | "shared_location" | "no_space";
             current_location: components["schemas"]["LocationRef"];
             /** Description */
             description: string;
@@ -1538,8 +1538,8 @@ export interface components {
          *     aisle's categories from its current location to a location that is not best, in an aisle
          *     meant for the part's category, and that holds nothing but the part once the command's
          *     moves are made (it is empty, or the same command moves away what it holds); it never takes
-         *     a part out of a best location or a kept part. All or nothing: one move that breaks a rule
-         *     rejects the whole command.
+         *     a part out of a best location, a kept part, or a part that shares its location. All or
+         *     nothing: one move that breaks a rule rejects the whole command.
          */
         MoveToCategories: {
             /** Base Version */

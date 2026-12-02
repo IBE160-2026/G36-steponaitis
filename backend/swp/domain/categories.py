@@ -19,10 +19,11 @@ The category moves (FR-52) suggest, for each part of the check, a move to a loca
 aisle meant for its category that holds nothing once the list's moves are made: a location
 that is empty now, or one another move of the same list empties. One list so moves every part
 that can move (`category_plan.plan_moves`). They never touch best locations: a part in a best
-location stays, and no part is moved into one. The list (`build_category_moves_view`) and the
-`move_to_categories` command judge a move by the same facts (`_scene`). A category move is saved
-as an ordinary manual step, so the effective moves, undo and the move list treat it like any
-other manual move (FR-33, FR-34).
+location stays, and no part is moved into one. A location that holds several parts is left
+alone too: its parts stay, and it is never a to-location. The list
+(`build_category_moves_view`) and the `move_to_categories` command judge a move by the same
+facts (`_scene`). A category move is saved as an ordinary manual step, so the effective moves,
+undo and the move list treat it like any other manual move (FR-33, FR-34).
 
 Pure: no storage, ids or clock here. `swp.app.categories` stores the rules and aisle categories.
 """
@@ -395,10 +396,11 @@ def check(
 # --- Category moves: GET /api/plans/{id}/category-moves and its two commands (FR-52) ---
 
 
-StayCause = Literal["kept", "best_location", "no_aisle", "no_space"]
-"""Why a part of the check gets no suggested move, in check order: it is kept in place
-(FR-32); it is in a best location; no aisle of the import has its category; or the aisles
-that have it have no location for it, empty or emptied by another move of the list."""
+StayCause = Literal["kept", "best_location", "no_aisle", "shared_location", "no_space"]
+"""Why a part of the check gets no suggested move, the first that holds: it is kept in place
+(FR-32); it is in a best location; no aisle of the import has its category; its location
+holds another part too; or the aisles that have its category have no location for it, empty
+or emptied by another move of the list."""
 
 
 class CategoryMoveRow(BaseModel):
@@ -441,14 +443,16 @@ class CategoryMovesView(BaseModel):
 @dataclass(frozen=True)
 class _Scene:
     """The facts the list and `move_to_categories` both judge a category move by: the
-    planning copy, the category check on it, every aisle's categories, and per `category_key`
-    the import's aisles that have that category, in `aisle_order`."""
+    planning copy, the category check on it, every aisle's categories, per `category_key`
+    the import's aisles that have that category, in `aisle_order`, and the parts with stock
+    above zero at each location that has any."""
 
     copy: PlanningCopy
     checked: CategoryCheck
     lists: Mapping[str, list[str]]
     aisles_of: Mapping[str, list[str]]
     virtual: frozenset[str]
+    held: Mapping[str, set[str]]
 
     def aisles_for(self, category: str) -> list[str]:
         return self.aisles_of.get(category_key(category), [])
@@ -476,18 +480,22 @@ def _scene(
         lists=lists,
         aisles_of=aisles_of,
         virtual=frozenset(data.virtual_locations),
+        held=_held(copy),
     )
 
 
 def _fixed_cause(scene: _Scene, state: PlanState, row: CategoryCheckRow) -> StayCause | None:
-    """Why the part of `row` stays whatever is free: it is kept, it is in a best location, or
-    no aisle has its category. None when it may move."""
+    """Why the part of `row` stays whatever is free: it is kept, it is in a best location,
+    no aisle has its category, or its location holds another part too (a location with
+    several parts is left alone). None when it may move."""
     if row.part in state.keep_marks:
         return "kept"
     if row.current_location.is_best:
         return "best_location"
     if not scene.aisles_for(row.category):
         return "no_aisle"
+    if len(scene.held.get(row.current_location.code, ())) > 1:
+        return "shared_location"
     return None
 
 
@@ -525,12 +533,14 @@ def build_category_moves_view(
     """A suggested move for every part of the category check that can get one (FR-52), from
     one replay. Read-only.
 
-    A kept part stays, and so does a part in a best location or one whose category no aisle
-    has. The others are given to `category_plan.plan_moves`, in the check's order, with the
+    A kept part stays, and so does a part in a best location, one whose category no aisle
+    has, and one whose location holds another part too. The others are given to
+    `category_plan.plan_moves`, in the check's order, with the
     aisles that have their category in `aisle_order` and those aisles' shelves that are not
-    best in `location_order`. It moves as many of them as can move at once, each to a
-    location that holds nothing once the list's moves are made, and a location is suggested
-    to one part only. The parts it leaves stay with the cause `no_space`.
+    best in `location_order`. It moves as many of them as can move at once (no other list
+    moves more), each to a location that holds nothing once the list's moves are made, and a
+    location is suggested to one part only. The parts it leaves stay with the cause
+    `no_space`.
 
     The moves come in an order they can be made in: first the moves into locations that are
     empty now, then the moves into the locations those leave, and so on; last the parts that
@@ -555,7 +565,7 @@ def build_category_moves_view(
         if causes[row.part] is None
     ]
     wanted = {aisle for candidate in candidates for aisle in candidate.targets}
-    held = _held(scene.copy)
+    held = scene.held
     planned = plan_moves(candidates, _shelves(scene, state, wanted), held)
     by_part = {row.part: row for row in rows}
     moves: list[CategoryMoveRow] = []
@@ -626,6 +636,8 @@ def _move_refusal(
         return f"{part} is kept in place."
     if cause == "best_location":
         return f"{part} is in a best location and stays there."
+    if cause == "shared_location":
+        return f"{part} shares {move.from_location} with another part and stays there."
     if to_location in scene.virtual:
         return f"{to_location} is a virtual location, not a shelf."
     if to_location not in scene.copy.locations:
@@ -652,7 +664,8 @@ def move_to_categories(
     """Append one manual step per listed move, in listed order (FR-52), or raise
     `command_rejected` with the plan unchanged for the first move that breaks a rule of a
     category move (`_move_refusal`): the part is outside its aisle's categories and not kept,
-    the from-location is its current one and not best, and the to-location is a shelf that is
+    the from-location is its current one, not best and holds no other part, and the
+    to-location is a shelf that is
     not best, in an aisle that has the part's category, and holds nothing but the part once
     the command's moves are made. So a to-location is empty now, or every part that holds
     stock there is moved away from it by the same command; parts may change places. Every
@@ -671,7 +684,7 @@ def move_to_categories(
     leaving = {(move.part, move.from_location) for move in command.moves}
     still_held = {
         code: [part for part in parts if (part, code) not in leaving]
-        for code, parts in _held(scene.copy).items()
+        for code, parts in scene.held.items()
     }
     taken: set[str] = set()
     for move in command.moves:

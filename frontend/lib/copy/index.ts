@@ -1236,7 +1236,7 @@ export const CATEGORY_MOVES_LOAD_FAILED = "Could not make the list. Try again.";
 export const NOTHING_OUTSIDE_CATEGORIES = "No part is outside its aisle's categories.";
 export const CATEGORY_MOVES_TITLE = "Moves to category aisles";
 export const CATEGORY_MOVES_NOTE =
-  "Each part moves to a location in an aisle that has its category: an empty one, or one that another move on the list leaves (marked “after” that part). Apply on such a row also makes the moves it waits for, and Cancel also takes back the moves that followed it. Best locations are left alone: a part in a best location stays, and no part moves into one. A move is saved as a manual move.";
+  "Each part moves to a location in an aisle that has its category: an empty one, or one that another move on the list leaves (marked “after” that part). Apply on such a row also makes the moves it waits for, and Cancel also takes back the moves that followed it. Best locations are left alone: a part in a best location stays, and no part moves into one. A location that holds several parts is left alone too. A move is saved as a manual move.";
 export const CATEGORY_MOVES_EMPTY = "No part can be moved to an aisle that has its category.";
 export const CATEGORY_MOVE_FROM = "From";
 export const CATEGORY_MOVE_TO = "To";
@@ -1360,7 +1360,7 @@ function aislesText(aisles: readonly string[]): string {
 
 /** Why a part of the check gets no move (FR-52), from the server's cause. */
 export function categoryStayText(stay: {
-  cause: "kept" | "best_location" | "no_aisle" | "no_space";
+  cause: "kept" | "best_location" | "no_aisle" | "shared_location" | "no_space";
   category: string;
   aisles: readonly string[];
 }): string {
@@ -1371,6 +1371,8 @@ export function categoryStayText(stay: {
       return "In a best location";
     case "no_aisle":
       return `No aisle has the category ${stay.category}`;
+    case "shared_location":
+      return "Shares its location with another part";
     case "no_space":
       return `No room outside the best locations in ${aislesText(stay.aisles)}`;
   }
