@@ -28,6 +28,7 @@ import type {
 } from "@/lib/api/plans";
 import type { ColourWarning, ContrastBackground, KeyColourEntry, SharedPreset } from "@/lib/colours";
 import { formatDate, formatDateTime, formatNumber, formatTime } from "@/lib/format";
+import type { LabelType } from "@/lib/view-state/urls";
 
 /** The saved-plans list's title, also the label of New Plan's list of saved plans (FR-2, FR-8). */
 export const SAVED_PLANS_TITLE = "Saved plans";
@@ -1378,13 +1379,20 @@ export function categoryStayText(stay: {
   }
 }
 
-// Location labels (Story 14.1, FR-48): the print view's title, aisle picker, heading, count and
-// the line of an aisle without stock. Aisles, labels and their order are the server's (AD-3); only
-// the words are made here.
+// Labels (Story 14.1, FR-48): the print view's title, label type menu, aisle picker, heading, count
+// and the line of an aisle without stock. Aisles, labels and their order are the server's (AD-3);
+// only the words are made here.
 
 export const LABELS_TITLE = "Location labels";
+/** The button next to Print that opens the choice between the label types (decided 2026-12-02). */
+export const LABEL_TYPE = "Label type";
+/** The label types by name: the menu's two choices, and the first words of the heading. */
+export const LABEL_TYPE_NAMES: Record<LabelType, string> = {
+  location: LABELS_TITLE,
+  part: "Part labels",
+};
 export const LABELS_AISLE = "Aisle";
-export const LABELS_LOAD_FAILED = "The location labels could not be loaded.";
+export const LABELS_LOAD_FAILED = "The labels could not be loaded.";
 /** Shown on screen (never printed) when the chosen aisle has no label. */
 export const LABELS_EMPTY_AISLE = "No parts are stocked in this aisle.";
 /** Why Print is disabled on an aisle without labels. */
@@ -1395,9 +1403,9 @@ export const LABELS_PRINT_BUSY = "Getting the latest labels…";
 export const LABELS_AFTER_MOVES =
   "The labels show each part where the plan puts it. Print them after the moves are carried out.";
 
-/** "Location labels · Aisle A". */
-export function labelsHeading(aisle: string): string {
-  return `${LABELS_TITLE} · ${LABELS_AISLE} ${aisle}`;
+/** "Location labels · Aisle A", or "Part labels · Aisle A". */
+export function labelsHeading(aisle: string, type: LabelType = "location"): string {
+  return `${LABEL_TYPE_NAMES[type]} · ${LABELS_AISLE} ${aisle}`;
 }
 
 /** "123 labels" (singular "1 label"). */

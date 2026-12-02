@@ -1186,9 +1186,12 @@ export interface components {
         };
         /**
          * Label
-         * @description One printed label: the location, and the part its QR code encodes.
+         * @description One printed label: the location, the part its QR code encodes, and the part's description
+         *     ("" for a part the Inventory file gives no description).
          */
         Label: {
+            /** Description */
+            description: string;
             location: components["schemas"]["LocationRef"];
             /** Part */
             part: string;

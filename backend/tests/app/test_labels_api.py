@@ -37,7 +37,7 @@ def test_fr48_labels_endpoint_on_sample_plan(empty_tables: str) -> None:
     assert [aisle["aisle"] for aisle in aisles] == list("ABCDEFGHI")
     assert all(set(aisle) == {"aisle", "labels"} for aisle in aisles)
     first = aisles[0]["labels"][0]
-    assert set(first) == {"location", "part"}
+    assert set(first) == {"location", "part", "description"}
     assert set(first["location"]) == {"code", "aisle", "level", "section", "position", "is_best"}
     assert all(
         label["location"]["aisle"] == aisle["aisle"]
@@ -53,6 +53,13 @@ def test_fr48_labels_endpoint_on_sample_plan(empty_tables: str) -> None:
     }
     assert len(pairs) == len(set(pairs))
     assert set(pairs) == stocked
+    # Every label carries its part's description: the one the locations view shows for it.
+    described = {
+        content["part"]: content["description"] for row in locations for content in row["contents"]
+    }
+    labels = [label for aisle in aisles for label in aisle["labels"]]
+    assert all(label["description"] == described[label["part"]] for label in labels)
+    assert all(label["description"] for label in labels)
     assert {code for code, _ in pairs} == {
         row["location"]["code"] for row in locations if row["occupied"]
     }

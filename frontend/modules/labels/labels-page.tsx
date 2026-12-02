@@ -1,10 +1,14 @@
 "use client";
 
-// Location labels print view (Story 14.1, FR-48, NFR-9): an aisle picker, a paper preview of the
-// chosen aisle's labels, and Print (the only primary button). A label is one (location, part) the
-// plan stocks: the location code in large text and, on the same line, a QR code that encodes
-// exactly the part number (decided 2026-11-28); the part number is not printed as text (decided
-// 2026-12-02). Aisles and their labels render exactly
+// Labels print view (Story 14.1, FR-48, NFR-9): Print (the only primary button), the Label type
+// menu, an aisle picker and a paper preview of the chosen aisle's labels. A label is one
+// (location, part) the plan stocks, and the Label type menu chooses how it is drawn (decided
+// 2026-12-02; `?type=`, a view choice that never changes the plan):
+// - a location label: the location code in large text and, on the same line, a QR code that
+//   encodes exactly the part number (decided 2026-11-28); the part number is not printed as text;
+// - a part label: the part's description in bold on top, the part number slightly smaller under
+//   it, and the same QR code at the bottom.
+// Both types show the same labels in the same order. Aisles and their labels render exactly
 // in response order: the server owns membership, Walk Path order and part order, and the client
 // never sorts, filters or parses codes (AD-3). The labels are a plan view: a confirmed command
 // refetches them. Print fetches them again and calls `window.print()` only after the new response
@@ -32,7 +36,8 @@ import {
   PRINT_LABEL,
 } from "@/lib/copy";
 import { usePrintAfterRender } from "@/lib/print";
-import { parseLocationParams, planLabelsHref } from "@/lib/view-state/urls";
+import { type LabelType, parseLabelType, parseLocationParams, planLabelsHref } from "@/lib/view-state/urls";
+import { LabelTypeMenu } from "@/modules/labels/label-type-menu";
 import { QrCode } from "@/modules/labels/qr-code";
 
 /** The aisle picker's id: the page has one picker. */
@@ -80,11 +85,71 @@ function rows<T>(items: readonly T[]): T[][] {
   return result;
 }
 
+/**
+ * A location label: one line with the 20pt code, then the 22mm QR code (decided 2026-12-02). 26mm
+ * is the QR code with 2mm above and below. The part number is not printed as text: only the QR
+ * code gives it. The QR code's own quiet zone (about 3mm) is the space between the two and to the
+ * right border, so only the left side is padded. A longer code is set smaller (`labelCodePt`);
+ * one too wide even then ends with an ellipsis instead of running under the QR code, in a line box
+ * tall enough for `truncate` not to cut descenders.
+ */
+function LocationLabel({ label }: { label: Label }) {
+  const pt = labelCodePt(label.location.code);
+  return (
+    <div
+      data-label={label.location.code}
+      data-label-part={label.part}
+      className="flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]"
+    >
+      <span
+        data-label-code
+        className="min-w-0 truncate font-code text-[20pt] leading-tight font-bold tabular-nums"
+        style={pt === LABEL_CODE_PT ? undefined : { fontSize: `${pt}pt` }}
+      >
+        {label.location.code}
+      </span>
+      <QrCode value={label.part} className="size-[22mm] shrink-0" />
+    </div>
+  );
+}
+
+/**
+ * A part label (decided 2026-12-02): the part's description in 13pt bold on top (at most two
+ * lines; a longer one ends with an ellipsis), the part number in 11pt under it, and the 22mm QR
+ * code of the part number at the bottom. 42mm holds the three with 1.5mm above and below. A part
+ * without a description gets no description line. The location is not printed.
+ */
+function PartLabel({ label }: { label: Label }) {
+  return (
+    <div
+      data-label={label.location.code}
+      data-label-part={label.part}
+      className="flex h-[42mm] flex-col items-center overflow-hidden border border-print-ink px-[2mm] py-[1.5mm] text-center"
+    >
+      {label.description ? (
+        <span data-label-description className="line-clamp-2 w-full shrink-0 font-code text-[13pt] leading-[1.15] font-bold">
+          {label.description}
+        </span>
+      ) : null}
+      <span
+        data-label-part-number
+        className="max-w-full shrink-0 truncate font-code text-[11pt] leading-tight tabular-nums"
+      >
+        {label.part}
+      </span>
+      <QrCode value={label.part} className="mt-auto size-[22mm] shrink-0" />
+    </div>
+  );
+}
+
 export type LabelsViewProps = {
   labels: LabelsData;
   /** The aisle on the paper; one of `labels.aisles`. */
   aisle: AisleLabels;
   onAisleChange?: (aisle: string) => void;
+  /** How the labels are drawn: location labels (the default) or part labels. */
+  type?: LabelType;
+  onTypeChange?: (type: LabelType) => void;
   /** Print: the page refetches and prints after the new labels are rendered (lib/print). */
   onPrint?: () => void;
   /** True while the labels are being fetched: the paper may be older than the plan, so Print waits. */
@@ -93,11 +158,13 @@ export type LabelsViewProps = {
   error?: Error | null;
 };
 
-/** The print view: toolbar (Print, aisle picker, heading, count), any fetch error, then the paper. */
+/** The print view: toolbar (Print, Label type, aisle picker, heading, count), any fetch error, then the paper. */
 export function LabelsView({
   labels,
   aisle,
   onAisleChange,
+  type = "location",
+  onTypeChange,
   onPrint,
   fetching = false,
   error = null,
@@ -117,6 +184,7 @@ export function LabelsView({
           <Button variant="primary" disabledReason={disabledReason} aria-busy={fetching || undefined} onClick={onPrint}>
             {PRINT_LABEL}
           </Button>
+          <LabelTypeMenu type={type} onTypeChange={onTypeChange} />
           <div className="flex items-center gap-2">
             <label htmlFor={PICKER_ID} className="type-body text-ink">
               {LABELS_AISLE}
@@ -137,7 +205,7 @@ export function LabelsView({
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <h1 className="type-page-title">{labelsHeading(aisle.aisle)}</h1>
+          <h1 className="type-page-title">{labelsHeading(aisle.aisle, type)}</h1>
           <p data-labels-count className="type-body text-ink-secondary">
             {labelsCountLine(aisle.labels.length)}
           </p>
@@ -158,38 +226,18 @@ export function LabelsView({
       ) : null}
       <div
         data-paper
+        data-label-type={type}
         className="mx-auto flex w-full max-w-[210mm] flex-col gap-[2mm] bg-print-paper p-[12mm] text-print-ink shadow-overlay print:max-w-none print:p-0 print:shadow-none"
       >
         {rows(aisle.labels).map((row) => (
           <div key={labelKey(row[0])} data-label-row className="grid break-inside-avoid grid-cols-3 gap-[2mm]">
-            {row.map((label) => (
-              // One line: the 20pt code, then the 22mm QR code (decided 2026-12-02). 26mm is the QR
-              // code with 2mm above and below. The part number is not printed as text: only the QR
-              // code gives it. The QR code's own quiet zone (about 3mm) is the space between the
-              // two and to the right border, so only the left side is padded. A longer code is
-              // set smaller (`labelCodePt`); one too wide even then ends with an ellipsis instead
-              // of running under the QR code, in a line box tall enough for `truncate` not to cut
-              // descenders.
-              <div
-                key={labelKey(label)}
-                data-label={label.location.code}
-                data-label-part={label.part}
-                className="flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]"
-              >
-                <span
-                  data-label-code
-                  className="min-w-0 truncate font-code text-[20pt] leading-tight font-bold tabular-nums"
-                  style={
-                    labelCodePt(label.location.code) === LABEL_CODE_PT
-                      ? undefined
-                      : { fontSize: `${labelCodePt(label.location.code)}pt` }
-                  }
-                >
-                  {label.location.code}
-                </span>
-                <QrCode value={label.part} className="size-[22mm] shrink-0" />
-              </div>
-            ))}
+            {row.map((label) =>
+              type === "part" ? (
+                <PartLabel key={labelKey(label)} label={label} />
+              ) : (
+                <LocationLabel key={labelKey(label)} label={label} />
+              ),
+            )}
           </div>
         ))}
       </div>
@@ -208,15 +256,17 @@ export function LabelsLoadFailed({ error }: { error: Error }) {
 
 export function LabelsPage({ planId }: { planId: string }) {
   const router = useRouter();
-  const { aisle: requested } = parseLocationParams(useSearchParams());
+  const searchParams = useSearchParams();
+  const { aisle: requested } = parseLocationParams(searchParams);
+  const type = parseLabelType(searchParams);
   const labels = usePlanLabels(planId);
   const { busy, print } = usePrintAfterRender(labels.refetch, labels.data ? labels.dataUpdatedAt : 0, LABELS_LOAD_FAILED);
   const aisle = labels.data ? chooseAisle(labels.data.aisles, requested) : undefined;
   const replaceWith = aisle !== undefined && aisle.aisle !== requested ? aisle.aisle : undefined;
   useEffect(() => {
     // A missing or unknown `?aisle=` names the aisle on the paper instead.
-    if (replaceWith !== undefined) router.replace(planLabelsHref(planId, replaceWith), { scroll: false });
-  }, [router, planId, replaceWith]);
+    if (replaceWith !== undefined) router.replace(planLabelsHref(planId, replaceWith, type), { scroll: false });
+  }, [router, planId, replaceWith, type]);
   if (!labels.data) {
     // A deleted plan (`plan_not_found`) stays on the opening text: the shared query hook handles it.
     if (showsLoadError(labels.error)) return <LabelsLoadFailed error={labels.error} />;
@@ -232,7 +282,9 @@ export function LabelsPage({ planId }: { planId: string }) {
     <LabelsView
       labels={labels.data}
       aisle={aisle}
-      onAisleChange={(next) => router.replace(planLabelsHref(planId, next), { scroll: false })}
+      onAisleChange={(next) => router.replace(planLabelsHref(planId, next, type), { scroll: false })}
+      type={type}
+      onTypeChange={(next) => router.replace(planLabelsHref(planId, aisle.aisle, next), { scroll: false })}
       onPrint={() => void print()}
       fetching={labels.isFetching || busy}
       error={labels.error}

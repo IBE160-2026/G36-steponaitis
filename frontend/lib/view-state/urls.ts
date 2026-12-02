@@ -249,11 +249,25 @@ export function planCategoriesHref(planId: string, tab?: CategoriesTab): string 
   return planStepHref(planId, "categories", { tab });
 }
 
-/** The location labels print view (FR-48): `/plans/<id>/labels`, or `?aisle=<aisle>` for one aisle.
- * Not a flow step. */
-export function planLabelsHref(planId: string, aisle?: string): string {
+/** The kinds of label the print view shows (FR-48): location labels (the default) or part labels. */
+export type LabelType = "location" | "part";
+
+const LABEL_TYPES: readonly LabelType[] = ["location", "part"];
+
+/** The labels print view (FR-48): `/plans/<id>/labels`, with `?aisle=<aisle>` for one aisle and
+ * `type=part` for part labels (location labels, the default, leave `type` out). Not a flow step. */
+export function planLabelsHref(planId: string, aisle?: string, type: LabelType = "location"): string {
+  const params = new URLSearchParams();
+  if (aisle !== undefined) params.set("aisle", aisle);
+  if (type !== "location") params.set("type", type);
   const href = `/plans/${encodeURIComponent(planId)}/labels`;
-  return aisle === undefined ? href : `${href}?${new URLSearchParams({ aisle })}`;
+  return params.size === 0 ? href : `${href}?${params}`;
+}
+
+/** `?type=` → the label type; location labels when missing or unknown. */
+export function parseLabelType(searchParams: SearchParamsInput): LabelType {
+  const value = firstValue(searchParams, "type");
+  return LABEL_TYPES.find((type) => type === value) ?? "location";
 }
 
 /** `?tab=` → the Categories tab; Keyword rules when missing or unknown. */

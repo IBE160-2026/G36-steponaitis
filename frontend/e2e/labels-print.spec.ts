@@ -202,6 +202,173 @@ test("uj2 nfr9 fr48 prints location labels for an aisle on A4 in black and white
   await expect(toolbar).toBeVisible();
 });
 
+/**
+ * The part labels with something clipped, as messages (none when every label fits): in a label
+ * the description, the part number and the QR code lie one under the other inside the card's
+ * border, the description and the part number are whole (no ellipsis), and the card has nothing
+ * to scroll.
+ */
+function clippedPartLabels(cards: Locator): Promise<string[]> {
+  return cards.evaluateAll((elements) => {
+    const offenders: string[] = [];
+    for (const element of elements) {
+      const name = `${element.getAttribute("data-label")} ${element.getAttribute("data-label-part")}`;
+      const card = element.getBoundingClientRect();
+      if (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth) {
+        offenders.push(`${name}: scrolls`);
+      }
+      const kinds = [...element.children].map((child) =>
+        child.hasAttribute("data-label-description")
+          ? "description"
+          : child.hasAttribute("data-label-part-number")
+            ? "number"
+            : child.tagName.toLowerCase(),
+      );
+      if (kinds.join(" ") !== "description number svg") offenders.push(`${name}: children are ${kinds.join(" ")}`);
+      const [description, number] = element.children;
+      if (description && description.scrollHeight > description.clientHeight + 1) {
+        offenders.push(`${name}: the description is cut`);
+      }
+      if (number && number.scrollWidth > number.clientWidth) offenders.push(`${name}: the part number is cut`);
+      const children = [...element.children].map((child) => child.getBoundingClientRect());
+      children.forEach((box, index) => {
+        const inside =
+          box.top >= card.top - 0.5 &&
+          box.bottom <= card.bottom + 0.5 &&
+          box.left >= card.left - 0.5 &&
+          box.right <= card.right + 0.5;
+        if (!inside) offenders.push(`${name}: child ${index} leaves the card`);
+        if (box.width === 0 || box.height === 0) offenders.push(`${name}: child ${index} is empty`);
+        if (index > 0 && box.top < children[index - 1].bottom - 0.5) offenders.push(`${name}: child ${index} overlaps`);
+      });
+    }
+    return offenders;
+  });
+}
+
+test("uj2 nfr9 fr48 label type chooses part labels: description, part number and QR code", async (
+  { page, request, browserName },
+  testInfo,
+) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Labels type ${randomUUID().slice(0, 8)}`)).id;
+  const labels = await labelsOf(request, planId);
+  const aisle = labels.aisles[0];
+  const pairs = aislePairs(labels, aisle.aisle);
+  expect(pairs.length).toBeGreaterThan(3);
+  const described = aisle.labels.map((label) => `${label.description}${label.part}`);
+  expect(aisle.labels.every((label) => label.description !== "")).toBe(true);
+
+  await page.goto(`/plans/${planId}/labels?aisle=${encodeURIComponent(aisle.aisle)}`);
+  const main = page.getByRole("main");
+  const cards = main.locator("[data-label]");
+  const paper = main.locator("[data-paper]");
+  await expect(cards).toHaveCount(pairs.length);
+  await expect(paper).toHaveAttribute("data-label-type", "location");
+
+  // Label type is the button right of Print; Print stays the one primary button.
+  const print = main.getByRole("button", { name: "Print", exact: true });
+  const typeButton = main.getByRole("button", { name: "Label type", exact: true });
+  await expect(typeButton).toBeVisible();
+  const [printBox, typeBox] = [await print.boundingBox(), await typeButton.boundingBox()];
+  if (!printBox || !typeBox) throw new Error("Print and Label type have no box");
+  expect(typeBox.x).toBeGreaterThanOrEqual(printBox.x + printBox.width);
+  expect(Math.abs(typeBox.y - printBox.y)).toBeLessThan(2);
+  await expect(main.locator("button.bg-ink, a.bg-ink")).toHaveText("Print");
+
+  // The menu lists the two label types, the shown one checked.
+  await typeButton.click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const choices = menu.getByRole("menuitemradio");
+  await expect(choices).toHaveCount(2);
+  await expect(choices.nth(0)).toHaveAccessibleName("Location labels");
+  await expect(choices.nth(1)).toHaveAccessibleName("Part labels");
+  await expect(menu.getByRole("menuitemradio", { name: "Location labels" })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "Part labels" })).toHaveAttribute("aria-checked", "false");
+
+  // Part labels: the same labels in the same order, each with its description, its part number
+  // and the QR code of the part number; the location code is not on the label.
+  await menu.getByRole("menuitemradio", { name: "Part labels" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=${aisle.aisle}&type=part$`));
+  await expect(paper).toHaveAttribute("data-label-type", "part");
+  await expect(main.getByRole("heading", { name: `Part labels · Aisle ${aisle.aisle}`, level: 1 })).toBeVisible();
+  await expect(main.locator("[data-labels-count]")).toHaveText(`${pairs.length} labels`);
+  await expect(cards).toHaveCount(pairs.length);
+  expect(await cardPairs(cards)).toEqual(pairs);
+  expect(await cards.evaluateAll((elements) => elements.map((element) => element.textContent))).toEqual(described);
+  const named = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.querySelector("svg")?.getAttribute("aria-label") ?? null),
+  );
+  expect(named).toEqual(pairs.map(([, part]) => `QR code ${part}`));
+  await page.evaluate(() => document.fonts.ready);
+  expect(await clippedPartLabels(cards)).toEqual([]);
+
+  // The description in bold bigger letters, the part number slightly smaller, the QR code at the bottom.
+  const card = cards.first();
+  const description = card.locator("[data-label-description]");
+  const number = card.locator("[data-label-part-number]");
+  await expect(description).toHaveText(aisle.labels[0].description);
+  await expect(description).toHaveCSS("font-weight", "700");
+  await expect(number).toHaveText(aisle.labels[0].part);
+  await expect(number).toHaveCSS("font-weight", "400");
+  const sizes = await card.evaluate((element) =>
+    [...element.querySelectorAll("span")].map((span) => parseFloat(getComputedStyle(span).fontSize)),
+  );
+  expect(sizes[0]).toBeCloseTo((13 * 96) / 72, 1);
+  expect(sizes[1]).toBeCloseTo((11 * 96) / 72, 1);
+  const height = parseFloat(await card.evaluate((element) => getComputedStyle(element).height));
+  expect(Math.abs(height - 42 * MM)).toBeLessThan(1);
+  const qrBox = await card.locator("svg").evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const parent = element.parentElement?.getBoundingClientRect();
+    return { width: box.width, height: box.height, below: (parent?.bottom ?? 0) - box.bottom };
+  });
+  expect(qrBox.width).toBeGreaterThanOrEqual(20 * MM - 0.5);
+  expect(Math.abs(qrBox.width - qrBox.height)).toBeLessThan(0.5);
+  expect(qrBox.below).toBeLessThan(2 * MM + 1);
+
+  // In print only the paper shows, in rows of 3 that never break, and nothing is clipped.
+  await page.emulateMedia({ media: "print" });
+  await expect(typeButton).toBeHidden();
+  await expect(print).toBeHidden();
+  const rows = main.locator("[data-label-row]");
+  await expect(rows).toHaveCount(Math.ceil(pairs.length / 3));
+  const breaks = await rows.evaluateAll((elements) => [...new Set(elements.map((row) => getComputedStyle(row).breakInside))]);
+  expect(breaks).toEqual(["avoid"]);
+  await expect(card).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
+  await expect(description).toHaveCSS("color", "rgb(0, 0, 0)");
+  expect(await clippedPartLabels(cards)).toEqual([]);
+  if (browserName === "chromium") {
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: false });
+    expect(pdf.subarray(0, 4).toString("latin1")).toBe("%PDF");
+    await testInfo.attach("part-labels.pdf", { body: pdf, contentType: "application/pdf" });
+  } else {
+    const png = await page.screenshot({ fullPage: true });
+    await testInfo.attach("part-labels-print.png", { body: png, contentType: "image/png" });
+  }
+  await page.emulateMedia({ media: "screen" });
+
+  // The type stays when the aisle changes and after a reload, and Location labels brings the code back.
+  const other = labels.aisles[1];
+  await main.getByLabel("Aisle", { exact: true }).selectOption(other.aisle);
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=${other.aisle}&type=part$`));
+  await expect(paper).toHaveAttribute("data-label-type", "part");
+  await expect(cards).toHaveCount(other.labels.length);
+  await page.reload();
+  await expect(paper).toHaveAttribute("data-label-type", "part");
+  await expect(cards.first().locator("[data-label-description]")).toHaveText(other.labels[0].description);
+  await typeButton.click();
+  await expect(page.getByRole("menuitemradio", { name: "Part labels" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "Location labels" }).click();
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=${other.aisle}$`));
+  await expect(paper).toHaveAttribute("data-label-type", "location");
+  await expect(cards.first()).toHaveText(other.labels[0].location.code);
+  expect(await clippedLabels(cards)).toEqual([]);
+});
+
 test("uj2 fr48 an unknown aisle shows the first server aisle and replaces the URL", async ({ page, request }) => {
   test.setTimeout(90_000);
   const planId = (await createSamplePlan(request, `Labels aisle ${randomUUID().slice(0, 8)}`)).id;

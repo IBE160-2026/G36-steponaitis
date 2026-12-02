@@ -23,11 +23,12 @@ def _import(
     locations: dict[str, LocationData],
     inventory: list[InventoryLine],
     virtual: list[str] | None = None,
+    parts: dict[str, str] | None = None,
 ) -> ImportData:
     return ImportData(
         locations=locations,
         inventory=inventory,
-        parts={},
+        parts=parts or {},
         transactions=[],
         virtual_locations=virtual or [],
     )
@@ -154,3 +155,20 @@ def test_fr48_labels_carry_the_plans_best_marks() -> None:
         for label in aisle.labels
     }
     assert best == {"A-1": True, "B-1": False}
+
+
+def test_fr48_labels_carry_the_parts_description() -> None:
+    locations = {"A-1": _location(1, "A"), "A-2": _location(2, "A")}
+    inventory = [_stock("P", "A-1"), _stock("Q", "A-1"), _stock("P", "A-2")]
+    data = _import(locations, inventory, parts={"P": "Oil filter - Volvo V60"})
+
+    described = [
+        (label.location.code, label.part, label.description)
+        for label in _view(data).aisles[0].labels
+    ]
+    # The same description on every label of the part; "" for a part without one.
+    assert described == [
+        ("A-1", "P", "Oil filter - Volvo V60"),
+        ("A-1", "Q", ""),
+        ("A-2", "P", "Oil filter - Volvo V60"),
+    ]

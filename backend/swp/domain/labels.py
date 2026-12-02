@@ -7,6 +7,9 @@ file is listed in `aisle_order`, also one without stock; its labels follow the l
 `part_number_order`. A zero-stock row and an empty location give no label. Virtual locations
 are not in `ImportData.locations`, so they are never labels. The frontend renders these lists
 in order: it never sorts, filters or parses codes.
+
+Each label also carries the part's description (decided 2026-12-02): the print view can show the
+same labels as part labels (description, part number, QR code) instead of location labels.
 """
 
 from collections import defaultdict
@@ -20,10 +23,12 @@ from swp.domain.state import PlanState
 
 
 class Label(BaseModel):
-    """One printed label: the location, and the part its QR code encodes."""
+    """One printed label: the location, the part its QR code encodes, and the part's description
+    ("" for a part the Inventory file gives no description)."""
 
     location: LocationRef
     part: str
+    description: str
 
 
 class AisleLabels(BaseModel):
@@ -53,6 +58,9 @@ def build_labels(data: ImportData, state: PlanState, version: int) -> LabelsView
             if not stocked:
                 continue
             ref = location_ref(copy, code, state.best_marks)
-            labels.extend(Label(location=ref, part=part) for part in stocked)
+            labels.extend(
+                Label(location=ref, part=part, description=data.parts.get(part, ""))
+                for part in stocked
+            )
         aisles.append(AisleLabels(aisle=aisle, labels=labels))
     return LabelsView(version=version, aisles=aisles)

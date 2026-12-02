@@ -4,8 +4,8 @@ import type { APIRequestContext, Locator } from "./test";
 // Shared by the specs that read a plan's location labels (labels-print.spec.ts,
 // user-journeys.spec.ts): the labels JSON (FR-48) and the label cards on the page.
 
-/** One label: its location, and the part number its QR code encodes. */
-export type Label = { location: { code: string }; part: string };
+/** One label: its location, the part number its QR code encodes, and the part's description. */
+export type Label = { location: { code: string }; part: string; description: string };
 export type LabelsBody = { version: number; aisles: { aisle: string; labels: Label[] }[] };
 
 /** A label as `[location code, part number]`. */

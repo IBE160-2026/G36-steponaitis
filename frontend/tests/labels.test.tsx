@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/api/errors";
 import * as importsApi from "@/lib/api/imports";
 import { type AisleLabels, type LabelsView as LabelsData, planLabelsKey, planRootKey } from "@/lib/api/plans";
 import {
+  LABEL_TYPE,
+  LABEL_TYPE_NAMES,
   LABELS_AFTER_MOVES,
   LABELS_EMPTY_AISLE,
   LABELS_LOAD_FAILED,
@@ -16,7 +18,8 @@ import {
   NO_LABELS_TO_PRINT,
 } from "@/lib/copy";
 import { createPrintFlow } from "@/lib/print";
-import { planLabelsHref } from "@/lib/view-state/urls";
+import { parseLabelType, planLabelsHref } from "@/lib/view-state/urls";
+import { LABEL_TYPE_CHOICES, LabelTypeMenu } from "@/modules/labels/label-type-menu";
 import { chooseAisle, labelCodePt, LabelsLoadFailed, LabelsView } from "@/modules/labels/labels-page";
 
 // Story 14.1: the location labels print view (FR-48, NFR-9). A label is one (location, part): the
@@ -34,8 +37,16 @@ function aisle(name: string, pairs: readonly Pair[]): AisleLabels {
     labels: pairs.map(([code, part]) => ({
       location: { code, aisle: name, level: "1", section: null, position: null, is_best: false },
       part,
+      description: describe_(part),
     })),
   };
+}
+
+/** The server's description of `part`: none for "0100", a long one for "70455". */
+function describe_(part: string): string {
+  if (part === "0100") return "";
+  if (part === "70455") return "Shock absorber, rear - Mercedes Sprinter 2.0 Petrol, left and right side";
+  return `Oil filter ${part}`;
 }
 
 // Server order, deliberately not sorted: mixed code and part patterns, lowercase, a part number
@@ -153,6 +164,92 @@ describe("fr48 location labels", () => {
     expect(labelCodePt("A".repeat(25))).toBe(8);
     expect(labelCodePt("A".repeat(60))).toBe(8);
     expect(html()).toContain('style="font-size:15.38pt"');
+  });
+
+  it("fr48_label_type_button_is_next_to_print_and_part_labels_are_a_view_choice", () => {
+    expect(LABEL_TYPE).toBe("Label type");
+    expect(LABEL_TYPE_CHOICES).toEqual(["location", "part"]);
+    expect(LABEL_TYPE_NAMES).toEqual({ location: "Location labels", part: "Part labels" });
+    // The button follows Print in the toolbar (which never prints) and is not a primary button.
+    const markup = html();
+    const toolbar = markup.slice(markup.indexOf("data-labels-toolbar"), markup.indexOf("data-paper"));
+    const buttons = [...toolbar.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => match[0]);
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toContain(">Print<");
+    expect(buttons[1]).toContain("data-label-type-button");
+    expect(buttons[1]).toContain("Label type");
+    expect(buttons[1]).toContain('aria-haspopup="menu"');
+    expect(buttons[1]).not.toContain("bg-ink");
+    // The view hands the shown type and the change handler to the menu.
+    const onTypeChange = vi.fn();
+    const tree = LabelsView({ labels: LABELS, aisle: LABELS.aisles[0], type: "part", onTypeChange });
+    const menus = elements(tree).filter((element) => element.type === LabelTypeMenu);
+    expect(menus).toHaveLength(1);
+    expect(menus[0].props.type).toBe("part");
+    expect(menus[0].props.onTypeChange).toBe(onTypeChange);
+    // Location labels are the default, and the heading names the type.
+    expect(html()).toContain('data-label-type="location"');
+    expect(html()).toContain(labelsHeading("A"));
+    const part = html({ type: "part" });
+    expect(part).toContain('data-label-type="part"');
+    expect(part).toContain(labelsHeading("A", "part"));
+    expect(labelsHeading("A", "part")).toBe("Part labels · Aisle A");
+    // The type is in the URL: `type=part`, left out for location labels; unknown values are location labels.
+    expect(planLabelsHref(PLAN, "B", "part")).toBe(`/plans/${PLAN}/labels?aisle=B&type=part`);
+    expect(planLabelsHref(PLAN, "B", "location")).toBe(`/plans/${PLAN}/labels?aisle=B`);
+    expect(planLabelsHref(PLAN, undefined, "part")).toBe(`/plans/${PLAN}/labels?type=part`);
+    expect(parseLabelType({ type: "part" })).toBe("part");
+    expect(parseLabelType(new URLSearchParams("aisle=A&type=part"))).toBe("part");
+    expect(parseLabelType({ type: "location" })).toBe("location");
+    expect(parseLabelType({ type: "shelf" })).toBe("location");
+    expect(parseLabelType({})).toBe("location");
+  });
+
+  it("fr48_part_label_shows_description_then_part_number_then_the_qr_code", () => {
+    const markup = html({ type: "part" });
+    // The same labels in the same order as the location labels.
+    expect(labelCodes(markup)).toEqual(A_CODES);
+    expect(labelParts(markup)).toEqual(A_PARTS);
+    const labels = markup.split("<div data-label=").slice(1);
+    expect(labels).toHaveLength(A_PAIRS.length);
+    labels.forEach((label, index) => {
+      const [code, part] = A_PAIRS[index];
+      const card = `<div data-label=${label.split("<div data-label-row")[0]}`;
+      expect(card).toContain("flex h-[42mm] flex-col items-center");
+      const spans = [...card.matchAll(/<span([^>]*)>([^<]*)<\/span>/g)];
+      const description = describe_(part);
+      if (description === "") {
+        // A part without a description: the part number is the first line.
+        expect(spans.map((span) => span[2])).toEqual([part]);
+      } else {
+        // The description in bold bigger letters on top, at most two lines.
+        expect(spans.map((span) => span[2])).toEqual([description, part]);
+        expect(spans[0][1]).toContain("data-label-description");
+        expect(spans[0][1]).toContain("line-clamp-2");
+        expect(spans[0][1]).toContain("text-[13pt]");
+        expect(spans[0][1]).toContain("font-bold");
+      }
+      // The part number slightly smaller under it, not bold.
+      const number = spans[spans.length - 1][1];
+      expect(number).toContain("data-label-part-number");
+      expect(number).toContain("text-[11pt]");
+      expect(number).not.toContain("font-bold");
+      expect(number).toContain("max-w-full shrink-0 truncate");
+      // The QR code of the part number at the bottom, after both lines.
+      const svg = card.slice(card.indexOf("<svg"), card.indexOf("</svg>"));
+      expect(card.lastIndexOf("</span>")).toBeLessThan(card.indexOf("<svg"));
+      expect(svg).toContain(`aria-label="QR code ${part}"`);
+      expect(svg).toContain("mt-auto size-[22mm] shrink-0");
+      expect(decode(svg)).toBe(part);
+      // The location code is not printed on a part label.
+      const text = card.replace(/<svg.*?<\/svg>/s, "").replace(/<[^>]*>/g, "");
+      expect(text).toBe(`${description}${part}`);
+      if (code !== part) expect(text).not.toContain(code);
+    });
+    // Rows of 3 that never break, as the location labels.
+    const rows = markup.split("data-label-row").slice(1);
+    expect(rows.map((row) => labelCodes(row).length)).toEqual([3, 3, 2]);
+    expect(markup).toContain(labelsCountLine(A_PAIRS.length));
   });
 
   it("fr48_labels_render_in_response_order_one_per_location_and_part", () => {
