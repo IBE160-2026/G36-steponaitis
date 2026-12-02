@@ -54,3 +54,20 @@ Justas meldte tilbake etter at Move markers var pushet: «all works good. push i
 
 ### Åpne punkter
 - Fortsatt åpent: hele e2e-porten og CI for `9a3f184` må kontrolleres når de er ferdige.
+
+## 2026-12-02 kl. 22:50 — Justas
+
+### Oppgave
+Justas ba om å få kontrollert resultatet av e2e-porten og CI for Move markers.
+
+### Plan
+- Lese loggen fra `npm run e2e` og `gh run list --branch main`, og lukke punktet i `issues.md`.
+
+### Resultat
+- **E2e-porten:** `npm run e2e` ga 664 bestått, 0 feilet, 0 ustabile og 0 hoppet over i chromium, firefox, msedge og webkit (27,4 min). Kjøringen startet etter siste kodeendring, altså på treet som ble committet som `9a3f184`.
+- **CI:** kjøring 46973801196 på `9a3f184` og kjøring 46974420817 på `bd0940c` er begge grønne.
+- **Sett med øynene:** skjermbildet av den åpne menyen fra portkjøringen viser den runde brikken for anvendt flytt, både i menyen og på veggen.
+- Punktet er lukket i `issues.md`. Denne loggcommiten er ikke pushet.
+
+### Åpne punkter
+- Ingen.
