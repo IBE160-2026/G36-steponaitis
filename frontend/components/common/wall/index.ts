@@ -34,6 +34,9 @@ export {
   arrowPath,
   cellMoveSelection,
   liftedRect,
+  MARKER_GROUPS,
+  type MarkerGroup,
+  markerGroup,
   marksByCode,
   moveKey,
   type MoveMark,
@@ -43,6 +46,7 @@ export {
   type Rect,
   rectsOverlap,
   scrollBehavior,
+  shownMoves,
 } from "./moves";
 export {
   cellGeometry,
@@ -51,6 +55,7 @@ export {
   NOTE_HEIGHT,
   NOTE_WIDTH,
   LiftedBin,
+  MoveMarkerSwatch,
   WallHoverNote,
   WallMoveMarkers,
   WallMovesLayer,

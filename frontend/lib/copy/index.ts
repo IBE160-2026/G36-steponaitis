@@ -443,6 +443,30 @@ export const BEST_TAG = "BEST";
 export const OPEN_AS_LIST = "Open as list";
 export const OPEN_AS_WALL = "Open as wall";
 export const EDIT_BEST_MARKS = "Edit best-location marks";
+
+// The Move markers menu beside Open as list (FR-42, decided 2026-12-02): which kinds of move
+// marker the One aisle wall draws. A view choice kept per plan in this browser; never the plan.
+
+export const MOVE_MARKERS = "Move markers";
+/** The menu's kinds, named with the glossary's words; each is shown beside its real marker. */
+export const MOVE_MARKER_NAMES = {
+  recommended: "Recommendations",
+  applied: "Applied moves",
+  manual: "Manual moves",
+  outdated: "Outdated recommendations",
+} as const;
+export const MOVE_MARKERS_SHOW_ALL = "Show all";
+export const MOVE_MARKERS_HIDE_ALL = "Hide all";
+/** Under the menu's choices: why one marker can stay on the wall with its kind switched off. */
+export const MOVE_MARKERS_SELECTED_NOTE = "The selected move is always shown.";
+
+/** The button's text: "Move markers", "Move markers (2 of 4)" while some are hidden, "Move markers (off)". */
+export function moveMarkersButtonText(shown: number, total: number): string {
+  if (shown >= total) return MOVE_MARKERS;
+  if (shown <= 0) return `${MOVE_MARKERS} (off)`;
+  return `${MOVE_MARKERS} (${formatNumber(shown)} of ${formatNumber(total)})`;
+}
+
 export const AISLE_TABS_LABEL = "Aisles";
 export const KEY_TITLE = "Key";
 /** Shown in the Key colour popover when this browser cannot keep the colours (FR-42, Story 11.3). */

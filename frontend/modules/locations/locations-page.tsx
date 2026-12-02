@@ -19,6 +19,8 @@
 // touching aisle" drawer under the Key lists them. `?rec=` (a recommendation) or `?move=` (a manual
 // move) selects one; a marker, a cell with moves or a drawer row selects it everywhere (URL, wall,
 // drawer) and scrolls the other side into view. The tabs and Open as list drop the selection.
+// The Move markers menu beside Open as list chooses which kinds of move marker the wall draws
+// (marker-menu.tsx; kept per plan in this browser, marker-choice.ts); the drawer lists every move.
 //
 // Whole warehouse (Story 10.6): the header's One aisle | Whole warehouse control (next to the search
 // field in both scopes) and the whole-warehouse figure button switch scope. Whole warehouse shows

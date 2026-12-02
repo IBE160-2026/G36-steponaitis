@@ -841,3 +841,124 @@ test("uj1 an outdated recommendation shows the grey marker and no lift", async (
   await expect(picture.locator("[data-move-arrow]")).toHaveCount(0);
   await expect(movesDrawer(page)).toContainText("No move selected.");
 });
+
+// FR-42 (decided 2026-12-02): the Move markers menu beside Open as list chooses which kinds of move
+// marker the wall draws. A view choice kept per plan in this browser; the plan, the tab's count and
+// the moves drawer do not change.
+test("uj1 fr42 the Move markers menu chooses which markers the wall draws and remembers the choice", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall markers ${randomUUID().slice(0, 8)}`)).id;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "level", level: "1", aisle: null } });
+  await postCommand(request, planId, { type: "run" });
+  const { aisle, inner, wall: before } = await aisleWithInnerMoves(page, planId);
+  // One applied recommendation, and one manual move of a part no move touches into the location
+  // the applied one left empty.
+  await postCommand(request, planId, { type: "apply", recommendation_id: inner[1].recommendation_id });
+  const touched = new Set(before.moves.flatMap((move) => [move.from_location.code, move.to_location.code]));
+  const filler = before.locations.find((row) => row.parts.length === 1 && !touched.has(row.location.code))!;
+  await postCommand(request, planId, {
+    type: "manual_move",
+    part: filler.parts[0].part,
+    from: filler.location.code,
+    to: inner[1].from_location.code,
+  });
+  const wall = await movesWall(page, planId, aisle);
+  const open = wall.moves.filter((move) => move.status === "open" || move.status === "kept");
+  // An open move has a marker on each of its ends in this aisle; every other move has one marker.
+  const numbered = open.reduce(
+    (sum, move) => sum + Number(move.from_location.aisle === aisle) + Number(move.to_location.aisle === aisle),
+    0,
+  );
+  const outdated = wall.moves.filter((move) => move.status === "outdated").length;
+  const applied = wall.moves.filter((move) => move.status === "applied").length;
+  const manual = wall.moves.filter((move) => move.status === "manual").length;
+  expect(numbered).toBeGreaterThan(0);
+  expect(applied).toBeGreaterThan(0);
+  expect(manual).toBeGreaterThan(0);
+
+  await page.goto(`/plans/${planId}/locations?aisle=${aisle}`);
+  const main = page.getByRole("main");
+  const picture = main.locator(`[data-wall-panel="${aisle}"]`);
+  const markers = main.locator("[data-move-marker]");
+  await expect(main.getByRole("grid", { name: `Aisle ${aisle} bin wall` })).toBeVisible();
+  const ofKind = (kind: string) => main.locator(`[data-move-marker][data-marker-kind="${kind}"]`);
+  async function expectMarkers(counts: { recommended: number; applied: number; manual: number; outdated: number }) {
+    await expect(ofKind("recommended")).toHaveCount(counts.recommended);
+    await expect(ofKind("applied")).toHaveCount(counts.applied);
+    await expect(ofKind("manual")).toHaveCount(counts.manual);
+    await expect(ofKind("outdated")).toHaveCount(counts.outdated);
+  }
+  await expectMarkers({ recommended: numbered, applied, manual, outdated });
+  const drawerHeading = (await movesDrawer(page).getByRole("heading").textContent()) ?? "";
+  const tab = main.getByRole("tablist", { name: "Aisles" }).getByRole("tab").filter({ hasText: new RegExp(`^${aisle}`) });
+  const tabText = (await tab.textContent()) ?? "";
+  expect(tabText).toContain(`${n(wall.moves.length)} moves`);
+
+  // The button is the next control after Open as list.
+  const button = main.getByRole("button", { name: "Move markers" });
+  await expect(button).toHaveText("Move markers▾");
+  await expect(
+    main.getByRole("button", { name: "Open as list" }).locator("xpath=following::button[1]"),
+  ).toHaveAttribute("data-move-markers-button", "");
+
+  // Every kind is checked; switching Manual moves off keeps the menu open and takes the "M" away.
+  await button.click();
+  const menu = page.getByRole("menu");
+  const kinds = menu.getByRole("menuitemcheckbox");
+  // Each kind is named in words; its check and its marker picture are decorative.
+  const names = ["Recommendations", "Applied moves", "Manual moves", "Outdated recommendations"];
+  await expect(kinds).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    await expect(kinds.nth(index)).toHaveAccessibleName(name);
+    await expect(kinds.nth(index)).toHaveAttribute("aria-checked", "true");
+    await expect(kinds.nth(index).locator("[data-marker-swatch]")).toHaveCount(1);
+  }
+  await page.screenshot({ path: test.info().outputPath("move-markers-menu.png") });
+  await menu.getByRole("menuitemcheckbox", { name: "Manual moves" }).click();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Manual moves" })).toHaveAttribute("aria-checked", "false");
+  await expectMarkers({ recommended: numbered, applied, manual: 0, outdated });
+  await expect(button).toHaveText("Move markers (3 of 4)▾");
+  await expect(menu).toContainText("The selected move is always shown.");
+  // The moves themselves are untouched: the tab and the drawer count what they did.
+  await expect(tab).toHaveText(tabText);
+  await expect(movesDrawer(page).getByRole("heading")).toHaveText(drawerHeading);
+
+  // Hide all closes the menu and leaves a wall without markers, lifted bins or targets.
+  await menu.getByRole("menuitem", { name: "Hide all" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(button).toHaveText("Move markers (off)▾");
+  await expect(markers).toHaveCount(0);
+  await expect(picture.locator("[data-lifted]")).toHaveCount(0);
+  await expect(picture.locator("[data-move-target]")).toHaveCount(0);
+
+  // The choice is this browser's, per plan; the selected move is still drawn after a reload.
+  expect(await page.evaluate((id) => window.localStorage.getItem(`swp:plan:${id}:wall-markers`), planId)).toBe(
+    '{"hidden":["recommended","applied","manual","outdated"]}',
+  );
+  const selected = inner[0];
+  await page.goto(`/plans/${planId}/locations?aisle=${aisle}&rec=${encodeURIComponent(selected.recommendation_id!)}`);
+  await expect(main.getByRole("grid", { name: `Aisle ${aisle} bin wall` })).toBeVisible();
+  await expect(button).toHaveText("Move markers (off)▾");
+  await expect(markers).toHaveCount(2);
+  await expect(main.locator(`[data-move-marker="${selected.number}"][data-selected]`)).toHaveCount(2);
+  await expect(picture.locator("[data-move-arrow]")).toHaveCount(1);
+
+  // Esc closes the menu and returns to the button; Show all brings every kind back.
+  await button.click();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Applied moves" })).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await button.click();
+  await menu.getByRole("menuitem", { name: "Show all" }).click();
+  await expect(button).toHaveText("Move markers▾");
+  await expect(ofKind("applied")).toHaveCount(applied);
+  await expect(ofKind("manual")).toHaveCount(manual);
+  await expect(ofKind("outdated")).toHaveCount(outdated);
+  await expect(markers).toHaveCount(numbered + applied + manual + outdated);
+  await page.screenshot({ path: test.info().outputPath("move-markers.png") });
+});

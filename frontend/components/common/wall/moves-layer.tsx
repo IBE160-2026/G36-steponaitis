@@ -20,6 +20,7 @@ import {
   liftedRect,
   MARKER_RADIUS,
   markerCenter,
+  type MarkerGroup,
   markerText,
   type MoveMark,
   type Rect,
@@ -273,8 +274,9 @@ function Marker({
   const ring =
     kind === "selected" ? ACCENT : kind === "outdated" ? "var(--color-outdated)" : ink ? "var(--color-surface)" : "var(--color-ink)";
   const text = markerText(mark);
-  // A round chip; a pill when a number of three or more digits needs the room.
-  const half = Math.max(0, (text.length - 2) * 3.2);
+  // A round chip; a pill when a number of three or more digits needs the room. The applied check
+  // is a glyph, not its `data-move-marker` word, and stays round.
+  const half = kind === "applied" ? 0 : Math.max(0, (text.length - 2) * 3.2);
   const pill = (r: number) => ({ x: cx - r - half, y: cy - r, width: 2 * (r + half), height: 2 * r, rx: r });
   return (
     <g
@@ -370,6 +372,32 @@ export function WallMoveMarkers({
         const { x, y } = markerCenter(onLift ? liftedRect(rect) : rect, at);
         return <Marker key={markId(mark)} mark={mark} cx={x} cy={y} onSelect={onSelect} interactive={interactive} />;
       })}
+    </svg>
+  );
+}
+
+/** The mark a marker group's swatch draws: move 1 for the numbered ones. */
+const SWATCH_MARK: Record<MarkerGroup, Pick<MoveMark, "kind" | "number">> = {
+  recommended: { kind: "lift", number: 1 },
+  applied: { kind: "applied", number: 1 },
+  manual: { kind: "manual", number: null },
+  outdated: { kind: "outdated", number: 1 },
+};
+
+/** A marker group's real 17px marker as a decorative picture (the Move markers menu). */
+export function MoveMarkerSwatch({ group }: { group: MarkerGroup }) {
+  const mark: MoveMark = { ...SWATCH_MARK[group], end: "to", code: "", key: group, selected: false };
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={20}
+      height={20}
+      viewBox="0 0 20 20"
+      style={{ flexShrink: 0 }}
+      data-marker-swatch={group}
+    >
+      <Marker mark={mark} cx={10} cy={10} interactive={false} />
     </svg>
   );
 }

@@ -32,3 +32,8 @@ export function planViewKey(planId: string): string {
 export function planWallStorageKey(planId: string): string {
   return `swp:plan:${planId}:wall`;
 }
+
+/** The Locations wall's hidden move marker groups (`{hidden}` JSON, FR-42). */
+export function planWallMarkersKey(planId: string): string {
+  return `swp:plan:${planId}:wall-markers`;
+}

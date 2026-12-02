@@ -33,6 +33,7 @@ import {
 import { storeAisle } from "./aisle-choice";
 import { WallDragProvider } from "./drag/drag-context";
 import { LocationsWall } from "./locations-wall";
+import { useHiddenMarkers } from "./marker-choice";
 import { joinedRow, MovesDrawer } from "./moves-drawer";
 
 export type ScopeSwitch = {
@@ -64,6 +65,8 @@ export function AisleMode({
   const recommendations = usePlanRecommendations(planId);
   const aisleCategories = useAisleCategoryNames(planId);
   const { disabledReason, sendWithEvents } = usePlanCommands(planId);
+  // The kinds of move marker switched off in the Move markers menu (kept per plan in this browser).
+  const [hiddenMarkers, setHiddenMarkers] = useHiddenMarkers(planId);
   // Which side asked for the last selection, so the other side scrolls to it.
   const [wallScroll, setWallScroll] = useState<{ code: string; seq: number } | undefined>(undefined);
   const [drawerScroll, setDrawerScroll] = useState<{ key: string; seq: number; reveal?: boolean } | undefined>(
@@ -195,6 +198,8 @@ export function AisleMode({
             focusScope={switchScope.focusControl}
             onScopeFocused={switchScope.onFocused}
             aisleCategories={aisleCategories}
+            hiddenMarkers={hiddenMarkers}
+            onHiddenMarkersChange={setHiddenMarkers}
             part={panel.part}
             search={
               <SearchField

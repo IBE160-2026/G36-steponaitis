@@ -18,7 +18,7 @@ import type { WallView } from "@/lib/api/plans";
 import { wallScrollLabel } from "@/lib/copy";
 
 import { wallCells, wallNaturalSize, wallScale } from "./model";
-import { liftedRect, moveKey, moveMarks, placeNote, type Rect } from "./moves";
+import { liftedRect, type MarkerGroup, moveKey, moveMarks, placeNote, type Rect, shownMoves } from "./moves";
 import { cellGeometry, NOTE_HEIGHT, NOTE_WIDTH, WallHoverNote, WallMoveMarkers } from "./moves-layer";
 import { WallGrid, type WallGridProps } from "./wall-grid";
 import { WallPanel } from "./wall-panel";
@@ -46,6 +46,8 @@ export type AisleWallProps = Omit<WallGridProps, "layout" | "cells" | "locations
   noteLines?: readonly [string, string];
   /** Whether the aisle's moves are drawn (default true; the marking wall draws none). */
   showMoves?: boolean;
+  /** The marker groups the planner switched off (default none); the selected move is always drawn. */
+  hiddenMarkers?: readonly MarkerGroup[];
   /** Drawn inside the scaled box under the grid, from the drawn scale (the Level mode buttons). */
   overlay?: (scale: number) => ReactNode;
 };
@@ -56,6 +58,7 @@ export function AisleWall({
   selectedMoveKey,
   noteLines,
   showMoves = true,
+  hiddenMarkers = [],
   overlay,
   ...grid
 }: AisleWallProps) {
@@ -64,7 +67,7 @@ export function AisleWall({
   const natural = wallNaturalSize(layout);
   const scale = wallScale(width, natural.width);
   const geometry = cellGeometry(layout, cells);
-  const moves = showMoves ? wall.moves : [];
+  const moves = showMoves ? shownMoves(wall.moves, hiddenMarkers, selectedMoveKey) : [];
   const marks = moveMarks(moves, (code) => geometry.has(code), selectedMoveKey);
   const selected = moves.find((move) => moveKey(move) === selectedMoveKey);
   const selectedEnds = selected && { from: selected.from_location.code, to: selected.to_location.code };

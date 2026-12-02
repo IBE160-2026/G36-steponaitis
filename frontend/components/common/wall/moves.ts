@@ -17,6 +17,32 @@ export function moveKey(move: Pick<WallMove, "kind" | "recommendation_id" | "mov
     : `move:${move.move_number ?? ""}`;
 }
 
+/**
+ * The kinds of move marker the planner can show or hide on the Locations wall (FR-42, decided
+ * 2026-12-02), in menu order: a numbered recommendation (to decide or kept in place), an applied
+ * one (the check), a manual move ("M") and an outdated recommendation (the grey number).
+ */
+export type MarkerGroup = "recommended" | "applied" | "manual" | "outdated";
+export const MARKER_GROUPS: readonly MarkerGroup[] = ["recommended", "applied", "manual", "outdated"];
+
+/** The group a move's marker belongs to: its status, with kept drawn like open. */
+export function markerGroup(move: Pick<WallMove, "status">): MarkerGroup {
+  return move.status === "open" || move.status === "kept" ? "recommended" : move.status;
+}
+
+/**
+ * The moves drawn on the wall when the groups in `hidden` are switched off. The selected move is
+ * always drawn, so a move chosen in the drawer or by a link still shows where it goes.
+ */
+export function shownMoves(
+  moves: readonly WallMove[],
+  hidden: readonly MarkerGroup[],
+  selectedKey: string | undefined,
+): readonly WallMove[] {
+  if (hidden.length === 0) return moves;
+  return moves.filter((move) => !hidden.includes(markerGroup(move)) || moveKey(move) === selectedKey);
+}
+
 /** One end of a move drawn on one cell (and named in that cell's accessible name). */
 export type MoveMark = {
   kind: MoveMarkKind;
