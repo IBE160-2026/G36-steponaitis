@@ -262,5 +262,7 @@ Justas ba om «commit and push» for endringen der en lokasjon med flere deler h
 - Ingen kode er endret etter portene som er ført i seksjonen over.
 - Ikke kjørt: `npm run e2e:production`.
 
+- Justas bekreftet etterpå (kl. 07:03) lesningen av «skip that location»: delene i en delt lokasjon blir stående, ingen del flyttes inn dit, og en dels andre beholdning i en lokasjon teller som en del der. Punktet er lukket i `issues.md`; ingen kode endret.
+
 ### Åpne punkter
-- Uendret: Justas bekrefter lesningen av «skip that location» (står i `issues.md`).
+Ingen.
