@@ -1384,7 +1384,6 @@ export function categoryStayText(stay: {
 
 export const LABELS_TITLE = "Location labels";
 export const LABELS_AISLE = "Aisle";
-export const BACK_TO_OVERVIEW = "Back to Overview";
 export const LABELS_LOAD_FAILED = "The location labels could not be loaded.";
 /** Shown on screen (never printed) when the chosen aisle has no label. */
 export const LABELS_EMPTY_AISLE = "No parts are stocked in this aisle.";

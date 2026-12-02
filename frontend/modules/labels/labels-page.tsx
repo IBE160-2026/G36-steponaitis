@@ -13,15 +13,13 @@
 // paper drops its gutter and shadow, and each row of 3 labels avoids a page break; `@page` is in
 // globals.css.
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-import { Button, buttonClassName } from "@/components/common/button";
+import { Button } from "@/components/common/button";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { type AisleLabels, type Label, type LabelsView as LabelsData, usePlanLabels } from "@/lib/api/plans";
 import {
-  BACK_TO_OVERVIEW,
   LABELS_AFTER_MOVES,
   LABELS_AISLE,
   LABELS_EMPTY_AISLE,
@@ -33,7 +31,7 @@ import {
   PRINT_LABEL,
 } from "@/lib/copy";
 import { usePrintAfterRender } from "@/lib/print";
-import { parseLocationParams, planLabelsHref, planStepHref } from "@/lib/view-state/urls";
+import { parseLocationParams, planLabelsHref } from "@/lib/view-state/urls";
 import { QrCode } from "@/modules/labels/qr-code";
 
 /** The aisle picker's id: the page has one picker. */
@@ -62,7 +60,6 @@ function rows<T>(items: readonly T[]): T[][] {
 }
 
 export type LabelsViewProps = {
-  planId: string;
   labels: LabelsData;
   /** The aisle on the paper; one of `labels.aisles`. */
   aisle: AisleLabels;
@@ -75,9 +72,8 @@ export type LabelsViewProps = {
   error?: Error | null;
 };
 
-/** The print view: toolbar (Print, Back to Overview, aisle picker, heading, count), any fetch error, then the paper. */
+/** The print view: toolbar (Print, aisle picker, heading, count), any fetch error, then the paper. */
 export function LabelsView({
-  planId,
   labels,
   aisle,
   onAisleChange,
@@ -100,9 +96,6 @@ export function LabelsView({
           <Button variant="primary" disabledReason={disabledReason} aria-busy={fetching || undefined} onClick={onPrint}>
             {PRINT_LABEL}
           </Button>
-          <Link href={planStepHref(planId, "overview")} className={buttonClassName("tertiary")}>
-            {BACK_TO_OVERVIEW}
-          </Link>
           <div className="flex items-center gap-2">
             <label htmlFor={PICKER_ID} className="type-body text-ink">
               {LABELS_AISLE}
@@ -210,7 +203,6 @@ export function LabelsPage({ planId }: { planId: string }) {
   if (aisle === undefined) return <LabelsLoadFailed error={new Error(LABELS_LOAD_FAILED)} />;
   return (
     <LabelsView
-      planId={planId}
       labels={labels.data}
       aisle={aisle}
       onAisleChange={(next) => router.replace(planLabelsHref(planId, next), { scroll: false })}

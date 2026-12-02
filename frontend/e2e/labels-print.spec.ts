@@ -91,7 +91,6 @@ test("uj2 nfr9 fr48 prints location labels for an aisle on A4 in black and white
   await expect(print).toBeHidden();
   await expect(picker).toBeHidden();
   await expect(heading).toBeHidden();
-  await expect(main.getByRole("link", { name: "Back to Overview", exact: true })).toBeHidden();
   await expect(page.getByTestId("save-status")).toHaveCSS("display", "none");
   await expect(page.getByRole("link", { name: "Skip to content" })).toHaveCount(0);
 

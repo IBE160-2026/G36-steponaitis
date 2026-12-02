@@ -59,7 +59,7 @@ const B_PAIRS: readonly Pair[] = [
 const LABELS: LabelsData = { version: 1, aisles: [aisle("A", A_PAIRS), aisle("B", B_PAIRS), aisle("C", [])] };
 
 function html(props: Partial<Parameters<typeof LabelsView>[0]> = {}): string {
-  return renderToStaticMarkup(<LabelsView planId={PLAN} labels={LABELS} aisle={LABELS.aisles[0]} {...props} />);
+  return renderToStaticMarkup(<LabelsView labels={LABELS} aisle={LABELS.aisles[0]} {...props} />);
 }
 
 function labelCodes(markup: string): string[] {
@@ -98,7 +98,7 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 
 /** The view's one primary button (Print), as a React element. */
 function printButton(props: Partial<Parameters<typeof LabelsView>[0]> = {}): ReactElement<Record<string, unknown>> {
-  const tree = LabelsView({ planId: PLAN, labels: LABELS, aisle: LABELS.aisles[0], ...props });
+  const tree = LabelsView({ labels: LABELS, aisle: LABELS.aisles[0], ...props });
   const primaries = elements(tree).filter((element) => element.props.variant === "primary");
   expect(primaries).toHaveLength(1);
   return primaries[0];
