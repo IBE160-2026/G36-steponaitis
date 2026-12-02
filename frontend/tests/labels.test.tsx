@@ -17,11 +17,11 @@ import {
 } from "@/lib/copy";
 import { createPrintFlow } from "@/lib/print";
 import { planLabelsHref } from "@/lib/view-state/urls";
-import { chooseAisle, LabelsLoadFailed, LabelsView } from "@/modules/labels/labels-page";
+import { chooseAisle, labelCodePt, LabelsLoadFailed, LabelsView } from "@/modules/labels/labels-page";
 
 // Story 14.1: the location labels print view (FR-48, NFR-9). A label is one (location, part): the
-// location code in large text, the part number in small text and a QR code of the part number
-// (decided 2026-11-28). Rendered to static markup; Vitest has no DOM, so the QR codes are
+// location code in large text and, on the same line, a QR code of the part number (decided
+// 2026-11-28); the part number is not printed as text (decided 2026-12-02). Rendered to static markup; Vitest has no DOM, so the QR codes are
 // rasterised from the rendered path and decoded with jsQR.
 
 const PLAN = "11111111-2222-3333-4444-555555555555";
@@ -124,15 +124,35 @@ describe("fr48 location labels", () => {
       const decoded = decode(svg);
       expect(decoded).toBe(part);
       expect(decoded).not.toBe(code);
-      // The same label prints the location code large and the decoded part number small.
-      const spans = [...label.split("data-label-row")[0].matchAll(/<span([^>]*)>([^<]*)<\/span>/g)];
-      expect(spans.map((span) => span[2])).toEqual([code, part]);
+      // The label prints the location code large, then the QR code, and no other text: the part
+      // number is given by the QR code only.
+      const card = `<div data-label=${label.split("<div data-label-row")[0]}`;
+      const spans = [...card.matchAll(/<span([^>]*)>([^<]*)<\/span>/g)];
+      expect(spans.map((span) => span[2])).toEqual([code]);
+      expect(spans[0][1]).toContain("data-label-code");
       expect(spans[0][1]).toContain("text-[20pt]");
-      expect(spans[1][1]).toContain("data-label-part-text");
-      expect(spans[1][1]).toContain("text-[9pt]");
-      // A part number wider than the card ends with an ellipsis instead of being cut on both sides.
-      expect(spans[1][1]).toContain("max-w-full truncate px-[1mm]");
+      expect(card.indexOf("<span")).toBeLessThan(card.indexOf("<svg"));
+      expect(card.replace(/<svg.*?<\/svg>/s, "").replace(/<[^>]*>/g, "")).toBe(code);
+      // A code of up to 10 characters is set in 20pt; a longer one proportionally smaller, so it
+      // still fits whole left of the QR code.
+      const size = /style="font-size:([^"]*)"/.exec(spans[0][1])?.[1];
+      expect(size).toBe(code.length <= 10 ? undefined : `${labelCodePt(code)}pt`);
+      // A code too wide even then ends with an ellipsis instead of running under the QR code.
+      expect(spans[0][1]).toContain("min-w-0 truncate");
     });
+  });
+
+  it("fr48_a_long_code_is_set_smaller_so_it_fits_on_the_line", () => {
+    expect(labelCodePt("A1")).toBe(20);
+    expect(labelCodePt("A-01-01-01")).toBe(20);
+    // Proportional to the length, rounded down: 11 characters take the room of 10 at 20pt.
+    expect(labelCodePt("A-01-01-011")).toBe(18.18);
+    expect(labelCodePt("a-01-01-01-C1")).toBe(15.38);
+    expect(labelCodePt("A".repeat(20))).toBe(10);
+    // Never smaller than 8pt: beyond that the code ends with an ellipsis.
+    expect(labelCodePt("A".repeat(25))).toBe(8);
+    expect(labelCodePt("A".repeat(60))).toBe(8);
+    expect(html()).toContain('style="font-size:15.38pt"');
   });
 
   it("fr48_labels_render_in_response_order_one_per_location_and_part", () => {
@@ -227,7 +247,10 @@ describe("fr48 location labels", () => {
     const markup = html();
     expect(markup).toMatch(/data-labels-toolbar[^>]*print:hidden/);
     expect(markup).toMatch(/data-paper[^>]*print:p-0[^>]*print:shadow-none/);
-    expect(markup).toContain("h-[36mm]");
+    // One line per label: the code and the QR code side by side (a row, not a column), 26mm tall.
+    expect(markup).toContain("flex h-[26mm] items-center justify-center overflow-hidden");
+    expect(markup).not.toContain("flex-col items-center");
+    expect(markup).not.toContain("data-label-part-text");
     expect(markup).toContain("grid-cols-3");
     expect(markup).toContain("font-code text-[20pt]");
     // The QR code is at least 20mm wide and never shrinks to fit.

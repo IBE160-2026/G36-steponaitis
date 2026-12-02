@@ -7,8 +7,9 @@ import { locationRows, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-2 / NFR-9 (Story 14.1, FR-48): the location labels of one aisle printed in every Playwright
-// project. A label is one (location, part) the plan stocks: the location code large, a QR code of
-// the part number and the part number small (decided 2026-11-28). The page is checked in emulated
+// project. A label is one (location, part) the plan stocks: the location code large and, on the
+// same line, a QR code of the part number (decided 2026-11-28); the part number is not printed as
+// text (decided 2026-12-02). The page is checked in emulated
 // print media: only the label grid shows, black on white, in rows of 3 that never break across
 // pages, and nothing overflows its label. Chromium-based projects attach a real PDF (A4) and
 // Firefox, which has no `page.pdf`, a full-page screenshot in print media, for the manual check
@@ -20,8 +21,8 @@ const MM = 96 / 25.4;
 
 /**
  * The labels with something clipped, as messages (none when every label fits): in a label the code
- * line, the QR code and the part line lie one under the other inside the card's border, and the
- * card has nothing to scroll.
+ * and the QR code lie side by side on one line inside the card's border, the code is whole (no
+ * ellipsis), and the card has nothing to scroll.
  */
 function clippedLabels(cards: Locator): Promise<string[]> {
   return cards.evaluateAll((elements) => {
@@ -33,7 +34,9 @@ function clippedLabels(cards: Locator): Promise<string[]> {
         offenders.push(`${name}: scrolls`);
       }
       const children = [...element.children].map((child) => child.getBoundingClientRect());
-      if (children.length !== 3) offenders.push(`${name}: ${children.length} children`);
+      if (children.length !== 2) offenders.push(`${name}: ${children.length} children`);
+      const code = element.children[0];
+      if (code && code.scrollWidth > code.clientWidth) offenders.push(`${name}: the code is cut`);
       children.forEach((box, index) => {
         const inside =
           box.top >= card.top - 0.5 &&
@@ -42,7 +45,11 @@ function clippedLabels(cards: Locator): Promise<string[]> {
           box.right <= card.right + 0.5;
         if (!inside) offenders.push(`${name}: child ${index} leaves the card`);
         if (box.width === 0 || box.height === 0) offenders.push(`${name}: child ${index} is empty`);
-        if (index > 0 && box.top < children[index - 1].bottom - 0.5) offenders.push(`${name}: child ${index} overlaps`);
+        const before = children[index - 1];
+        if (index > 0 && box.left < before.right - 0.5) offenders.push(`${name}: child ${index} overlaps`);
+        // One line: each child is centred on the card's middle.
+        const middle = (box.top + box.bottom) / 2;
+        if (Math.abs(middle - (card.top + card.bottom) / 2) > 1) offenders.push(`${name}: child ${index} is off the line`);
       });
     }
     return offenders;
@@ -141,7 +148,7 @@ test("uj2 nfr9 fr48 prints location labels for an aisle on A4 in black and white
   await expect(qr.locator("rect")).toHaveCSS("fill", "rgb(255, 255, 255)");
   await expect(qr.locator("path")).toHaveCSS("fill", "rgb(0, 0, 0)");
 
-  // The fixed grid: rows of 3 that never break, labels 36mm tall with a 1px black cut border.
+  // The fixed grid: rows of 3 that never break, labels 26mm tall with a 1px black cut border.
   const rows = main.locator("[data-label-row]");
   await expect(rows).toHaveCount(Math.ceil(codes.length / 3));
   const breaks = await rows.evaluateAll((elements) => [...new Set(elements.map((row) => getComputedStyle(row).breakInside))]);
@@ -149,25 +156,28 @@ test("uj2 nfr9 fr48 prints location labels for an aisle on A4 in black and white
   await expect(rows.first()).toHaveCSS("grid-template-columns", /^\S+ \S+ \S+$/);
   const card = cards.first();
   const height = parseFloat(await card.evaluate((element) => getComputedStyle(element).height));
-  expect(Math.abs(height - 36 * MM)).toBeLessThan(1);
+  expect(Math.abs(height - 26 * MM)).toBeLessThan(1);
   await expect(card).toHaveCSS("border-top-width", "1px");
   await expect(card).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
-  const code = card.locator("span").first();
+  const code = card.locator("[data-label-code]");
   await expect(code).toHaveText(codes[0]);
+  // The part number is not printed as text: the card's only text is the location code.
+  await expect(card).toHaveText(codes[0]);
+  expect(await cards.evaluateAll((elements) => elements.map((element) => element.textContent))).toEqual(codes);
   await expect(code).toHaveCSS("font-weight", "700");
   await expect(code).toHaveCSS("font-family", /Barlow/);
   await expect(code).toHaveCSS("white-space", "nowrap");
-  // The part number in small code text under the QR code, which is at least 20mm wide and square.
-  const part = card.locator("[data-label-part-text]");
-  await expect(part).toHaveText(parts[0]);
-  await expect(part).toHaveCSS("font-family", /Barlow/);
-  await expect(part).toHaveCSS("white-space", "nowrap");
-  expect(parseFloat(await part.evaluate((element) => getComputedStyle(element).fontSize))).toBeCloseTo(12, 1);
+  // The QR code is right of the code on the same line, at least 20mm wide and square.
   const qrBox = await qr.evaluate((element) => {
     const box = element.getBoundingClientRect();
-    return { width: box.width, height: box.height };
+    return { width: box.width, height: box.height, left: box.left };
   });
   expect(qrBox.width).toBeGreaterThanOrEqual(20 * MM - 0.5);
+  const codeBox = await code.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { right: box.right };
+  });
+  expect(qrBox.left).toBeGreaterThanOrEqual(codeBox.right - 0.5);
   expect(Math.abs(qrBox.width - qrBox.height)).toBeLessThan(0.5);
   // Nothing is clipped in print either (the paper is wider here than the screen's A4 preview).
   expect(await clippedLabels(cards)).toEqual([]);

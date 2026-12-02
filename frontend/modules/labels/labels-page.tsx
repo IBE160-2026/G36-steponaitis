@@ -2,8 +2,9 @@
 
 // Location labels print view (Story 14.1, FR-48, NFR-9): an aisle picker, a paper preview of the
 // chosen aisle's labels, and Print (the only primary button). A label is one (location, part) the
-// plan stocks: the location code in large text, a QR code that encodes exactly the part number,
-// and the part number in small text (decided 2026-11-28). Aisles and their labels render exactly
+// plan stocks: the location code in large text and, on the same line, a QR code that encodes
+// exactly the part number (decided 2026-11-28); the part number is not printed as text (decided
+// 2026-12-02). Aisles and their labels render exactly
 // in response order: the server owns membership, Walk Path order and part order, and the client
 // never sorts, filters or parses codes (AD-3). The labels are a plan view: a confirmed command
 // refetches them. Print fetches them again and calls `window.print()` only after the new response
@@ -39,6 +40,26 @@ const PICKER_ID = "labels-aisle";
 
 /** Labels per printed row. */
 export const LABELS_PER_ROW = 3;
+
+/** The code's size in points when it fits: a code of up to `LABEL_CODE_FIT` characters. */
+export const LABEL_CODE_PT = 20;
+
+/** The longest code, in characters, that fits left of the QR code at `LABEL_CODE_PT`. */
+export const LABEL_CODE_FIT = 10;
+
+/** The smallest size a long code is set in; a code too long even for this ends with an ellipsis. */
+export const LABEL_CODE_MIN_PT = 8;
+
+/**
+ * The size, in points, a label's code is set in: `LABEL_CODE_PT`, and for a code longer than
+ * `LABEL_CODE_FIT` characters proportionally smaller, so that it still fits whole on the line
+ * left of the QR code. Only the length is read; the code is never parsed (AD-3).
+ */
+export function labelCodePt(code: string): number {
+  if (code.length <= LABEL_CODE_FIT) return LABEL_CODE_PT;
+  const fitted = Math.floor((LABEL_CODE_PT * LABEL_CODE_FIT * 100) / code.length) / 100;
+  return Math.max(LABEL_CODE_MIN_PT, fitted);
+}
 
 /** The aisle to show: `requested` when the server lists it, else the first server aisle. */
 export function chooseAisle(aisles: readonly AisleLabels[], requested: string | undefined): AisleLabels | undefined {
@@ -142,25 +163,31 @@ export function LabelsView({
         {rows(aisle.labels).map((row) => (
           <div key={labelKey(row[0])} data-label-row className="grid break-inside-avoid grid-cols-3 gap-[2mm]">
             {row.map((label) => (
-              // 36mm holds the 20pt code line, a 22mm QR code and the 9pt part line with 1mm gaps. A
-              // part number wider than the card ends with an ellipsis (the QR code holds all of it);
-              // the part line's taller line box keeps `truncate` from cutting descenders.
+              // One line: the 20pt code, then the 22mm QR code (decided 2026-12-02). 26mm is the QR
+              // code with 2mm above and below. The part number is not printed as text: only the QR
+              // code gives it. The QR code's own quiet zone (about 3mm) is the space between the
+              // two and to the right border, so only the left side is padded. A longer code is
+              // set smaller (`labelCodePt`); one too wide even then ends with an ellipsis instead
+              // of running under the QR code, in a line box tall enough for `truncate` not to cut
+              // descenders.
               <div
                 key={labelKey(label)}
                 data-label={label.location.code}
                 data-label-part={label.part}
-                className="flex h-[36mm] flex-col items-center justify-center gap-[1mm] overflow-hidden border border-print-ink"
+                className="flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]"
               >
-                <span className="font-code text-[20pt] leading-none font-bold whitespace-nowrap tabular-nums">
+                <span
+                  data-label-code
+                  className="min-w-0 truncate font-code text-[20pt] leading-tight font-bold tabular-nums"
+                  style={
+                    labelCodePt(label.location.code) === LABEL_CODE_PT
+                      ? undefined
+                      : { fontSize: `${labelCodePt(label.location.code)}pt` }
+                  }
+                >
                   {label.location.code}
                 </span>
                 <QrCode value={label.part} className="size-[22mm] shrink-0" />
-                <span
-                  data-label-part-text
-                  className="max-w-full truncate px-[1mm] font-code text-[9pt] leading-tight tabular-nums"
-                >
-                  {label.part}
-                </span>
               </div>
             ))}
           </div>

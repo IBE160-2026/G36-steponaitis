@@ -124,7 +124,7 @@ Downstream documents use these terms exactly.
 - **Category check** (stage 2) — the list of parts whose category is not among their aisle's categories.
 - **Category move** (stage 2) — a move the tool suggests for a part of the category check: from its current location to a location, not a best location, in an aisle that has the part's category; the location is empty, or another move of the same list empties it (FR-52). Saved as a manual move.
 - **Warehouse view** — a visual view of all aisles, drawn shelf by shelf, with occupancy, movement classes and best locations (FR-42).
-- **Location label** (stage 2) — a printed label with a location code, the part number of a part the plan stocks there and a QR code of that part number (decided 2026-11-28).
+- **Location label** (stage 2) — a printed label with a location code and, on the same line, a QR code of the part number of a part the plan stocks there (decided 2026-11-28). The part number is not printed as text (decided 2026-12-02).
 
 ## 4. Features
 
@@ -707,7 +707,7 @@ From the category check, the planner can have the tool suggest a move for the pa
 The planner can print a label for every part stocked in a location of a chosen aisle, in the plan as it is now. Decided 2026-11-28 (after the hand check of the print): the QR code gives the part number, not the location code.
 
 **Consequences (testable):**
-- Each label shows the location code in large text (e.g. `A-01-10-C1`), the part number in small text and a QR code that encodes exactly that part number.
+- Each label shows, on one line, the location code in large text (e.g. `A-01-10-C1`) and then a QR code that encodes exactly the part number. The part number is not printed as text; only the QR code gives it (decided 2026-12-02).
 - Labels are printed from a browser print view, one label per location and part with stock above 0 in the planning copy of the aisle: locations in Walk Path order, the parts of one location in part-number order. A location with several parts gets one label per part; an empty location gets none.
 - The labels follow the plan: after a move, the part's label is at the location the part is in now.
 - The labels show each part where the plan puts it, so they are printed after the moves are carried out; the label view says so on screen.

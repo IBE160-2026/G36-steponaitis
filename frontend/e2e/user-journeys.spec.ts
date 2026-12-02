@@ -1429,7 +1429,8 @@ test.describe("user journey steps of stage 2: location labels", () => {
     await expect(picker.locator("option")).toHaveText(labels.aisles.map((aisle) => aisle.aisle));
 
     // Picking aisle B shows one label per stocked (location, part) in the server's order: the
-    // location code large, the part number small, and a QR code of the part number.
+    // location code large and, on the same line, a QR code of the part number. The part number
+    // is not printed as text (decided 2026-12-02).
     await picker.selectOption("B");
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=B$`));
     await expect(main.getByRole("heading", { name: "Location labels · Aisle B", level: 1 })).toBeVisible();
@@ -1440,8 +1441,8 @@ test.describe("user journey steps of stage 2: location labels", () => {
       [cards.first(), b[0]],
       [cards.last(), b[b.length - 1]],
     ] as const) {
-      await expect(card.locator("span").first()).toHaveText(code);
-      await expect(card.locator("[data-label-part-text]")).toHaveText(part);
+      await expect(card.locator("[data-label-code]")).toHaveText(code);
+      await expect(card).toHaveText(code);
       await expect(card.getByRole("img")).toHaveAttribute("aria-label", `QR code ${part}`);
     }
 
@@ -1492,7 +1493,7 @@ test.describe("user journey steps of stage 2: location labels", () => {
     const arrived = main.locator(`[data-label="${target}"]`);
     await expect(arrived).toHaveCount(1);
     await expect(arrived).toHaveAttribute("data-label-part", part);
-    await expect(arrived.locator("[data-label-part-text]")).toHaveText(part);
+    await expect(arrived).toHaveText(target);
     await expect(arrived.getByRole("img")).toHaveAttribute("aria-label", `QR code ${part}`);
 
     // Undo last move from the launcher, on the label page: the labels follow the confirmed command
