@@ -30,3 +30,20 @@ Ikke committet (Justas har ikke bedt om commit).
 ### Åpne punkter
 - Justas skriver ut en gate og ser at det nye oppsettet er som ønsket: kode og QR-kode på én linje, 26 mm høye etiketter, og at QR-koden fortsatt skannes til delenummeret (Story 14.1, FR-48).
 - Justas bekrefter eller endrer etiketthøyden på 26 mm (var 36 mm); den ble valgt av Claude fordi kortet nå har én linje.
+
+## 2026-12-02 kl. 21:32 — Justas
+
+### Oppgave
+Justas ba om «commit and push» av etikettendringen.
+
+### Plan
+- Commit av kode, tester og dokumenter i én commit, push til `origin/main`, og følg CI.
+
+### Resultat
+- Committet som `b999043` og pushet til `origin/main`.
+- CI-kjøring 46960438564 på `b999043`: første forsøk feilet i jobben «tests/app on Postgres 17», bare på tidstesten `test_nfr8_command_plus_views_under_1_s` (raskeste av fem forsøk 1,14 s mot budsjettet 1 s). Commiten rører ikke backend. Jobben ble kjørt på nytt uten endringer og besto; kjøringen er grønn i alle fire jobber.
+- Tidstesten har feilet på samme måte én gang før (2026-11-29, kjøring 46291662138) og ble da endret til å telle det raskeste av fem forsøk (`6b6b546`).
+
+### Åpne punkter
+- `test_nfr8_command_plus_views_under_1_s` feilet igjen i CI på Postgres 17 selv med fem forsøk (1,14 s mot 1,0 s, kjøring 46960438564) og besto ved ny kjøring; avgjør om budsjettet i CI skal ha mer margin.
+- De to punktene fra forrige seksjon står fortsatt åpne.
