@@ -39,17 +39,21 @@ test.describe("uj8 categories", () => {
     const restore = await aisleCategoryList(request, aisle);
 
     try {
-      // CAT is found by search and opens the Categories page on Keyword rules.
+      // CAT is found by search (the Categories step) and opens the Categories page on Keyword rules.
       await page.goto(`/plans/${plan.id}/overview`);
       await planReady(page);
       await page.keyboard.press("Control+k");
       await expect(searchField(page)).toBeFocused();
       await page.keyboard.type("CAT");
-      const option = launcher(page).getByRole("option", { name: /Keyword rules and aisle categories/ });
+      const option = launcher(page).getByRole("option", { name: /CAT\s*Categories/ });
       await expect(option).toBeVisible();
       await option.click();
       await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/categories$`));
       await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
+      // Categories is step 4 of the flow bar.
+      await expect(page.getByRole("navigation", { name: "Plan steps" }).locator('[aria-current="step"]')).toHaveAccessibleName(
+        /Categories\s*, step 4$/,
+      );
       await expect(page.getByRole("tab", { name: "Keyword rules" })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("tab", { name: "Aisle categories" })).toBeVisible();
 

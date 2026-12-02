@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, toasts } from "./support/test";
 
 import { aisleRow } from "./support/before-after";
+import { openPlate } from "./support/launcher";
 import { type Detail, getJson, locationRows, moveFromPanel, partDetail } from "./support/plan-api";
 import { newPlanThroughUi } from "./support/sample-plan";
 
@@ -106,7 +107,7 @@ test("uj1 uj2 sm2 fr38 nfr9 milestone 2 flow on the sample data", async ({ page,
   await moveFromPanel(page, page.getByRole("complementary", { name: part }), part, source.code, target.code, 1);
 
   // Before/after shows the manual move per aisle.
-  await nav.getByRole("link", { name: /Before\/after\s*, step 7$/ }).click();
+  await openPlate(page, "B/A");
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/before-after$`));
   const table = main.getByRole("table", { name: "Before/after" });
   await expect(table).toBeVisible();

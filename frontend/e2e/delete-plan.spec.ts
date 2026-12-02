@@ -210,7 +210,7 @@ test.describe("uj3 delete a plan", () => {
     await deleteViaApi(request, plan.id);
     await other
       .getByRole("navigation", { name: "Plan steps" })
-      .getByRole("link", { name: /Parts\s*, step 2/ })
+      .getByRole("link", { name: /Parts\s*, step 6/ })
       .click();
     await expect(toasts(other).getByText("This plan was deleted.")).toBeVisible();
     await expect(other).toHaveURL(/\/plans$/);

@@ -31,7 +31,7 @@ test("uj2 prints the move list", async ({ page, request }) => {
 
   const current = nav.locator('[aria-current="step"]');
   await expect(current).toHaveCount(1);
-  await expect(current).toHaveAccessibleName(/Move list\s*, step 8$/);
+  await expect(current).toHaveAccessibleName(/Move list\s*, step 7$/);
 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: `Move list · ${name}`, level: 1 })).toBeVisible();

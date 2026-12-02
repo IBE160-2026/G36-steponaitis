@@ -1,9 +1,9 @@
 "use client";
 
 // Launcher (UX-DR7, UX-DR8, UJ-8, Story 6.5): the toolbar grid button and the flow map drawer, a
-// modal dialog opened by the button or `Ctrl+K` / `⌘K` (also inside text fields). Eight step
+// modal dialog opened by the button or `Ctrl+K` / `⌘K` (also inside text fields). Seven step
 // columns with their state and live counts (plan summary only, AD-3), a band with the plans,
-// SAV/NEW/SET, the stage-2 plates (CAT and LBL) and the Keyboard box. Typing replaces the columns
+// SAV/NEW/SET, the plates (OVR, B/A and LBL) and the Keyboard box. Typing replaces the columns
 // with grouped results; the registered actions are listed there only, not in the columns.
 // Everything that is not a flow step comes from the data lists in lib/launcher; an action appended
 // to `LAUNCHER_ACTIONS` is found by search with no change to this file.
@@ -47,9 +47,10 @@ import {
   launcherResults,
   type LauncherStep,
   NO_MATCH,
+  PLATE_ENTRIES,
+  PLATES_LABEL,
   type PlanRef,
   SEARCH_PLACEHOLDER,
-  STAGE2_ENTRIES,
   STEP_DONE,
   stepCountLines,
   stepState,
@@ -309,12 +310,12 @@ function PlansBand({
   );
 }
 
-function Stage2Band({ planId, onActivate }: { planId: string; onActivate: (item: Item) => void }) {
+function PlatesBand({ planId, onActivate }: { planId: string; onActivate: (item: Item) => void }) {
   return (
-    <RovingGroup label="Stage 2" count={STAGE2_ENTRIES.length} className="flex flex-col gap-2">
+    <RovingGroup label={PLATES_LABEL} count={PLATE_ENTRIES.length} className="flex flex-col gap-2">
       {(item) => (
         <>
-          {STAGE2_ENTRIES.map((entry, index) => (
+          {PLATE_ENTRIES.map((entry, index) => (
             <Link
               key={entry.id}
               href={entry.href(planId)}
@@ -466,7 +467,7 @@ export function LauncherBody({
           aria-hidden="true"
           className="absolute top-[12px] right-4 left-4 hidden h-0.5 bg-launcher-rail xl:block"
         />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
           {LAUNCHER_STEPS.map((step) => (
             <StepColumn
               key={step.key}
@@ -481,7 +482,7 @@ export function LauncherBody({
       </div>
       <div className="grid gap-3 border-t border-hairline pt-4 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
         <PlansBand planId={planId} summary={summary} plans={plans} onActivate={onActivate} />
-        <Stage2Band planId={planId} onActivate={onActivate} />
+        <PlatesBand planId={planId} onActivate={onActivate} />
         <KeyboardBox />
       </div>
     </div>

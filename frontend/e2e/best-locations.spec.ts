@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type APIRequestContext, expect, type Locator, type Page, test, toasts } from "./support/test";
 
+import { openPlate } from "./support/launcher";
 import { markLabels, planVersion, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
@@ -125,7 +126,7 @@ test("uj1 marks aisle A and level 1 in all aisles, removes a mark and keeps the 
   expect(counts.best_locations).toBeGreaterThan(afterAisle.best_locations);
 
   // The flow bar checks the Best locations step.
-  await expect(nav.getByRole("link", { name: /Best locations.*step 5.*done/ })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Best locations.*step 2.*done/ })).toBeVisible();
 
   // Single location: mark, then unmark, one location that is not best.
   const marked = await apiView(request, planId);
@@ -176,7 +177,7 @@ test("uj1 marks aisle A and level 1 in all aisles, removes a mark and keeps the 
   expect((await bestByLevel(body)).every(([, best]) => best === "Best")).toBe(true);
 
   // Overview shows the same counts.
-  await nav.getByRole("link", { name: /^\d*Overview/ }).click();
+  await openPlate(page, "OVR");
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/overview$`));
   for (const [term, value] of [
     ["Best locations", final.best_locations],

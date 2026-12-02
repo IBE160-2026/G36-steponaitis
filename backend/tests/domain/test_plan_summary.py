@@ -101,13 +101,12 @@ def test_fr7_steps_in_flow_order_with_m1_check_rules_and_counts() -> None:
 
     assert [key for key, _, _ in steps] == list(STEP_KEYS)
     assert steps == [
-        ("overview", True, None),
-        ("parts", True, 350),
         ("locations", True, 2_000),
-        ("pick-groups", True, 0),
         ("best-locations", False, None),
         ("recommendations", False, None),
-        ("before-after", False, None),
+        ("categories", False, None),
+        ("pick-groups", True, 0),
+        ("parts", True, 350),
         ("move-list", False, None),
     ]
 

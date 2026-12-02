@@ -1,6 +1,6 @@
 "use client";
 
-// Flow bar (UX-DR6, UX-DR58): the eight plan steps as navigation. From 1024px wide it is a track of
+// Flow bar (UX-DR6, UX-DR58): the seven plan steps as navigation. From 1024px wide it is a track of
 // steps; below that it collapses to one button that opens the same list in a popover. With no plan
 // there is nothing to link to, so steps are plain text until `hrefFor` is given (Story 1.9).
 
@@ -25,7 +25,7 @@ function stepState(step: FlowStep, currentStep: StepKey | undefined, doneSteps: 
   return "not-reached";
 }
 
-/** Text of the collapsed trigger: "Step N of 8 · <name>", or "Plan steps" when no step is current. */
+/** Text of the collapsed trigger: "Step N of 7 · <name>", or "Plan steps" when no step is current. */
 export function collapsedLabel(currentStep?: StepKey): string {
   const step = FLOW_STEPS.find((candidate) => candidate.key === currentStep);
   return step ? `Step ${step.number} of ${FLOW_STEPS.length} · ${step.name}` : "Plan steps";

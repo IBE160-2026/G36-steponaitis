@@ -154,40 +154,48 @@ describe("nfr11 flow bar steps", () => {
     expect(markup).toMatch(/<span>Plan steps<\/span><svg[^>]*data-icon="chevron"/);
   });
 
-  it("collapses to Step N of 8 with a current step", () => {
-    expect(collapsedLabel("recommendations")).toBe("Step 6 of 8 · Recommendations");
-    expect(html(<FlowBar currentStep="recommendations" />)).toContain("Step 6 of 8 · Recommendations");
+  it("collapses to Step N of 7 with a current step", () => {
+    expect(collapsedLabel("recommendations")).toBe("Step 3 of 7 · Recommendations");
+    expect(html(<FlowBar currentStep="recommendations" />)).toContain("Step 3 of 7 · Recommendations");
   });
 
-  it("lists the eight steps in order inside the Plan steps navigation", () => {
+  it("lists the seven steps in order inside the Plan steps navigation", () => {
     const markup = html(<FlowBar />);
     expect(markup).toContain('<nav aria-label="Plan steps"');
     const names = [...markup.matchAll(/<span>([^<]+)<\/span><span class="sr-only">/g)].map((m) => m[1]);
     expect(names).toEqual([
-      "Overview", "Parts", "Locations", "Pick groups", "Best locations", "Recommendations", "Before/after", "Move list",
+      "Locations", "Best locations", "Recommendations", "Categories", "Pick groups", "Parts", "Move list",
     ]);
+    const numbers = [...markup.matchAll(/<span class="sr-only">, step (\d+)/g)].map((m) => Number(m[1]));
+    // The track and the collapsed popover's list are both rendered only once here (the popover is closed).
+    expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(markup).not.toContain("aria-current");
     expect(markup).not.toContain("<a ");
   });
 
   it("marks the current step and announces done steps", () => {
-    const markup = html(<FlowBar currentStep="pick-groups" doneSteps={["overview", "parts"]} />);
+    const markup = html(<FlowBar currentStep="pick-groups" doneSteps={["locations", "parts"]} />);
     expect(markup.match(/aria-current="step"/g)).toHaveLength(1);
     expect(markup).toMatch(/aria-current="step"[^>]*>.*?Pick groups/);
     expect(markup.match(/, done/g)).toHaveLength(2);
     expect(markup).toContain('<span class="sr-only">, step 1, done</span>');
+    expect(markup).toContain('<span class="sr-only">, step 6, done</span>');
   });
 
   it("announces a checked current step as done", () => {
-    const markup = html(<FlowBar currentStep="overview" doneSteps={["overview", "parts"]} />);
-    expect(markup).toMatch(/aria-current="step"[^>]*>.*?Overview<\/span><span class="sr-only">, step 1, done<\/span>/);
+    const markup = html(<FlowBar currentStep="locations" doneSteps={["locations", "parts"]} />);
+    expect(markup).toMatch(/aria-current="step"[^>]*>.*?Locations<\/span><span class="sr-only">, step 1, done<\/span>/);
     expect(markup.match(/, done/g)).toHaveLength(2);
   });
 
   it("links steps only when hrefFor is given", () => {
     const markup = html(<FlowBar hrefFor={(step) => planStepHref("p1", step)} />);
-    expect(markup.match(/<a /g)).toHaveLength(8);
+    expect(markup.match(/<a /g)).toHaveLength(7);
     expect(markup).toContain('href="/plans/p1/print"');
+    expect(markup).toContain('href="/plans/p1/categories"');
+    // Overview and Before/after are not steps: the launcher's plates open them.
+    expect(markup).not.toContain('href="/plans/p1/overview"');
+    expect(markup).not.toContain('href="/plans/p1/before-after"');
     expect(markup).not.toContain('href="/plans/p1/move-list"');
   });
 });

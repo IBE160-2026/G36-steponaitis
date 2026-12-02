@@ -20,7 +20,7 @@ import {
   ruleCellText,
   swapLocationsText,
 } from "@/lib/copy";
-import { stepFromSegment, stepSegment } from "@/lib/view-state/steps";
+import { stepFromSegment, viewFromSegment, viewSegment } from "@/lib/view-state/steps";
 import { planStepHref } from "@/lib/view-state/urls";
 import { createPrintFlow } from "@/lib/print";
 import { MoveListView } from "@/modules/move-list/move-list-page";
@@ -200,11 +200,19 @@ describe("uxdr52 move list actions", () => {
 describe("uxdr6 move list step route", () => {
   it("uxdr6_move_list_step_opens_print", () => {
     expect(planStepHref("p1", "move-list")).toBe("/plans/p1/print");
-    expect(stepSegment("move-list")).toBe("print");
-    expect(stepSegment("parts")).toBe("parts");
+    expect(viewSegment("move-list")).toBe("print");
+    expect(viewSegment("parts")).toBe("parts");
     expect(stepFromSegment("print")).toBe("move-list");
     expect(stepFromSegment("move-list")).toBeUndefined();
-    expect(stepFromSegment("before-after")).toBe("before-after");
+    // Before/after and Overview are plan views but not flow steps (regrouped 2026-12-02).
+    expect(stepFromSegment("before-after")).toBeUndefined();
+    expect(stepFromSegment("overview")).toBeUndefined();
+    expect(viewFromSegment("before-after")).toBe("before-after");
+    expect(viewFromSegment("print")).toBe("move-list");
+    // Categories is a step, and the Category check is under it.
+    expect(stepFromSegment("categories")).toBe("categories");
+    expect(stepFromSegment("categories/check")).toBe("categories");
+    expect(viewFromSegment("categories/check")).toBeUndefined();
   });
 
   it("ad17_move_list_query_is_a_plan_query", () => {

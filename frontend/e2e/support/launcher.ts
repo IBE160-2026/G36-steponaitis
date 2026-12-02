@@ -4,13 +4,12 @@ import { expect, type Locator, type Page } from "./test";
 
 /** The flow steps, one launcher column each, in flow order. */
 export const STEPS = [
-  "Overview",
-  "Parts",
   "Locations",
-  "Pick groups",
   "Best locations",
   "Recommendations",
-  "Before/after",
+  "Categories",
+  "Pick groups",
+  "Parts",
   "Move list",
 ] as const;
 
@@ -24,6 +23,20 @@ export function searchField(page: Page): Locator {
 
 export function gridButton(page: Page): Locator {
   return page.getByRole("button", { name: "Open the launcher" });
+}
+
+/** The launcher's plates beside the Keyboard box: plan views that are not flow steps. */
+const PLATES = { OVR: /^OVR/, "B/A": /^B\/A/, LBL: /^LBL/ } as const;
+
+/**
+ * Opens Overview (OVR), Before/after (B/A) or Location labels (LBL) from its launcher plate: these
+ * are not in the flow bar. The caller waits for the URL.
+ */
+export async function openPlate(page: Page, code: keyof typeof PLATES) {
+  await gridButton(page).click();
+  await expect(launcher(page)).toBeVisible();
+  await launcher(page).getByRole("link", { name: PLATES[code] }).click();
+  await expect(launcher(page)).toBeHidden();
 }
 
 /** The plan plate shows once the summary has loaded on the client, so the shortcut listener is live. */

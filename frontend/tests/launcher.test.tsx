@@ -9,7 +9,7 @@ import { SAVING_REASON, type SendResult } from "@/lib/commands";
 import { applyAllQuestion, NO_OPEN_TO_APPLY, resetQuestion } from "@/lib/copy";
 import {
   BAND_ENTRIES,
-  CATEGORIES_ENTRY,
+  BEFORE_AFTER_ENTRY,
   LABELS_ENTRY,
   isLauncherShortcut,
   KEYBOARD_NOTE,
@@ -20,9 +20,11 @@ import {
   type LauncherContext,
   launcherResults,
   NO_MATCH,
+  OVERVIEW_ENTRY,
+  PLATE_ENTRIES,
+  PLATES_LABEL,
   RESET_ACTION,
   SEARCH_PLACEHOLDER,
-  STAGE2_ENTRIES,
   STEP_CODES,
   stepCountLines,
   stepState,
@@ -57,13 +59,12 @@ function summary(fields: Partial<PlanSummary> = {}): PlanSummary {
     undo_preview: null,
     class_counts: { fast: 312, medium: 400, slow: 500, dead: 333 },
     steps: [
-      { key: "overview", checked: true, count: null },
-      { key: "parts", checked: true, count: 1545 },
       { key: "locations", checked: true, count: 2210 },
-      { key: "pick-groups", checked: true, count: 87 },
       { key: "best-locations", checked: false, count: null },
       { key: "recommendations", checked: false, count: null },
-      { key: "before-after", checked: false, count: null },
+      { key: "categories", checked: false, count: null },
+      { key: "pick-groups", checked: true, count: 87 },
+      { key: "parts", checked: true, count: 1545 },
       { key: "move-list", checked: false, count: null },
     ],
     ...fields,
@@ -125,22 +126,38 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 
 describe("ux_dr7 launcher data", () => {
   it("ux_dr7_step_codes_in_flow_order", () => {
-    expect(LAUNCHER_STEPS.map((step) => step.code)).toEqual(["OVR", "PRT", "LOC", "GRP", "BST", "REC", "B/A", "MOV"]);
+    expect(LAUNCHER_STEPS.map((step) => step.code)).toEqual(["LOC", "BST", "REC", "CAT", "GRP", "PRT", "MOV"]);
+    expect(LAUNCHER_STEPS.map((step) => step.name)).toEqual([
+      "Locations",
+      "Best locations",
+      "Recommendations",
+      "Categories",
+      "Pick groups",
+      "Parts",
+      "Move list",
+    ]);
+    expect(LAUNCHER_STEPS.map((step) => step.number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(LAUNCHER_STEPS.map((step) => step.key)).toEqual(FLOW_STEPS.map((step) => step.key));
-    expect(STEP_CODES["before-after"]).toBe("B/A");
+    expect(STEP_CODES.categories).toBe("CAT");
+    expect(planStepHref(PLAN, "categories")).toBe(planCategoriesHref(PLAN));
   });
 
-  it("ux_dr7_band_stage2_and_keyboard_lists", () => {
+  it("ux_dr7_band_plates_and_keyboard_lists", () => {
     expect(BAND_ENTRIES.map((entry) => [entry.code, entry.name, entry.href(PLAN)])).toEqual([
       ["SAV", "Saved plans", SAVED_PLANS_HREF],
       ["NEW", "New Plan", NEW_PLAN_HREF],
       ["NEW", "New Plan from this import", newPlanFromHref(PLAN)],
       ["SET", "Settings", planSettingsHref(PLAN)],
     ]);
-    expect([CATEGORIES_ENTRY.code, CATEGORIES_ENTRY.name, CATEGORIES_ENTRY.href(PLAN)]).toEqual([
-      "CAT",
-      "Categories",
-      planCategoriesHref(PLAN),
+    expect([OVERVIEW_ENTRY.code, OVERVIEW_ENTRY.name, OVERVIEW_ENTRY.href(PLAN)]).toEqual([
+      "OVR",
+      "Overview",
+      `/plans/${PLAN}/overview`,
+    ]);
+    expect([BEFORE_AFTER_ENTRY.code, BEFORE_AFTER_ENTRY.name, BEFORE_AFTER_ENTRY.href(PLAN)]).toEqual([
+      "B/A",
+      "Before/after",
+      `/plans/${PLAN}/before-after`,
     ]);
     expect([LABELS_ENTRY.code, LABELS_ENTRY.name, LABELS_ENTRY.href(PLAN)]).toEqual([
       "LBL",
@@ -149,7 +166,9 @@ describe("ux_dr7 launcher data", () => {
     ]);
     expect(LABELS_ENTRY.href(PLAN)).toBe(`/plans/${PLAN}/labels`);
     expect(LABELS_ENTRY.description).toBe("Print a QR label for every part stocked in an aisle");
-    expect(STAGE2_ENTRIES.map((entry) => entry.code)).toEqual(["CAT", "LBL"]);
+    // Overview and Before/after sit beside LBL, not among the step columns (regrouped 2026-12-02).
+    expect(PLATE_ENTRIES.map((entry) => entry.code)).toEqual(["OVR", "B/A", "LBL"]);
+    expect(PLATES_LABEL).toBe("More features");
     expect(KEYBOARD_SHORTCUTS.map((shortcut) => shortcut.keys)).toEqual(["Ctrl K", "Ctrl /", "Alt A", "Esc"]);
     expect(KEYBOARD_NOTE).toBe("⌘ and ⌥ on a Mac.");
     expect(SEARCH_PLACEHOLDER).toBe("Search features, actions and plans");
@@ -172,26 +191,27 @@ describe("ux_dr7 launcher data", () => {
 });
 
 describe("ux_dr7 step state and counts", () => {
-  it("ux_dr7_step_state_all_four", () => {
+  it("ux_dr7_step_state_all_five", () => {
     const sum = summary();
     expect(stepState("parts", "parts", sum)).toBe("You are here");
     expect(stepState("move-list", "parts", sum)).toBe("Output");
-    expect(stepState("before-after", "parts", sum)).toBe("Output");
-    expect(stepState("overview", "parts", sum)).toBe("Done");
+    // Categories is never done: its rules are shared by every plan.
+    expect(stepState("categories", "parts", sum)).toBe("Keyword rules and aisle categories");
+    expect(stepState("categories", "categories", sum)).toBe("You are here");
+    expect(stepState("locations", "parts", sum)).toBe("Done");
     expect(stepState("best-locations", "parts", sum)).toBe("Not done yet");
     // Before the summary loads nothing is known to be done.
-    expect(stepState("overview", "parts")).toBe("Not done yet");
+    expect(stepState("locations", "parts")).toBe("Not done yet");
   });
 
   it("ux_dr7_ad3_count_lines_for_every_step", () => {
     const sum = summary();
-    expect(stepCountLines("overview", sum)).toEqual(["Data as of 2026-09-30", "round 1"]);
     expect(stepCountLines("parts", sum)).toEqual(["1,545 parts", "312 fast-moving"]);
     expect(stepCountLines("locations", sum)).toEqual(["2,210 locations"]);
     expect(stepCountLines("pick-groups", sum)).toEqual(["87 pick groups"]);
     expect(stepCountLines("best-locations", sum)).toEqual(["120 best · 9 empty"]);
     expect(stepCountLines("recommendations", sum)).toEqual(["Round 1 · 4 to apply"]);
-    expect(stepCountLines("before-after", sum)).toEqual([]);
+    expect(stepCountLines("categories", sum)).toEqual([]);
     expect(stepCountLines("move-list", sum)).toEqual([]);
   });
 });
@@ -234,10 +254,22 @@ describe("ux_dr8 launcher search", () => {
     for (const query of ["CAT", "Category", "keyword rules"]) {
       const groups = launcherResults(query, { actions, plans }) ?? [];
       const ids = groups.flatMap((group) => group.items.map((item) => item.id));
-      expect(ids).toContain("band:categories");
-      expect(groups.find((group) => group.items.some((item) => item.id === "band:categories"))?.label).toBe(
-        "Actions",
-      );
+      expect(ids).toContain("step:categories");
+      expect(ids).not.toContain("band:categories");
+      expect(groups.find((group) => group.items.some((item) => item.id === "step:categories"))?.label).toBe("Steps");
+    }
+  });
+
+  it("ux_dr7_ovr_and_b_a_are_found_as_band_entries", () => {
+    for (const [query, id] of [
+      ["OVR", "band:overview"],
+      ["overview", "band:overview"],
+      ["B/A", "band:before-after"],
+      ["before", "band:before-after"],
+    ]) {
+      const groups = launcherResults(query, { actions, plans }) ?? [];
+      expect(groups.find((group) => group.items.some((item) => item.id === id))?.label).toBe("Actions");
+      expect(groups.find((group) => group.label === "Steps")).toBeUndefined();
     }
   });
 
@@ -337,37 +369,50 @@ describe("ux_dr7 registered actions", () => {
 });
 
 describe("uj8 launcher drawer", () => {
-  it("uj8_eight_columns_with_state_and_counts", () => {
+  it("uj8_seven_columns_with_state_and_counts", () => {
     const markup = body();
+    expect(FLOW_STEPS).toHaveLength(7);
     for (const step of FLOW_STEPS) expect(markup).toContain(`role="group" aria-label="${step.name}"`);
+    // The columns come in flow order: Locations first, Move list last.
+    const at = FLOW_STEPS.map((step) => markup.indexOf(`role="group" aria-label="${step.name}"`));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    for (const name of ["Overview", "Before/after"]) expect(markup).not.toContain(`role="group" aria-label="${name}"`);
     const parts = text(column(markup, "Parts"));
     expect(parts).toContain("PRT");
     expect(parts).toContain("You are here");
     expect(parts).toContain("1,545 parts");
     expect(text(column(markup, "Recommendations"))).toContain("Round 1 · 4 to apply");
     expect(text(column(markup, "Move list"))).toContain("Output");
-    const stage2 = column(markup, "Stage 2");
-    expect(stage2).not.toContain("aria-disabled");
-    expect(text(stage2)).not.toContain("Coming in stage 2");
+    const categories = column(markup, "Categories");
+    expect(categories).toContain(`href="${planCategoriesHref(PLAN)}"`);
+    expect(text(categories)).toMatch(/4 CAT Categories Keyword rules and aisle categories (<div )?$/);
+    const plates = column(markup, PLATES_LABEL);
+    expect(plates).not.toContain("aria-disabled");
+    expect(text(plates)).not.toContain("Coming in stage 2");
     expect(text(markup)).toContain("Autumn trial");
     expect(text(markup)).toContain("Data as of 2026-09-30 · round 1");
     expect(text(markup)).toContain(KEYBOARD_NOTE);
   });
 
-  it("fr48_cat_and_lbl_are_active_links", () => {
-    const stage2 = column(body(), "Stage 2");
-    expect(stage2).not.toContain("<button");
-    const [cat, lbl] = stage2
+  it("fr48_ovr_b_a_and_lbl_are_active_links", () => {
+    const plates = column(body(), PLATES_LABEL);
+    expect(plates).not.toContain("<button");
+    const links = plates
       .split("<a")
       .slice(1)
       .map((link) => link.slice(0, link.indexOf("</a>")));
-    expect(cat).toContain(`href="${planCategoriesHref(PLAN)}"`);
-    expect(text(cat)).toContain("CAT");
-    expect(text(cat)).toContain("Categories");
+    expect(links).toHaveLength(3);
+    const [ovr, beforeAfter, lbl] = links;
+    expect(ovr).toContain(`href="${planStepHref(PLAN, "overview")}"`);
+    expect(text(ovr)).toContain("OVR");
+    expect(text(ovr)).toContain("Overview");
+    expect(beforeAfter).toContain(`href="${planStepHref(PLAN, "before-after")}"`);
+    expect(text(beforeAfter)).toContain("B/A");
+    expect(text(beforeAfter)).toContain("Before/after");
     expect(lbl).toContain(`href="${planLabelsHref(PLAN)}"`);
     expect(text(lbl)).toContain("LBL");
     expect(text(lbl)).toContain("Location labels");
-    for (const link of [cat, lbl]) {
+    for (const link of links) {
       expect(link).not.toContain("aria-disabled");
       expect(text(link)).not.toContain("Coming in stage 2");
     }

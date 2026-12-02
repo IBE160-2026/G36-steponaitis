@@ -35,7 +35,7 @@ test("uj1 applies all recommendations and the round is done", async ({ page, req
 
   await page.goto(`/plans/${planId}/overview`);
   const nav = page.getByRole("navigation", { name: "Plan steps" });
-  const step = nav.getByRole("link", { name: /^Recommendations\s*, step 6/ });
+  const step = nav.getByRole("link", { name: /^Recommendations\s*, step 3/ });
   await expect(step).toBeVisible();
   await expect(step).not.toHaveAccessibleName(/, done$/);
 
@@ -43,7 +43,7 @@ test("uj1 applies all recommendations and the round is done", async ({ page, req
   expect(result.events[0]?.type).toBe("apply_all_done");
 
   await page.reload();
-  await expect(step).toHaveAccessibleName(/Recommendations\s*, step 6, done$/);
+  await expect(step).toHaveAccessibleName(/Recommendations\s*, step 3, done$/);
   const after = await getJson<{ apply_all_count: number }>(request, `/api/plans/${planId}`);
   expect(after.apply_all_count).toBe(0);
 });

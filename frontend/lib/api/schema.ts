@@ -2342,7 +2342,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "overview" | "parts" | "locations" | "pick-groups" | "best-locations" | "recommendations" | "before-after" | "move-list";
+            key: "locations" | "best-locations" | "recommendations" | "categories" | "pick-groups" | "parts" | "move-list";
         };
         /**
          * StepUndone

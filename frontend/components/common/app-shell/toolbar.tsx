@@ -25,7 +25,7 @@ function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
   // The saved plans for the plate menu's recent plans (UX-DR5); the menu works without them.
   const plans = usePlans();
   const { saved } = usePlanCommands(planId);
-  const doneSteps = summary.data?.steps.filter((step) => step.checked).map((step) => step.key as StepKey) ?? [];
+  const doneSteps: StepKey[] = summary.data?.steps.filter((step) => step.checked).map((step) => step.key) ?? [];
   return (
     <>
       {summary.data ? (

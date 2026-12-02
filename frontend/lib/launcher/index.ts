@@ -1,6 +1,8 @@
 // Launcher data (UX-DR7, UX-DR8, UJ-8, Story 6.5): everything the flow map drawer offers that is not
 // a flow step, as plain data, plus the pure helpers that word its states and counts and match its
-// search. The drawer (modules/launcher) only renders these lists, so a later epic adds an action
+// search. The seven step columns are Locations, Best locations, Recommendations, Categories, Pick
+// groups, Parts and Move list; Overview, Before/after and Location labels are the plates beside
+// the Keyboard box (regrouped 2026-12-02). The drawer (modules/launcher) only renders these lists, so a later epic adds an action
 // (Undo last move, Reset… in Epic 7) by appending it to `LAUNCHER_ACTIONS`, without touching the
 // launcher's code. Actions are found by search only; the step columns list no actions. Counts come
 // from the plan summary only (AD-3).
@@ -21,12 +23,11 @@ import {
   UNDO_LAST_MOVE,
   undoLabel,
 } from "@/lib/copy";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { FLOW_STEPS, type StepKey } from "@/lib/view-state/steps";
 import {
   NEW_PLAN_HREF,
   newPlanFromHref,
-  planCategoriesHref,
   planLabelsHref,
   planSettingsHref,
   planStepHref,
@@ -35,24 +36,36 @@ import {
 
 /** The plate code of each flow step (UX-DR7). */
 export const STEP_CODES: Record<StepKey, string> = {
-  overview: "OVR",
-  parts: "PRT",
   locations: "LOC",
-  "pick-groups": "GRP",
   "best-locations": "BST",
   recommendations: "REC",
-  "before-after": "B/A",
+  categories: "CAT",
+  "pick-groups": "GRP",
+  parts: "PRT",
   "move-list": "MOV",
 };
 
-export type LauncherStep = { key: StepKey; number: number; name: string; code: string };
+/** Extra search words of a step besides its code and name. */
+const STEP_KEYWORDS: Partial<Record<StepKey, readonly string[]>> = {
+  categories: ["category check", "keyword rules", "aisle categories"],
+};
 
-/** The eight flow steps with their codes, in flow order. */
+export type LauncherStep = {
+  key: StepKey;
+  number: number;
+  name: string;
+  code: string;
+  /** Extra search words besides the code and name. */
+  keywords?: readonly string[];
+};
+
+/** The seven flow steps with their codes, in flow order. */
 export const LAUNCHER_STEPS: readonly LauncherStep[] = FLOW_STEPS.map((step) => ({
   key: step.key,
   number: step.number,
   name: step.name,
   code: STEP_CODES[step.key],
+  keywords: STEP_KEYWORDS[step.key],
 }));
 
 /** What an action gets to work with: the open plan, its summary and the app's effects. */
@@ -165,7 +178,7 @@ export const LAUNCHER_ACTIONS: readonly LauncherAction[] = [
   RESET_ACTION,
 ];
 
-/** A plan-level entry of the band (SAV, NEW, SET, and the stage-2 CAT). */
+/** An entry of the band that is not a flow step: SAV, NEW and SET, and the plates OVR, B/A and LBL. */
 export type BandEntry = {
   id: string;
   code: string;
@@ -207,17 +220,25 @@ export const BAND_ENTRIES: readonly BandEntry[] = [
   },
 ];
 
-/** CAT (Story 13.2, UX-DR7): the first active stage-2 plate; it opens the Categories page. */
-export const CATEGORIES_ENTRY: BandEntry = {
-  id: "categories",
-  code: "CAT",
-  name: "Categories",
-  description: "Keyword rules and aisle categories",
-  keywords: ["category check", "keyword rules", "aisle categories"],
-  href: (planId) => planCategoriesHref(planId),
+/** OVR: the plan's overview (its data, movement classes and settings). A plan view, not a flow step. */
+export const OVERVIEW_ENTRY: BandEntry = {
+  id: "overview",
+  code: "OVR",
+  name: "Overview",
+  description: "This plan's data, movement classes and settings",
+  href: (planId) => planStepHref(planId, "overview"),
 };
 
-/** LBL (Story 14.1, FR-48): the second stage-2 plate; it opens the location labels print view. */
+/** B/A (FR-37): the plan's before/after comparison. A plan view, not a flow step. */
+export const BEFORE_AFTER_ENTRY: BandEntry = {
+  id: "before-after",
+  code: "B/A",
+  name: "Before/after",
+  description: "Each aisle before and after this plan's moves",
+  href: (planId) => planStepHref(planId, "before-after"),
+};
+
+/** LBL (Story 14.1, FR-48): it opens the location labels print view. */
 export const LABELS_ENTRY: BandEntry = {
   id: "labels",
   code: "LBL",
@@ -227,11 +248,14 @@ export const LABELS_ENTRY: BandEntry = {
   href: (planId) => planLabelsHref(planId),
 };
 
-/** The stage-2 plates, in band order: CAT, then LBL. */
-export const STAGE2_ENTRIES: readonly BandEntry[] = [CATEGORIES_ENTRY, LABELS_ENTRY];
+/** The big plates beside the Keyboard box, in band order: OVR, B/A, then LBL. */
+export const PLATE_ENTRIES: readonly BandEntry[] = [OVERVIEW_ENTRY, BEFORE_AFTER_ENTRY, LABELS_ENTRY];
 
-/** Every band entry search finds, listed under Actions: the Plans band's, then CAT and LBL. */
-export const SEARCH_BAND_ENTRIES: readonly BandEntry[] = [...BAND_ENTRIES, ...STAGE2_ENTRIES];
+/** The accessible name of the plates' group. */
+export const PLATES_LABEL = "More features";
+
+/** Every band entry search finds, listed under Actions: the Plans band's, then OVR, B/A and LBL. */
+export const SEARCH_BAND_ENTRIES: readonly BandEntry[] = [...BAND_ENTRIES, ...PLATE_ENTRIES];
 
 /** The Keyboard box. */
 export const KEYBOARD_SHORTCUTS = [
@@ -252,15 +276,26 @@ export function NO_MATCH(query: string): string {
 
 export const YOU_ARE_HERE = "You are here";
 export const STEP_OUTPUT = "Output";
+/** Categories has no done state: its rules are shared by every plan, so the line says what it holds. */
+export const STEP_CATEGORIES = "Keyword rules and aisle categories";
 export const STEP_DONE = "Done";
 export const STEP_NOT_DONE = "Not done yet";
 
-export type StepStateText = typeof YOU_ARE_HERE | typeof STEP_OUTPUT | typeof STEP_DONE | typeof STEP_NOT_DONE;
+export type StepStateText =
+  | typeof YOU_ARE_HERE
+  | typeof STEP_OUTPUT
+  | typeof STEP_CATEGORIES
+  | typeof STEP_DONE
+  | typeof STEP_NOT_DONE;
 
-/** A column's state line; without a summary, a step that is not current or output is "Not done yet". */
+/**
+ * A column's state line; without a summary, a step that is not current, Categories or output is
+ * "Not done yet".
+ */
 export function stepState(step: StepKey, currentStep: StepKey | undefined, summary?: PlanSummary): StepStateText {
   if (step === currentStep) return YOU_ARE_HERE;
-  if (step === "before-after" || step === "move-list") return STEP_OUTPUT;
+  if (step === "move-list") return STEP_OUTPUT;
+  if (step === "categories") return STEP_CATEGORIES;
   if (summary?.steps.find((candidate) => candidate.key === step)?.checked) return STEP_DONE;
   return STEP_NOT_DONE;
 }
@@ -276,8 +311,6 @@ export function stepCountLines(step: StepKey, summary: PlanSummary): string[] {
     return count === null ? [] : [`${formatNumber(count)} ${text}`];
   };
   switch (step) {
-    case "overview":
-      return [`Data as of ${formatDate(summary.data_as_of)}`, `round ${formatNumber(summary.current_round)}`];
     case "parts":
       return [...counted("parts"), `${formatNumber(summary.class_counts.fast)} fast-moving`];
     case "locations":
@@ -288,7 +321,7 @@ export function stepCountLines(step: StepKey, summary: PlanSummary): string[] {
       return [`${formatNumber(summary.best_locations)} best · ${formatNumber(summary.empty_best_locations)} empty`];
     case "recommendations":
       return [`Round ${formatNumber(summary.current_round)} · ${formatNumber(summary.apply_all_count)} to apply`];
-    case "before-after":
+    case "categories":
     case "move-list":
       return [];
   }
@@ -311,7 +344,7 @@ export type LauncherResultGroup<A extends SearchableAction = SearchableAction> =
 
 /**
  * Search results, grouped Steps / Actions / Saved plans with empty groups dropped. The trimmed
- * query matches case-insensitively as a substring of a step's code or name, an action's label or
+ * query matches case-insensitively as a substring of a step's code, name or keywords, an action's label or
  * keywords, a band entry's code, name or keywords (listed under Actions) or a plan's name. Items keep list
  * order. A blank query gives null (the columns show).
  */
@@ -336,7 +369,7 @@ export function launcherResults<A extends SearchableAction>(
     {
       label: "Steps",
       items: steps
-        .filter((step) => matches(step.code, step.name))
+        .filter((step) => matches(step.code, step.name, ...(step.keywords ?? [])))
         .map((step) => ({ kind: "step", id: `step:${step.key}`, step })),
     },
     {

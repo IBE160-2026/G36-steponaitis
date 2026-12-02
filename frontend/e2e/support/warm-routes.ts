@@ -15,6 +15,7 @@ const PLAN_STEPS = [
   "locations",
   "pick-groups",
   "best-locations",
+  "categories",
   "settings",
   "before-after",
   "recommendations",

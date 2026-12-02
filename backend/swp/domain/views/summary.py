@@ -1,8 +1,9 @@
 """The plan summary view behind GET /api/plans/{id} (FR-7, FR-9, FR-18, AD-3, AD-13).
 
 Pure: built from the stored plan's fields; it never writes. Recommendations is checked
-when the latest run has no open recommendation left (UX-DR6); before-after and move list
-stay unchecked and without counts until the epics that own them fill them in.
+when the latest run has no open recommendation left (UX-DR6). Categories and move list are
+never checked and carry no count: the category rules are shared by every plan, and the move
+list is the flow's output. Overview and before/after are plan views, not flow steps.
 """
 
 import uuid
@@ -25,24 +26,22 @@ from swp.domain.planning import (
 from swp.domain.state import PlanState
 
 StepKey = Literal[
-    "overview",
-    "parts",
     "locations",
-    "pick-groups",
     "best-locations",
     "recommendations",
-    "before-after",
+    "categories",
+    "pick-groups",
+    "parts",
     "move-list",
 ]
 
 STEP_KEYS: tuple[StepKey, ...] = (
-    "overview",
-    "parts",
     "locations",
-    "pick-groups",
     "best-locations",
     "recommendations",
-    "before-after",
+    "categories",
+    "pick-groups",
+    "parts",
     "move-list",
 )
 
@@ -105,15 +104,14 @@ def steps(
     part_count: int,
     best_count: int,
 ) -> list[StepSummary]:
-    """The eight flow steps in order with their check state and count (M1 rules). Best
+    """The seven flow steps in order with their check state and count (M1 rules). Best
     locations is checked when the marks cover at least one location (`best_count`, FR-21)."""
     checked: dict[StepKey, bool] = {
-        "overview": True,
-        "parts": True,
         "locations": True,
-        "pick-groups": True,
         "best-locations": best_count > 0,
         "recommendations": latest_run(state) is not None and not open_recommendations(state),
+        "pick-groups": True,
+        "parts": True,
     }
     counts: dict[StepKey, int] = {
         "parts": part_count,

@@ -4,13 +4,12 @@ import { expect, type Page, pressTab, test } from "./support/test";
 // `/` redirects to a plan since Story 1.9, so these open New Plan, which has no plan.
 
 const STEPS = [
-  "Overview",
-  "Parts",
   "Locations",
-  "Pick groups",
   "Best locations",
   "Recommendations",
-  "Before/after",
+  "Categories",
+  "Pick groups",
+  "Parts",
   "Move list",
 ];
 
@@ -22,8 +21,8 @@ async function toolbarPosition(page: Page): Promise<string> {
   return page.getByRole("banner").evaluate((el) => getComputedStyle(el).position);
 }
 
-test.describe("uj1 opens the app shell with the eight-step flow bar", () => {
-  test("uj1 shows the toolbar, product name and eight steps with no plan", async ({ page }) => {
+test.describe("uj1 opens the app shell with the seven-step flow bar", () => {
+  test("uj1 shows the toolbar, product name and seven steps with no plan", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/plans/new");
 
@@ -38,7 +37,7 @@ test.describe("uj1 opens the app shell with the eight-step flow bar", () => {
 
     const nav = page.getByRole("navigation", { name: "Plan steps" });
     const items = nav.getByRole("listitem");
-    await expect(items).toHaveCount(8);
+    await expect(items).toHaveCount(7);
     expect(stepNames(await items.allTextContents())).toEqual(STEPS);
     await expect(nav.locator("[aria-current]")).toHaveCount(0);
     await expect(page.getByText("Data as of")).toHaveCount(0);

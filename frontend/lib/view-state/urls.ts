@@ -5,7 +5,7 @@
 // (`/plans/new`, with `?from=<planId>` to reuse that plan's import, FR-2). So is the plan's last view, kept per browser (`swp:plan:<id>:view`, Story 6.2),
 // which the bare `/plans/<id>` opens.
 
-import { type StepKey, stepFromKey, stepFromSegment, stepSegment } from "@/lib/view-state/steps";
+import { type ViewKey, viewFromKey, viewFromSegment, viewSegment } from "@/lib/view-state/steps";
 import { planViewKey, readStored, writeStored } from "@/lib/view-state/storage";
 
 /**
@@ -84,9 +84,12 @@ export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 /** A view's query values: any of the view keys, each one string. */
 export type ViewQuery = Partial<Record<ViewQueryKey, string>>;
 
-/** `/plans/<id>/<segment>` of `step` (`print` for Move list), with only the non-empty `params` appended as a query. */
-export function planStepHref(planId: string, step: StepKey, params?: ViewQuery): string {
-  return withViewQuery(`/plans/${encodeURIComponent(planId)}/${stepSegment(step)}`, params);
+/**
+ * `/plans/<id>/<segment>` of a plan view: a flow step (`print` for Move list), Overview or
+ * Before/after. Only the non-empty `params` are appended as a query.
+ */
+export function planStepHref(planId: string, step: ViewKey, params?: ViewQuery): string {
+  return withViewQuery(`/plans/${encodeURIComponent(planId)}/${viewSegment(step)}`, params);
 }
 
 /** `path` with only the non-empty `params` appended as a query. */
@@ -118,13 +121,14 @@ function viewQuery(query: (key: ViewQueryKey) => unknown): ViewQuery {
 }
 
 /**
- * Remember the view at `pathname` + `search` as its plan's last view (AD-20). Only flow-step
- * paths `/plans/<id>/<segment>` count (`/print` is recorded as `move-list`): settings, the list, New Plan and the bare plan URL are not
- * recorded. Only the view keys of the query are kept. Stays in this browser; never sent anywhere.
+ * Remember the view at `pathname` + `search` as its plan's last view (AD-20). Only plan-view
+ * paths `/plans/<id>/<segment>` count (the flow steps, Overview and Before/after; `/print` is
+ * recorded as `move-list`): settings, labels, the Category check, the list, New Plan and the bare
+ * plan URL are not recorded. Only the view keys of the query are kept. Stays in this browser; never sent anywhere.
  */
 export function rememberPlanView(pathname: string, search: string | URLSearchParams): void {
   const path = parsePlanPath(pathname);
-  const step = path ? stepFromSegment(path.view) : undefined;
+  const step = path ? viewFromSegment(path.view) : undefined;
   if (!path || !step) return;
   const params = new URLSearchParams(search);
   const query = viewQuery((key) => params.get(key));
@@ -133,7 +137,7 @@ export function rememberPlanView(pathname: string, search: string | URLSearchPar
 
 /**
  * The href of the plan's stored last view; the overview when nothing is stored, storage is
- * blocked or the stored value is not valid JSON of a known step (AD-20).
+ * blocked or the stored value is not valid JSON of a known view (AD-20).
  */
 export function storedPlanViewHref(planId: string): string {
   const raw = readStored(planViewKey(planId));
@@ -145,7 +149,7 @@ export function storedPlanViewHref(planId: string): string {
   }
   if (typeof stored !== "object" || stored === null) return planStepHref(planId, "overview");
   const { step, query } = stored as { step?: unknown; query?: unknown };
-  const key = stepFromKey(step);
+  const key = viewFromKey(step);
   if (!key) return planStepHref(planId, "overview");
   const values = typeof query === "object" && query !== null ? (query as Record<string, unknown>) : {};
   return planStepHref(planId, key, viewQuery((name) => (Object.hasOwn(values, name) ? values[name] : undefined)));
@@ -240,10 +244,9 @@ export type CategoriesTab = "keywords" | "aisles";
 
 const CATEGORIES_TABS: readonly CategoriesTab[] = ["keywords", "aisles"];
 
-/** `/plans/<id>/categories` (Keyword rules), or `?tab=<tab>` for one tab. Not a flow step. */
+/** `/plans/<id>/categories` (Keyword rules), or `?tab=<tab>` for one tab: the Categories step. */
 export function planCategoriesHref(planId: string, tab?: CategoriesTab): string {
-  const href = `/plans/${encodeURIComponent(planId)}/categories`;
-  return tab === undefined ? href : `${href}?${new URLSearchParams({ tab })}`;
+  return planStepHref(planId, "categories", { tab });
 }
 
 /** The location labels print view (FR-48): `/plans/<id>/labels`, or `?aisle=<aisle>` for one aisle.
@@ -260,7 +263,7 @@ export function parseCategoriesTab(searchParams: SearchParamsInput): CategoriesT
 }
 
 /** The Category check (FR-46): `/plans/<id>/categories/check`, with only the non-empty `params`
- * (e.g. `?part=`) appended. A sub-page of Categories, not a flow step. */
+ * (e.g. `?part=`) appended. A sub-page of the Categories step. */
 export function planCategoryCheckHref(planId: string, params?: ViewQuery): string {
   return withViewQuery(`${planCategoriesHref(planId)}/check`, params);
 }

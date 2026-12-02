@@ -196,8 +196,8 @@ test("uj1 runs, reads and applies recommendations", async ({ page, request }) =>
   await expect(toasts(page).getByText(/^Applied \d+ recommendations? from round 1\./)).toBeVisible();
   await expect(main.getByRole("button", { name: "Apply all (0)" })).toHaveAttribute("aria-disabled", "true");
   const nav = page.getByRole("navigation", { name: "Plan steps" });
-  await expect(nav.getByRole("link", { name: /^Recommendations\s*, step 6/ })).toHaveAccessibleName(
-    /Recommendations\s*, step 6, done$/,
+  await expect(nav.getByRole("link", { name: /^Recommendations\s*, step 3/ })).toHaveAccessibleName(
+    /Recommendations\s*, step 3, done$/,
   );
 });
 

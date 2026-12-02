@@ -53,7 +53,15 @@ def test_fr7_summary_from_sample_files(empty_tables: str) -> None:
     assert body["class_counts"] == {"fast": 80, "medium": 249, "slow": 580, "dead": 636}
     assert body["best_locations"] == 0
     assert body["empty_best_locations"] == 0
-    assert [s["checked"] for s in body["steps"]] == [True] * 4 + [False] * 4
+    assert {s["key"]: s["checked"] for s in body["steps"]} == {
+        "locations": True,
+        "best-locations": False,
+        "recommendations": False,
+        "categories": False,
+        "pick-groups": True,
+        "parts": True,
+        "move-list": False,
+    }
     counts = {s["key"]: s["count"] for s in body["steps"]}
     assert counts["locations"] == 2_000
     assert counts["parts"] > 0

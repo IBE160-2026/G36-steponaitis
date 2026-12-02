@@ -45,12 +45,20 @@ test.describe("uj8 launcher", () => {
     const parts = launcher(page).getByRole("group", { name: "Parts", exact: true });
     await expect(parts.getByText("You are here")).toBeVisible();
     await expect(parts.getByText(/^[\d,]+ parts$/)).toBeVisible();
-    // Stage 2: CAT (Story 13.2) and LBL (Story 14.1) are active links.
-    const cat = launcher(page).getByRole("link", { name: /CAT/ });
+    // Categories (Story 13.2) is step column 4, between Recommendations and Pick groups.
+    const categories = launcher(page).getByRole("group", { name: "Categories", exact: true });
+    const cat = categories.getByRole("link", { name: /CAT/ });
     await expect(cat).toHaveAttribute("href", `/plans/${plan.id}/categories`);
-    await expect(cat).not.toHaveAttribute("aria-disabled");
-    await expect(cat).not.toContainText("Coming in stage 2");
-    const lbl = launcher(page).getByRole("link", { name: /LBL/ });
+    await expect(categories).toContainText("Keyword rules and aisle categories");
+    // Overview and Before/after are not columns: they are the plates beside LBL (Story 14.1).
+    for (const name of ["Overview", "Before/after"]) {
+      await expect(launcher(page).getByRole("group", { name, exact: true })).toHaveCount(0);
+    }
+    const plates = launcher(page).getByRole("group", { name: "More features", exact: true });
+    await expect(plates.getByRole("link")).toHaveCount(3);
+    await expect(plates.getByRole("link", { name: /^OVR/ })).toHaveAttribute("href", `/plans/${plan.id}/overview`);
+    await expect(plates.getByRole("link", { name: /^B\/A/ })).toHaveAttribute("href", `/plans/${plan.id}/before-after`);
+    const lbl = plates.getByRole("link", { name: /^LBL/ });
     await expect(lbl).toHaveAttribute("href", `/plans/${plan.id}/labels`);
     await expect(lbl).not.toHaveAttribute("aria-disabled");
     await expect(lbl).not.toContainText("Coming in stage 2");
@@ -116,7 +124,7 @@ test.describe("uj8 launcher", () => {
     await expect(gridButton(page)).toBeFocused();
     await page.keyboard.press("Control+k");
     await expect(searchField(page)).toHaveValue("");
-    await expect(launcher(page).getByRole("group", { name: "Overview", exact: true })).toBeVisible();
+    await expect(launcher(page).getByRole("group", { name: "Locations", exact: true })).toBeVisible();
     await page.keyboard.type("REC");
     await expect(launcher(page).getByRole("option").first()).toContainText("Recommendations");
     await page.keyboard.press("Enter");
@@ -137,7 +145,8 @@ test.describe("uj8 launcher", () => {
     await expect(rec.getByText("Round 0 · 0 to apply")).toBeVisible();
     await expect(rec.getByRole("button")).toHaveCount(0);
     await expect(launcher(page).getByRole("button", { name: /^Run round/ })).toHaveCount(0);
-    for (let i = 0; i < 6; i += 1) await pressTab(page);
+    // Locations, Best locations, Recommendations: the third Tab from the search field.
+    for (let i = 0; i < 3; i += 1) await pressTab(page);
     await expect(rec.getByRole("link", { name: /REC/ })).toBeFocused();
 
     // Ctrl+K in the open drawer returns to the search field; the action is found there.

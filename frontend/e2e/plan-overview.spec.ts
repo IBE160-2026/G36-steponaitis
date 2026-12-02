@@ -14,7 +14,7 @@ import {
 // the plan from the saved-plans list at `/` (Story 1.9, Story 6.1; FR-7, FR-8, FR-9, FR-18, AD-12,
 // AD-20, UX-DR5/6/21/22). The list itself is covered by saved-plans.spec.ts (UJ-3).
 
-const STEP_COUNT = 8;
+const STEP_COUNT = 7;
 
 async function localDate(page: Page, instant: string): Promise<string> {
   return page.evaluate((value) => {
@@ -76,16 +76,21 @@ test.describe("uj1 plan overview", () => {
     await expect(plate(page)).toHaveAttribute("aria-describedby", (await tooltip.getAttribute("id"))!);
 
     const nav = page.getByRole("navigation", { name: "Plan steps" });
-    await expect(nav.locator('[aria-current="step"]')).toHaveCount(1);
-    await expect(nav.locator('[aria-current="step"]')).toContainText("Overview");
+    // Overview is not a flow step: the flow bar marks no step as current and has no link to it.
+    await expect(nav.locator("[aria-current]")).toHaveCount(0);
     const links = nav.getByRole("link");
     await expect(links).toHaveCount(STEP_COUNT);
+    await expect(nav.getByRole("link", { name: /Overview/ })).toHaveCount(0);
+    // On a new plan Locations (1), Pick groups (5) and Parts (6) are done.
+    const doneSteps = [0, 4, 5];
     for (let index = 0; index < STEP_COUNT; index += 1) {
-      const done = index < 4;
-      await expect(links.nth(index)).toContainText(done ? ", done" : `, step ${index + 1}`);
+      const done = doneSteps.includes(index);
+      await expect(links.nth(index)).toContainText(done ? `, step ${index + 1}, done` : `, step ${index + 1}`);
       if (!done) await expect(links.nth(index)).not.toContainText(", done");
     }
-    await expect(links.nth(1)).toHaveAttribute("href", `/plans/${planId}/parts`);
+    await expect(links.nth(0)).toHaveAttribute("href", `/plans/${planId}/locations`);
+    await expect(links.nth(3)).toHaveAttribute("href", `/plans/${planId}/categories`);
+    await expect(links.nth(5)).toHaveAttribute("href", `/plans/${planId}/parts`);
 
     await plate(page).click();
     const menu = page.getByRole("menu");

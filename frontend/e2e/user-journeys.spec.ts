@@ -16,7 +16,7 @@ import { addAisleCategory, addRule, aisleCategoryList, removeCategories, ruleRow
 import { DEFAULT_SLOW_RGB, expectSlowBin, printOffenders, rootSlow, TEAL, TEAL_RGB } from "./support/colours";
 import { dragOver, startDrag, targetFor } from "./support/drag";
 import { aislePairs, cardPairs, labelsOf } from "./support/labels";
-import { gridButton, launcher, planReady, searchField, STEPS } from "./support/launcher";
+import { gridButton, launcher, openPlate, planReady, searchField, STEPS } from "./support/launcher";
 import { isMoveListGet, printCount, printedGenerated, stubPrint } from "./support/move-list";
 import {
   getJson,
@@ -472,7 +472,8 @@ test.describe("user journeys from a logged-out browser", () => {
 
     // Step 10 (climax): Before/after shows, aisle by aisle, the parts moving in and out, more
     // fast-moving parts in best locations and more pick groups in the same aisle.
-    await openStep(page, planId, /Before\/after\s*, step 7$/, "before-after");
+    await openPlate(page, "B/A");
+    await expect(page).toHaveURL(new RegExp(`/plans/${planId}/before-after`));
     const table = main.getByRole("table", { name: "Before/after" });
     await expect(table).toBeVisible();
     await expect(aisleRow(table, "A").locator("td").nth(1)).toContainText(first.part);
@@ -1036,7 +1037,8 @@ test.describe("user journeys of a logged-in planner", () => {
     expect([movedGroup.part_a.aisle, movedGroup.part_b.aisle]).toEqual([why.partner_aisle, why.partner_aisle]);
     await expect(movedRow.locator("td:nth-child(4) [data-current-location]")).toHaveText(movedGroup.part_a.current_location!.code);
     await expect(movedRow.locator("td:nth-child(5) [data-current-location]")).toHaveText(movedGroup.part_b.current_location!.code);
-    await openStep(page, planId, /Before\/after\s*, step 7$/, "before-after");
+    await openPlate(page, "B/A");
+    await expect(page).toHaveURL(new RegExp(`/plans/${planId}/before-after`));
     const together = (await beforeAfterOf(request, planId)).total.pick_groups_together;
     expect(together.after).toBe(before.total.pick_groups_together.after + 1);
     const totalRow = aisleRow(main.getByRole("table", { name: "Before/after" }), "Total");
@@ -1270,7 +1272,7 @@ async function openCategories(page: Page, planId: string) {
   await page.keyboard.press("Control+k");
   await expect(searchField(page)).toBeFocused();
   await page.keyboard.type("CAT");
-  await launcher(page).getByRole("option", { name: /Keyword rules and aisle categories/ }).click();
+  await launcher(page).getByRole("option", { name: /CAT\s*Categories/ }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/categories$`));
 }
 

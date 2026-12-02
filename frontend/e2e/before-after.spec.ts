@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "./support/test";
 
 import { aisleRow } from "./support/before-after";
+import { openPlate } from "./support/launcher";
 import { type Detail, getJson, locationRows, moveFromPanel, partDetail } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
@@ -40,18 +41,18 @@ test("uj1 before/after shows a manual move", async ({ page, request }) => {
   await page.goto(`/plans/${planId}/before-after`);
   const main = page.getByRole("main");
   const nav = page.getByRole("navigation", { name: "Plan steps" });
-  const step = nav.getByRole("link", { name: /Before\/after\s*, step 7$/ });
   await expect(main.getByRole("heading", { name: "Before/after" })).toBeVisible();
   await expect(main.getByText(NO_MOVES, { exact: true })).toBeVisible();
-  await expect(step).toBeVisible();
-  await expect(step).not.toHaveAccessibleName(/, done$/);
+  // Before/after is not a flow step: the flow bar has no link to it and marks no step as current.
+  await expect(nav.getByRole("link", { name: /Before\/after/ })).toHaveCount(0);
+  await expect(nav.locator("[aria-current]")).toHaveCount(0);
   const table = main.getByRole("table", { name: "Before/after" });
   await expect(aisleRow(table, source.aisle).locator('[data-count="occupied"]')).toHaveText(
     `${n(occupied(source.aisle))} → ${n(occupied(source.aisle))}`,
   );
 
   // Client-side navigation keeps the cached Before/after query, so it must refetch after the move.
-  await nav.getByRole("link", { name: /Parts\s*, step 2/ }).click();
+  await nav.getByRole("link", { name: /Parts\s*, step 6/ }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/parts$`));
   const field = main.getByRole("searchbox", { name: "Search parts and locations" });
   await field.click();
@@ -60,7 +61,7 @@ test("uj1 before/after shows a manual move", async ({ page, request }) => {
   const panel = page.getByRole("complementary", { name: part });
   await moveFromPanel(page, panel, part, source.code, target.code);
 
-  await step.click();
+  await openPlate(page, "B/A");
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/before-after$`));
   await expect(table).toBeVisible();
   await expect(main.getByText(NO_MOVES, { exact: true })).toHaveCount(0);
@@ -74,7 +75,6 @@ test("uj1 before/after shows a manual move", async ({ page, request }) => {
   await expect(targetRow.locator('[data-count="occupied"]')).toHaveText(
     `${n(occupied(target.aisle))} → ${n(occupied(target.aisle) + 1)}`,
   );
-  await expect(step).not.toHaveAccessibleName(/, done$/);
 
   // One tab stop; ↑/↓ move between rows.
   const first = table.locator("tbody tr").first();

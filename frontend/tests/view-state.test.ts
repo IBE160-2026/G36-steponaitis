@@ -87,11 +87,36 @@ describe("ad20 plan view state", () => {
     const values: Record<string, string> = {};
     vi.stubGlobal("localStorage", storage(values));
 
-    for (const path of [`/plans/${PLAN}/settings`, "/plans", "/plans/new", `/plans/${PLAN}`, "/", `/plans/${PLAN}/nope`]) {
+    for (const path of [
+      `/plans/${PLAN}/settings`,
+      `/plans/${PLAN}/labels`,
+      `/plans/${PLAN}/categories/check`,
+      "/plans",
+      "/plans/new",
+      `/plans/${PLAN}`,
+      "/",
+      `/plans/${PLAN}/nope`,
+    ]) {
       rememberPlanView(path, "aisle=A");
     }
 
     expect(values).toEqual({});
+  });
+
+  it("uxdr6_categories_overview_and_before_after_are_remembered", () => {
+    const values: Record<string, string> = {};
+    vi.stubGlobal("localStorage", storage(values));
+
+    // Categories is a flow step (regrouped 2026-12-02) and keeps its tab.
+    rememberPlanView(`/plans/${PLAN}/categories`, "tab=aisles");
+    expect(JSON.parse(values[planViewKey(PLAN)])).toEqual({ step: "categories", query: { tab: "aisles" } });
+    expect(storedPlanViewHref(PLAN)).toBe(`/plans/${PLAN}/categories?tab=aisles`);
+
+    // Overview and Before/after left the flow bar but are still plan views.
+    rememberPlanView(`/plans/${PLAN}/before-after`, "");
+    expect(storedPlanViewHref(PLAN)).toBe(`/plans/${PLAN}/before-after`);
+    rememberPlanView(`/plans/${PLAN}/overview`, "");
+    expect(storedPlanViewHref(PLAN)).toBe(OVERVIEW);
   });
 
   it("uxdr6_move_list_is_remembered_from_its_print_route", () => {

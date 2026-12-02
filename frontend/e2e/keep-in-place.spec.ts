@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type APIRequestContext, expect, test, toasts } from "./support/test";
 
+import { openPlate } from "./support/launcher";
 import { getJson, planVersion } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
@@ -50,8 +51,7 @@ test("uj7 keeps a part in place from the part panel", async ({ page, request }) 
   await expect(row.getByText("kept in place", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Remove keep in place" })).toBeVisible();
 
-  const nav = page.getByRole("navigation", { name: "Plan steps" });
-  await nav.getByRole("link", { name: /^\d*Overview/ }).click();
+  await openPlate(page, "OVR");
   await expect(main.getByText("Parts kept in place", { exact: true })).toBeVisible();
   await expect(main.getByText("Parts kept in place", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText("1");
 
