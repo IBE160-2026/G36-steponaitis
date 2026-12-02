@@ -36,3 +36,23 @@ Committet som `03eb378` og pushet til `origin/main` etter at Justas ba om «comm
 ### Åpne punkter
 - Justas skriver ut deleetiketter for en gang og ser at oppsettet er som ønsket, og at QR-koden skannes til delenummeret (Story 14.1, FR-48).
 - Justas bekrefter eller endrer tolkningene: én deleetikett per plass og del i den valgte gangen (en del på to plasser får to like etiketter), og beskrivelsen på inntil to linjer.
+
+## 2026-12-02 kl. 21:46 — Justas
+
+### Oppgave
+Justas meldte tilbake etter at begge etikettendringene var pushet og deployet: «everything works fine».
+
+### Plan
+- Lukke punktene som ventet på Justas' sjekk, i denne loggen og i [860 etiketter-kode-og-qr-pa-en-linje](860-2026-12-02-21-09-44-etiketter-kode-og-qr-pa-en-linje.md).
+
+### Resultat
+- Loggcommiten med CI-resultatet ble pushet etter at Justas skrev «push»; `origin/main` står på `d4cb77c`.
+- **Bekreftet av Justas i økten:** «everything works fine». Min lesning (Claude): det dekker de fire punktene som ventet på ham, og alt beholdes som bygget:
+  - plasseringsetiketten med kode og QR-kode på én linje, og høyden på 26 mm;
+  - deleetiketten med beskrivelse, delenummer og QR-kode;
+  - én deleetikett per plass og del i den valgte gangen, og beskrivelsen på inntil to linjer.
+- Justas sa ikke uttrykkelig at han skrev ut og skannet; punktene om utskrift er lukket på grunnlag av setningen over.
+- De fire punktene er lukket i `issues.md`. Story 14.1 står som `done`.
+
+### Åpne punkter
+- Ingen nye. Fortsatt åpent fra 860: tidstesten `test_nfr8_command_plus_views_under_1_s` og budsjettet i CI.
