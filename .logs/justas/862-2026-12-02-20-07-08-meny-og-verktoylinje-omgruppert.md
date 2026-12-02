@@ -49,5 +49,7 @@ Commit `57c5775` på `main`, pushet (se «Commit og push» nederst i Resultat).
 
 **Bekreftet av Justas (kl. 20:15):** Justas skrev «everything works fine» etter pushen. Jeg leser det som at omgrupperingen er godtatt slik den er, også teksten «Keyword rules and aisle categories» under Categories (min tolkning: teksten ble ikke nevnt særskilt). Lukker det punktet i `issues.md`. CI hadde fortsatt ikke startet kl. 20:15.
 
+**CI (kl. 20:27):** Justas ba meg fikse det siste åpne punktet. Loggcommiten `dd24cfe` ble pushet først (Justas ba om det). GitHub Actions var oppe igjen, men pushene under nedetiden hadde ikke gitt noen kjøring, så jeg startet CI manuelt med `gh workflow run CI --ref main`. Kjøring 46949773215 på `dd24cfe` (som inneholder `57c5775`) er grønn i alle fire jobber: Python på SQLite, `tests/app` på Postgres 17, frontend og Playwright i Chromium. Lukker CI-punktet i `issues.md`.
+
 ### Åpne punkter
-- CI for `57c5775` er ikke kjørt (GitHub Actions nede ved push). Sjekk `gh run list --branch main` når Actions er oppe igjen; har ingen kjøring startet, start den med `gh workflow run CI --ref main`.
+Ingen.
