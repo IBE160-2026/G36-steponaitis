@@ -1474,6 +1474,10 @@ export const SETTINGS_DISCARD = "Discard changes";
 export const SETTINGS_NO_CHANGES = "No changes to save.";
 /** Why Discard changes is disabled while nothing was typed. */
 export const SETTINGS_NOTHING_TO_DISCARD = "No changes to discard.";
+/** The toast after the planner left Settings with typed numbers that were not saved. */
+export const SETTINGS_NOT_SAVED = "The settings were not saved. The numbers you typed are still on the Settings page.";
+/** That toast's action: back to the plan's Settings page, where the typed numbers still are. */
+export const OPEN_SETTINGS = "Open Settings";
 /** Under the form and under the locked list: which plan a change reaches. */
 export const SETTINGS_THIS_PLAN_ONLY =
   "Changes apply to this plan only. A new plan starts with the values in the config file.";

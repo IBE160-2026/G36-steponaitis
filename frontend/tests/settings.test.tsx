@@ -27,6 +27,16 @@ import {
   SLOW_NOT_BELOW_MEDIUM,
 } from "@/lib/copy";
 import {
+  clearSettingsDraft,
+  discardSettingsDraft,
+  dropDraftWhenLocked,
+  getSettingsDraft,
+  resetFromSettings,
+  saveSettingsDraft,
+  subscribeSettingsDrafts,
+  typeSettingsDraft,
+} from "@/modules/settings/settings-draft";
+import {
   checkSettings,
   firstErrorField,
   isUntouched,
@@ -56,6 +66,7 @@ import {
 
 const html = renderToStaticMarkup;
 const PLAN_ID = "3f2b8c1e-9a4d-4e2f-8b7a-1c2d3e4f5a6b";
+const OTHER_PLAN_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const SETTINGS = {
   period_months: 12,
   fast_min_picks: 24,
@@ -156,6 +167,8 @@ function locked(fields: Partial<SettingsLockedViewProps> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  clearSettingsDraft(PLAN_ID);
+  clearSettingsDraft(OTHER_PLAN_ID);
 });
 
 describe("fr18 settings check", () => {
@@ -295,6 +308,120 @@ describe("fr18 settings command", () => {
   });
 });
 
+describe("fr18 settings draft", () => {
+  const THIRTY = typed({ fast_min_picks: "30" });
+  const NUMBERS = checkSettings(THIRTY).numbers!;
+  const answers = (outcome: SendResult["outcome"], events: CommandEvent[] = []) =>
+    vi.fn(async (): Promise<SendResult> => ({ outcome, events }));
+
+  it("fr18_typed_numbers_are_kept_per_plan_outside_the_page", () => {
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    // Still there for whoever reads it next: the page that comes back in the same tab.
+    expect(getSettingsDraft(PLAN_ID)).toBe(THIRTY);
+    expect(getSettingsDraft(OTHER_PLAN_ID)).toBeNull();
+    typeSettingsDraft(OTHER_PLAN_ID, typed({ slow_min_picks: "2" }), SETTINGS);
+    expect(getSettingsDraft(PLAN_ID)).toBe(THIRTY);
+  });
+
+  it("fr18_text_typed_back_to_the_plans_own_numbers_is_no_draft", () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    typeSettingsDraft(PLAN_ID, STORED, SETTINGS);
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+    // "024" is not what the plan put there: it is kept, so Discard changes has something to discard.
+    typeSettingsDraft(PLAN_ID, typed({ fast_min_picks: "024" }), SETTINGS);
+    expect(getSettingsDraft(PLAN_ID)).toEqual(typed({ fast_min_picks: "024" }));
+  });
+
+  it("fr18_the_page_hears_every_change_of_the_draft", () => {
+    const listener = vi.fn();
+    const stop = subscribeSettingsDrafts(listener);
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    clearSettingsDraft(PLAN_ID);
+    expect(listener).toHaveBeenCalledTimes(2);
+    clearSettingsDraft(PLAN_ID); // nothing to drop: nothing to hear
+    expect(listener).toHaveBeenCalledTimes(2);
+    stop();
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("fr18_a_confirmed_save_drops_the_draft", async () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    const notify = vi.fn();
+    const send = answers("confirmed", [{ type: "settings_changed", parts_reclassified: 36, pick_groups: 127 }]);
+    expect((await saveSettingsDraft(PLAN_ID, send, NUMBERS, notify)).outcome).toBe("confirmed");
+    expect(send).toHaveBeenCalledExactlyOnceWith(settingsCommand(NUMBERS));
+    expect(notify).toHaveBeenCalledOnce();
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+  });
+
+  it("fr18_a_save_the_server_refused_keeps_the_typed_numbers", async () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    for (const outcome of ["dropped", "busy"] as const) {
+      await saveSettingsDraft(PLAN_ID, answers(outcome), NUMBERS, vi.fn());
+      expect(getSettingsDraft(PLAN_ID)).toBe(THIRTY);
+    }
+  });
+
+  it("fr18_discard_changes_drops_the_draft", () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    typeSettingsDraft(OTHER_PLAN_ID, THIRTY, SETTINGS);
+    discardSettingsDraft(PLAN_ID);
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+    expect(getSettingsDraft(OTHER_PLAN_ID)).toBe(THIRTY);
+  });
+
+  it("fr18_a_reset_made_from_the_page_drops_the_draft_and_resets_the_plan", async () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    const notify = vi.fn();
+    const send = answers("confirmed", [{ type: "plan_reset", moves_removed: 2 }]);
+    const result = await resetFromSettings(PLAN_ID, send, notify);
+    expect(result.outcome).toBe("confirmed");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: "reset" });
+    expect(notify).toHaveBeenCalledExactlyOnceWith("Plan reset. 2 moves removed; marks kept. The next run is round 1.");
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+  });
+
+  it("fr18_a_plan_whose_settings_are_locked_has_no_draft", () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    dropDraftWhenLocked(PLAN_ID, true);
+    expect(getSettingsDraft(PLAN_ID)).toBe(THIRTY);
+    dropDraftWhenLocked(PLAN_ID, false);
+    expect(getSettingsDraft(PLAN_ID)).toBeNull();
+  });
+
+  it("fr18_the_form_opens_on_the_draft_with_save_enabled_when_the_planner_comes_back", () => {
+    typeSettingsDraft(PLAN_ID, THIRTY, SETTINGS);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const effects = { notify: vi.fn(), navigate: vi.fn(), sessionExpired: vi.fn(async () => {}) };
+    const markup = html(
+      <QueryClientProvider client={queryClient}>
+        <CommandsProvider client={new CommandClient(queryClient, effects)} effects={effects}>
+          <SettingsEditor planId={PLAN_ID} summary={summary()} notify={vi.fn()} />
+        </CommandsProvider>
+      </QueryClientProvider>,
+    );
+    expect(input(markup, "fast_min_picks").attribute("value")).toBe("30");
+    expect(input(markup, "medium_min_picks").attribute("value")).toBe("6");
+    expect(text(markup)).toContain("30 or more picks");
+    expect(text(markup)).toContain("6–29 picks");
+    expect(markup).toMatch(/<button type="submit"[^>]*>Save<\/button>/);
+    expect(markup).not.toContain("aria-disabled");
+    // Another plan's form is untouched by this plan's draft.
+    clearSettingsDraft(PLAN_ID);
+    typeSettingsDraft(OTHER_PLAN_ID, THIRTY, SETTINGS);
+    const own = html(
+      <QueryClientProvider client={queryClient}>
+        <CommandsProvider client={new CommandClient(queryClient, effects)} effects={effects}>
+          <SettingsEditor planId={PLAN_ID} summary={summary()} notify={vi.fn()} />
+        </CommandsProvider>
+      </QueryClientProvider>,
+    );
+    expect(input(own, "fast_min_picks").attribute("value")).toBe("24");
+  });
+});
+
 describe("fr18 settings form", () => {
   it("fr18_every_number_is_an_input_with_a_visible_label_and_its_range", () => {
     const markup = form();
@@ -357,6 +484,20 @@ describe("fr18 settings form", () => {
     expect(input(markup, "fast_min_picks").tag).not.toContain("aria-invalid");
     expect(input(markup, "slow_min_picks").tag).not.toContain("aria-invalid");
     expect(markup.match(/aria-invalid="true"/g)).toHaveLength(2);
+  });
+
+  it("fr18_nfr10_every_field_has_a_polite_live_error_slot_also_without_an_error", () => {
+    // Enter in the failing field leaves the focus where it is, so `aria-describedby` alone would
+    // say nothing: the sentence appears in a live region that was already in the page.
+    const clean = form();
+    expect(clean.match(/<div aria-live="polite" class="empty:-mt-1" data-input-error-slot=""><\/div>/g)).toHaveLength(4);
+
+    const values = typed({ fast_min_picks: "6" });
+    const markup = form({ values, errors: checkSettings(values).errors });
+    const mediumId = input(markup, "medium_min_picks").attribute("id")!;
+    expect(markup).toContain(`<div aria-live="polite" class="empty:-mt-1" data-input-error-slot=""><p id="${mediumId}-error"`);
+    expect(markup.match(/<div aria-live="polite"[^>]*data-input-error-slot=""><\/div>/g)).toHaveLength(3);
+    expect(markup).not.toContain('role="alert"');
   });
 
   it("fr18_save_and_discard_changes_are_enabled_once_the_numbers_differ", () => {

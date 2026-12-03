@@ -6,7 +6,7 @@
 import { type ChangeEvent, useId } from "react";
 
 import { Icon } from "@/components/common/icons";
-import { InputError } from "@/components/common/input";
+import { InputErrorSlot } from "@/components/common/input";
 import { cn } from "@/lib/utils";
 
 import {
@@ -100,7 +100,7 @@ export function FileTile({ role, file, missingError, state, panelId, disabled, o
       ) : (
         <p className="text-ink-muted type-caption">.xlsx or .csv</p>
       )}
-      {missingError && <InputError id={errorId}>{missingError}</InputError>}
+      <InputErrorSlot id={errorId} error={missingError} gap={2} />
       {state && <TileMark id={stateId} state={state} />}
     </div>
   );

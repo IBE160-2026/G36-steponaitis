@@ -22,6 +22,7 @@ const MEDIUM_LABEL = "Medium-moving: lowest number of picks";
 const SLOW_LABEL = "Slow-moving: lowest number of picks";
 const PICK_GROUP_LABEL = "Pick group: lowest number of shared jobs";
 const THIS_PLAN_ONLY = "Changes apply to this plan only. A new plan starts with the values in the config file.";
+const NOT_SAVED = "The settings were not saved. The numbers you typed are still on the Settings page.";
 
 type ClassCounts = { fast: number; medium: number; slow: number; dead: number };
 type PlanFacts = {
@@ -191,6 +192,8 @@ test.describe("uj1 plan overview", () => {
     await expect(medium).not.toHaveAttribute("aria-invalid", "true");
     await fast.press("Enter");
     await expect(main.getByText(outOfOrder, { exact: true })).toBeVisible();
+    // The sentence sits in a polite live region, so it is announced wherever the focus is.
+    await expect(main.locator('[aria-live="polite"]').getByText(outOfOrder, { exact: true })).toBeVisible();
     await expect(medium).toBeFocused();
     await expect(medium).toHaveAttribute("aria-invalid", "true");
     await expect(medium).toHaveAccessibleDescription(new RegExp(`${outOfOrder}$`));
@@ -279,6 +282,62 @@ test.describe("uj1 plan overview", () => {
     await expect(overview.getByRole("textbox")).toHaveCount(0);
     const parts = await getJson<{ parts: { movement_class: string }[] }>(request, `/api/plans/${plan.id}/parts`);
     expect(parts.parts.filter((part) => part.movement_class === "fast")).toHaveLength(44);
+  });
+
+  test("uj1 fr18 numbers typed in settings stay there and a toast says they were not saved", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createPlan(request, `Unsaved ${randomUUID().slice(0, 8)}`);
+    const before = await getJson<PlanFacts>(request, `/api/plans/${plan.id}`);
+    const settingsUrl = new RegExp(`/plans/${plan.id}/settings$`);
+
+    await page.goto(`/plans/${plan.id}/settings`);
+    const main = page.getByRole("main");
+    const fast = main.getByLabel(FAST_LABEL, { exact: true });
+    const save = main.getByRole("button", { name: "Save", exact: true });
+    const savedPlans = page.getByRole("link", { name: "Smart Warehouse Planner" });
+    const notSaved = toasts(page).getByText(NOT_SAVED, { exact: true });
+    const openSettings = toasts(page).getByRole("button", { name: "Open Settings", exact: true });
+    await expect(fast).toHaveValue("24");
+
+    // From here to Discard changes the form is dirty: the page is left only inside the app (a
+    // reload or `page.goto` would meet the browser's own "leave this page?" prompt).
+    await fast.fill("30");
+    await expect(save).not.toHaveAttribute("aria-disabled", "true");
+
+    // Leaving through a link in the shell: one toast says the numbers were not saved, and its
+    // action leads back to the form, where they still are.
+    await savedPlans.click();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(notSaved).toBeVisible();
+    await expect(notSaved).toHaveCount(1);
+    await openSettings.click();
+    await expect(page).toHaveURL(settingsUrl);
+    await expect(fast).toHaveValue("30");
+    await expect(main.getByText("30 or more picks", { exact: true })).toBeVisible();
+    await expect(main.getByText("6–29 picks", { exact: true })).toBeVisible();
+    await expect(save).not.toHaveAttribute("aria-disabled", "true");
+    await expect(notSaved).toHaveCount(0);
+
+    // Leaving with the browser's Back says it again.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(notSaved).toBeVisible();
+    await openSettings.click();
+    await expect(page).toHaveURL(settingsUrl);
+    await expect(fast).toHaveValue("30");
+    await expect(notSaved).toHaveCount(0);
+
+    // After Discard changes there is nothing unsaved: leaving says nothing.
+    await main.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(fast).toHaveValue("24");
+    await expect(save).toHaveAccessibleDescription("No changes to save.");
+    await savedPlans.click();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(page.getByRole("main").getByRole("heading", { name: "Saved plans", level: 1 })).toBeVisible();
+    await expect(notSaved).toHaveCount(0);
+    await expect(toasts(page).getByRole("button", { name: "Open Settings", exact: true })).toHaveCount(0);
+    // Nothing was ever saved.
+    expect(await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).toEqual(before);
   });
 
   test("uj1 fr18 a plan with a move shows the settings read-only until it is reset", async ({ page, request }) => {

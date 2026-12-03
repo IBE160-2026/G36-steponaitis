@@ -7,7 +7,7 @@ import { Button } from "@/components/common/button";
 import { ClassGlyph, type MovementClass } from "@/components/common/class-glyph";
 import { CONFIRM_BUTTON_ORDER } from "@/components/common/confirm-dialog";
 import { Icon, ICON_NAMES } from "@/components/common/icons";
-import { Input, InputError } from "@/components/common/input";
+import { Input, InputError, InputErrorSlot } from "@/components/common/input";
 import { toastDurationMs } from "@/components/common/toast";
 import { planStepHref } from "@/lib/view-state/urls";
 
@@ -140,6 +140,26 @@ describe("nfr10 input error is linked to its field", () => {
     expect(markup).toContain('aria-describedby="hint name-error"');
     expect(markup).toContain('id="name-error"');
     expect(markup).toContain('data-icon="warning"');
+  });
+
+  it("nfr10_error_slot_is_a_polite_live_region_that_is_always_in_the_page", () => {
+    // Without an error the region is there and empty, so a sentence put into it later is announced
+    // even when its field already has the focus. It takes no room (the margin cancels the gap).
+    const empty = html(<InputErrorSlot id="name-error" error={null} />);
+    expect(empty).toBe('<div aria-live="polite" class="empty:-mt-1" data-input-error-slot=""></div>');
+    for (const nothing of [undefined, "", false]) {
+      expect(html(<InputErrorSlot id="name-error" error={nothing} />)).toBe(empty);
+    }
+    expect(html(<InputErrorSlot id="name-error" gap={2} />)).toContain('class="empty:-mt-2"');
+    expect(empty).not.toMatch(/hidden|display|role=/);
+
+    // With an error it holds the InputError, under the id the field points at.
+    const filled = html(<InputErrorSlot id="name-error" error="Give the plan a name." />);
+    expect(filled).toMatch(/^<div aria-live="polite"[^>]*><p id="name-error"/);
+    expect(filled).toContain("Give the plan a name.");
+    expect(filled).toContain('data-icon="warning"');
+    // A field error is polite, never an alert (e2e/new-plan.spec.ts counts the alerts).
+    expect(filled).not.toContain('role="alert"');
   });
 
   it("is not invalid without an error", () => {

@@ -12,7 +12,7 @@ import { type FormEvent, type ReactNode, type Ref, useCallback, useId, useMemo, 
 import { Button } from "@/components/common/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { type CellContext, DataTable, type DataTableColumn } from "@/components/common/data-table";
-import { Input, InputError } from "@/components/common/input";
+import { Input, InputErrorSlot } from "@/components/common/input";
 import { showToast } from "@/components/common/toast";
 import { ApiError, internalError } from "@/lib/api/errors";
 import {
@@ -92,7 +92,7 @@ export function RuleFieldsInputs({
           errorId={errorId}
           onChange={(event) => onChange(name, event.currentTarget.value)}
         />
-        {errors[name] && errorId && <InputError id={errorId}>{errors[name]}</InputError>}
+        <InputErrorSlot id={`${id}-error`} error={errors[name]} />
       </div>
     );
   };

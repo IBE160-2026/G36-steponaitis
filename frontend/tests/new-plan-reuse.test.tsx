@@ -177,5 +177,8 @@ describe("fr2 reuse picker", () => {
     expect(markup).toContain('id="err"');
     expect(markup).toContain(CHOOSE_PLAN);
     expect(markup).not.toContain('aria-selected="true"');
+    // The sentence sits in the picker's live error slot, which is there (empty) without an error.
+    expect(markup).toMatch(/<div aria-live="polite"[^>]*><p id="err"/);
+    expect(picker()).toContain('<div aria-live="polite" class="empty:-mt-1" data-input-error-slot=""></div>');
   });
 });

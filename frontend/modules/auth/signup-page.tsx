@@ -2,16 +2,16 @@
 
 // Create account (Story 9.1, FR-39, UX-DR53): a 380px card with Username (and its hint), Password
 // with Show, Repeat password, a full-width primary submit and a link to Log in. The server checks
-// the fields on submit; each failing field shows its InputError and the first one gets focus. On
-// success the session is refreshed and the saved-plans list opens. With FEATURE_AUTH off the page
-// does not exist.
+// the fields on submit; each failing field shows its InputError (in its live error slot) and the
+// first one gets focus. On success the session is refreshed and the saved-plans list opens. With
+// FEATURE_AUTH off the page does not exist.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { notFound, useRouter } from "next/navigation";
 import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
-import { Input, InputError } from "@/components/common/input";
+import { Input, InputErrorSlot } from "@/components/common/input";
 import { SESSION_KEY, useSession } from "@/lib/api/session";
 import { LOGIN_HREF } from "@/lib/view-state/urls";
 
@@ -97,7 +97,7 @@ export function SignupCard({
           <p id={hintId} className="text-ink-secondary type-caption">
             {USERNAME_HINT}
           </p>
-          {errors.username && <InputError id={`${ids.username}-error`}>{errors.username}</InputError>}
+          <InputErrorSlot id={`${ids.username}-error`} error={errors.username} />
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={ids.password} className="type-body-strong text-ink">
@@ -114,7 +114,7 @@ export function SignupCard({
             errorId={errorId("password")}
             onChange={(event) => onChange("password", event.currentTarget.value)}
           />
-          {errors.password && <InputError id={`${ids.password}-error`}>{errors.password}</InputError>}
+          <InputErrorSlot id={`${ids.password}-error`} error={errors.password} />
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={ids.password_repeat} className="type-body-strong text-ink">
@@ -131,9 +131,7 @@ export function SignupCard({
             errorId={errorId("password_repeat")}
             onChange={(event) => onChange("password_repeat", event.currentTarget.value)}
           />
-          {errors.password_repeat && (
-            <InputError id={`${ids.password_repeat}-error`}>{errors.password_repeat}</InputError>
-          )}
+          <InputErrorSlot id={`${ids.password_repeat}-error`} error={errors.password_repeat} />
         </div>
         {formError && <AuthAlert message={formError} />}
         <Button

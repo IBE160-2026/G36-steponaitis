@@ -139,6 +139,10 @@ describe("fr39 create account card", () => {
     const errorId = describedBy[1];
     expect(markup).toContain(`<p id="${errorId}"`);
     expect(markup).toContain(TAKEN);
+    // Each of the three fields has its live error slot; two hold a sentence, Password's is empty.
+    expect(markup.match(/<div aria-live="polite"[^>]*data-input-error-slot=""/g)).toHaveLength(3);
+    expect(markup).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p id="${errorId}"`));
+    expect(markup.match(/<div aria-live="polite"[^>]*data-input-error-slot=""><\/div>/g)).toHaveLength(1);
 
     expect(inputTag(markup, "password")).not.toContain("aria-invalid");
     expect(inputTag(markup, "password_repeat")).toContain('aria-invalid="true"');

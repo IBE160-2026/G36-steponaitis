@@ -7,40 +7,55 @@
 // a run or a move (`settings_editable` is false in the plan summary, AD-3) the numbers are shown
 // read-only with the reason and Reset…, which asks the shared reset confirm. The period is never
 // edited. A change reaches this plan only; a new plan starts from the config file.
+//
+// Typed numbers that are not saved do not vanish silently: they are kept per plan outside the page
+// (./settings-draft), so they are still in the form when the planner comes back in the same tab;
+// while they differ from the plan's numbers the page is registered as unsaved (lib/unsaved), so the
+// shell toasts once the planner has left it, and the browser asks before a reload or close.
 
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
-import { Input, InputError } from "@/components/common/input";
+import { Input, InputErrorSlot } from "@/components/common/input";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { ResetPlanConfirm } from "@/components/common/reset-plan-confirm";
 import { periodText, SettingsList } from "@/components/common/settings-list";
 import { showToast } from "@/components/common/toast";
 import { type PlanSummary, usePlanSummary } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
-import { sendReset } from "@/lib/commands/reset";
 import {
   CLASS_LABELS,
   NO_RANGE,
+  OPEN_SETTINGS,
   PERIOD_TERM,
   RESET_ITEM,
   SETTINGS_DISCARD,
   SETTINGS_FIELD_LABELS,
   SETTINGS_LOCKED,
   SETTINGS_NO_CHANGES,
+  SETTINGS_NOT_SAVED,
   SETTINGS_NOTHING_TO_DISCARD,
   SETTINGS_SAVE,
   SETTINGS_THIS_PLAN_ONLY,
   type SettingsField,
 } from "@/lib/copy";
+import { askBeforeUnload, clearUnsaved, registerUnsaved } from "@/lib/unsaved";
+import { planSettingsHref } from "@/lib/view-state/urls";
 
+import {
+  discardSettingsDraft,
+  dropDraftWhenLocked,
+  resetFromSettings,
+  saveSettingsDraft,
+  typeSettingsDraft,
+  useSettingsDraft,
+} from "./settings-draft";
 import {
   checkSettings,
   firstErrorField,
   isUntouched,
   liveRanges,
   sameAsStored,
-  sendSettings,
   type SettingsErrors,
   type SettingsNotify,
   type SettingsRanges,
@@ -132,7 +147,7 @@ export function SettingsFormBody({
             {ranges[RANGE_OF[name]] ?? NO_RANGE}
           </span>
         </div>
-        {error && <InputError id={errorId}>{error}</InputError>}
+        <InputErrorSlot id={errorId} error={error} />
       </div>
     );
   }
@@ -245,7 +260,8 @@ export type SettingsEditorProps = {
 export function SettingsEditor({ planId, summary, notify = showToast }: SettingsEditorProps) {
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
   // null until the planner types: the inputs then show the plan's own numbers, also after a save.
-  const [draft, setDraft] = useState<SettingsValues | null>(null);
+  // Kept outside the page, so it is still here when the planner comes back to Settings.
+  const draft = useSettingsDraft(planId);
   const [checked, setChecked] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const fast = useRef<HTMLInputElement>(null);
@@ -269,10 +285,26 @@ export function SettingsEditor({ planId, summary, notify = showToast }: Settings
     focusWhenEditable.current = false;
     fast.current?.focus();
   }, [editable]);
+  // A plan whose settings are locked has no draft (someone ran or moved while numbers were typed).
+  useEffect(() => dropDraftWhenLocked(planId, editable), [planId, editable]);
 
   const values = draft ?? storedValues(summary.settings);
   const check = checkSettings(values);
   const saving = disabledReason !== undefined;
+  // Typed numbers that differ from the plan's: what would be lost by leaving without Save.
+  const dirty = editable && draft !== null && !sameAsStored(draft, summary.settings);
+
+  // While dirty the page is registered as unsaved; the shell toasts when its path is left. No
+  // cleanup on unmount: leaving is exactly when the entry must still be there. A save in flight is
+  // not "not saved": the command flow reports its outcome itself.
+  const path = planSettingsHref(planId);
+  const unsaved = dirty && !saving;
+  useEffect(() => {
+    if (unsaved) registerUnsaved({ path, message: SETTINGS_NOT_SAVED, actionLabel: OPEN_SETTINGS });
+    else clearUnsaved(path);
+  }, [unsaved, path]);
+  // The browser asks before a reload or close while the form is dirty, and stops once it is clean.
+  useEffect(() => (dirty ? askBeforeUnload(window) : undefined), [dirty]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -284,21 +316,20 @@ export function SettingsEditor({ planId, summary, notify = showToast }: Settings
       return;
     }
     if (sameAsStored(values, summary.settings)) return;
-    const result = await sendSettings(sendWithEvents, check.numbers, notify);
+    const result = await saveSettingsDraft(planId, sendWithEvents, check.numbers, notify);
     if (result.outcome !== "confirmed") return; // The typed numbers stay; the client said why.
-    setDraft(null);
     setChecked(false);
   }
 
   function discard() {
-    setDraft(null);
+    discardSettingsDraft(planId);
     setChecked(false);
   }
 
   async function reset() {
     focusWhenEditable.current = true;
-    discard();
-    const result = await sendReset(sendWithEvents, notify);
+    setChecked(false);
+    const result = await resetFromSettings(planId, sendWithEvents, notify);
     if (result.outcome !== "confirmed") focusWhenEditable.current = false;
   }
 
@@ -313,7 +344,7 @@ export function SettingsEditor({ planId, summary, notify = showToast }: Settings
           disabledReason ?? (isUntouched(values, summary.settings) ? SETTINGS_NOTHING_TO_DISCARD : undefined),
         saving,
         refs,
-        onChange: (field, value) => setDraft({ ...values, [field]: value }),
+        onChange: (field, value) => typeSettingsDraft(planId, { ...values, [field]: value }, summary.settings),
         onSubmit: (event) => void save(event),
         onDiscard: discard,
       }}

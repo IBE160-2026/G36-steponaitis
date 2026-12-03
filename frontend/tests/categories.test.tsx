@@ -169,6 +169,9 @@ describe("fr43 keyword rules tab", () => {
     expect(errorAt).toBeLessThan(markup.indexOf('id="add-category"'));
     expect(text(markup)).toContain("That keyword already has a rule.");
     expect(inputTag("add-category")).not.toContain("aria-invalid");
+    // Both fields have a live error slot: the keyword's holds the sentence, the category's is empty.
+    expect(markup).toMatch(/<div aria-live="polite"[^>]*><p id="add-keyword-error"/);
+    expect(markup.match(/<div aria-live="polite"[^>]*data-input-error-slot=""><\/div>/g)).toHaveLength(1);
   });
 
   it("fr43_field_errors_keep_the_first_message_per_field", () => {

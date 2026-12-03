@@ -217,6 +217,10 @@ describe("nfr10 import error markup", () => {
     const describedBy = /<input[^>]*aria-describedby="([^"]+)"/.exec(markup)?.[1];
     expect(markup).toContain(`id="${describedBy}"`);
     expect(markup).toContain("Choose the Transactions file.");
+    // The sentence sits in the tile's live error slot, which is there (empty) without an error too.
+    expect(markup).toMatch(new RegExp(`<div aria-live="polite"[^>]*><p id="${describedBy}"`));
+    const clean = html(<FileTile role="transactions" file={null} />);
+    expect(clean).toContain('<div aria-live="polite" class="empty:-mt-2" data-input-error-slot=""></div>');
   });
 });
 

@@ -13,7 +13,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
 import { Icon } from "@/components/common/icons";
-import { Input, InputError } from "@/components/common/input";
+import { Input, InputErrorSlot } from "@/components/common/input";
 import { Listbox } from "@/components/common/listbox";
 import { showToast } from "@/components/common/toast";
 import { ApiError, internalError } from "@/lib/api/errors";
@@ -108,7 +108,7 @@ export function ReusePicker({ plans, loadError, chosenPlanId, error, errorId, di
     <div className="flex max-w-[640px] flex-col gap-1">
       <span className="type-body-strong text-ink">{SAVED_PLANS_TITLE}</span>
       {body}
-      {error && <InputError id={errorId}>{error}</InputError>}
+      <InputErrorSlot id={errorId} error={error} />
     </div>
   );
 }
@@ -292,7 +292,7 @@ export function NewPlanPage({ from }: { from?: string } = {}) {
               setErrors((current) => (current.name ? { ...current, name: null } : current));
             }}
           />
-          {errors.name && <InputError id={nameErrorId}>{errors.name}</InputError>}
+          <InputErrorSlot id={nameErrorId} error={errors.name} />
         </div>
 
         {mode === "files" ? (
