@@ -1,0 +1,48 @@
+# Klassegrenser og plukkgruppe-minimum kan endres i Settings
+
+## 2026-12-03 kl. 19:02 — Justas
+
+### Oppgave
+Justas ba om at antall plukk som avgjør hvilken gruppe en del hører til, skal kunne endres i Settings: for fast-moving, medium-moving, slow-moving og for plukkgrupper. Til nå sto tallene skrivebeskyttet på siden og kunne bare endres i `backend/settings/analysis.toml` før en plan ble opprettet (FR-18).
+
+### Plan
+- Bygget med `bmad-build`. Spec: [spec-adjust-class-limits-in-settings.md](../../.docs/implementation-artifacts/spec-adjust-class-limits-in-settings.md) (status `done`).
+- To spørsmål ble stilt før specen ble godkjent, og Justas svarte:
+  - **Eksisterende arbeid:** «Only before any work». Tallene kan bare lagres mens planen ikke har noen kjøring og ingen flytt.
+  - **Rekkevidde:** «This plan only». Bare den åpne planen endres. Nye planer starter fortsatt fra `analysis.toml`.
+- Justas godkjente hele specen (ca. 1 900 tokens, over målet på 1 600) med «Approve and continue».
+- En byggeagent implementerte specen. Deretter leste tre uavhengige reviewere diffen, og funnene ble vurdert ett for ett (tabellen står i specen under «Review Triage Log»).
+
+Valg jeg (Claude) tok uten å spørre:
+- Den låste siden har en **Reset…**-knapp med den vanlige reset-bekreftelsen, slik at planleggeren slipper å lete etter Reset i Recommendations-menyen. Dette sto i oppsummeringen Justas godkjente.
+- Tallene må være hele tall fra 1 til 1 000 000, med fast > medium > slow.
+- Feltene er tekstfelt med talltastatur, ikke `type="number"`, slik at siden selv kan forklare alt som er skrevet feil («2.5», «abc»).
+- Perioden (måneder) kan ikke endres i appen. Den ble ikke nevnt i oppgaven.
+
+### Resultat
+Committet lokalt som `9fc5cf8` («feat(settings): Change the class limits and the pick-group minimum per plan»). Ikke pushet.
+
+- **Settings-siden:** fire tallfelt (laveste antall plukk for Fast-moving, Medium-moving og Slow-moving, og laveste antall felles jobber for Pick group), hvert med området ved siden av («30 or more picks», «6–29 picks»), som følger det som skrives. Dead stock og perioden er tekst. Knappene **Save** og **Discard changes**. Feil vises som en setning under feltet etter et avvist Save.
+- **Lagring:** én kommando `set_analysis_settings`. Serveren regner ut klassene og plukkgruppene på nytt fra planens import og lagrer innstillingene og analysen i samme oppdatering. Alle visninger følger. Toasten sier hva som endret seg: «Settings saved. 36 parts changed movement class. The plan has 127 pick groups.»
+- **Låst plan:** har planen en kjøring eller et flytt (også flytt som opphever hverandre), viser siden tallene skrivebeskyttet med setningen «The settings can be changed only before the first run or move. Reset the plan to change them.» og **Reset…**. Etter Reset, eller når alle flytt er angret på en plan uten kjøring, kan tallene endres igjen. Serveren avviser kommandoen med 409 uansett hva siden viser. Best-location-merker og keep-merker låser ikke.
+- **Bare denne planen:** siden sier «Changes apply to this plan only. A new plan starts with the values in the config file.» En annen plan på samme import beholder sine tall.
+- **Oversikten** viser fortsatt innstillingene skrivebeskyttet, med lenke til Settings.
+- **Backend:** ny modul `backend/swp/domain/analyze.py` (én felles utregning av analysen for ny plan og for kommandoen), `has_work` i `domain/planning.py`, `settings_editable` i plansammendraget. Analysen leses nå under skrivelåsen for hver kommando (`store/plans.py`, `app/commands.py`). Ingen databasemigrering og ingen ny form på lagret JSON.
+- **Frontend:** `frontend/modules/settings/settings-form.ts` (ny) og `settings-page.tsx`. Reset-bekreftelsen er flyttet til `frontend/components/common/reset-plan-confirm.tsx` og brukes både av Settings og Recommendations.
+- **Dokumenter:** PRD (FR-2, FR-10, FR-18, A-13, §10), EXPERIENCE.md (Settings-raden og Saving-raden), DESIGN.md, arkitektur-spinen (AD-3, AD-4, AD-6), de tre `.memlog.md`-filene og toppteksten i `analysis.toml`. Verdiene i `analysis.toml` er urørt.
+
+Verifisert av meg i denne økten:
+- `npm run lint:py`, `ruff format --check`, `npm run lint:imports` (5 kontrakter holdt), `npm run lint`, `npm run typecheck`: rene.
+- `npm test`: 1470 backend-tester bestått (2 hoppet over, bare SQLite) og 912 frontend-tester bestått.
+- `npm run trace`: bestått, FR-18 har 91 tester.
+- `npm run e2e` kjørt to ganger (etter byggingen og etter review-rettelsene): 672 bestått i chromium, firefox, msedge og webkit, 0 feilet, 0 ustabile, 0 hoppet over. De to nye testene (`uj1 fr18 …`) besto i alle fire.
+- Målt på eksempeldataene med lavest mulige grenser (3/2/1 og plukkgruppe-minimum 1): én handling pluss alle visninger tok 0,50 s (grense 1 s), og plukkgruppe-visningen var 1,69 MB (grense 4 MB).
+
+Review: 18 funn. 8 ble rettet (to testhull i e2e, den dupliserte reset-bekreftelsen, et manglende typenavn og fire dokumentrettelser), 1 ble utsatt (se åpne punkter), 9 ble avvist med begrunnelse i specen.
+
+Ikke endret: eldre planleggingstekst som fortsatt beskriver Settings som skrivebeskyttet (`epics.md` UX-DR22 og Story 1.9) og de to mockupene (`components-sheet.svg`, `features-menu.svg`). Mockupene viser det som nå er den låste tilstanden.
+
+### Åpne punkter
+- Testene mot Postgres er ikke kjørt for denne endringen (lokalt kjøres SQLite). De kjøres først i CI etter push; se etter at CI blir grønn.
+- Tall som er skrevet i Settings, men ikke lagret, forsvinner uten varsel når planleggeren forlater siden. Avgjør om siden skal varsle.
+- En feilmelding under et felt som allerede har fokus, blir ikke lest opp av skjermleser, fordi den felles `InputError` ikke er et live-område. Gjelder også signup, New Plan, keyword rules og Manual move. Ført i `deferred-work.md`.
