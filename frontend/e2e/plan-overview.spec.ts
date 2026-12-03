@@ -340,6 +340,56 @@ test.describe("uj1 plan overview", () => {
     expect(await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).toEqual(before);
   });
 
+  test("uj1 fr18 the browser asks before numbers typed in settings are thrown away", async ({ context, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createPlan(request, `Unload ${randomUUID().slice(0, 8)}`);
+    // A page of its own: the test closes it, as a planner closes a tab.
+    const tab = await context.newPage();
+    const asked: string[] = [];
+    tab.on("dialog", (dialog) => {
+      asked.push(dialog.type());
+      // "Stay on the page": the tab stays open with what was typed.
+      void dialog.dismiss();
+    });
+
+    await tab.goto(`/plans/${plan.id}/settings`);
+    const main = tab.getByRole("main");
+    const fast = main.getByLabel(FAST_LABEL, { exact: true });
+    await expect(fast).toHaveValue("24");
+    // Real keystrokes: a browser asks only on a page the user has worked in.
+    await fast.click();
+    await fast.press("ControlOrMeta+a");
+    await tab.keyboard.type("30");
+    await expect(fast).toHaveValue("30");
+    await expect(main.getByText("30 or more picks", { exact: true })).toBeVisible();
+
+    // Closing the tab with unsaved numbers: the browser asks, and staying keeps them.
+    await tab.close({ runBeforeUnload: true });
+    await expect.poll(() => asked).toEqual(["beforeunload"]);
+    expect(tab.isClosed()).toBe(false);
+    await expect(fast).toHaveValue("30");
+
+    // After Discard changes there is nothing to lose: closing asks nothing.
+    await main.getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(fast).toHaveValue("24");
+    await tab.close({ runBeforeUnload: true });
+    if (tab.context().browser()?.browserType().name() === "webkit") {
+      // Playwright's WebKit leaves a tab open after this kind of close even on a page that never
+      // asks (seen on a page where nothing was typed), so "closed" proves nothing there. Type
+      // again and close again instead: exactly one more question means the close in between
+      // asked nothing.
+      await fast.click();
+      await fast.press("ControlOrMeta+a");
+      await tab.keyboard.type("31");
+      await expect(fast).toHaveValue("31");
+      await tab.close({ runBeforeUnload: true });
+      await expect.poll(() => asked).toEqual(["beforeunload", "beforeunload"]);
+    } else {
+      await expect.poll(() => tab.isClosed()).toBe(true);
+      expect(asked).toEqual(["beforeunload"]);
+    }
+  });
+
   test("uj1 fr18 a plan with a move shows the settings read-only until it is reset", async ({ page, request }) => {
     test.setTimeout(90_000);
     const plan = await createPlan(request, `Locked ${randomUUID().slice(0, 8)}`);

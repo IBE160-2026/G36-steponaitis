@@ -96,7 +96,10 @@ jobs:
   e2e:
     name: End-to-end (Playwright, Chromium)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The tests take about 13 minutes. `playwright install --with-deps` normally takes 1 to 2, but
+    # its apt packages come from the runner's Ubuntu mirror, which took 12 minutes on 2026-12-03
+    # (run 47181317027): the old limit of 20 then cancelled a job in which no test had failed.
+    timeout-minutes: 35
     env:
       CI: "true"
     steps:
