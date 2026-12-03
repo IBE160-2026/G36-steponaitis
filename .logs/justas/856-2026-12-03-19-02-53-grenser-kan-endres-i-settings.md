@@ -46,3 +46,35 @@ Ikke endret: eldre planleggingstekst som fortsatt beskriver Settings som skriveb
 - Testene mot Postgres er ikke kjørt for denne endringen (lokalt kjøres SQLite). De kjøres først i CI etter push; se etter at CI blir grønn.
 - Tall som er skrevet i Settings, men ikke lagret, forsvinner uten varsel når planleggeren forlater siden. Avgjør om siden skal varsle.
 - En feilmelding under et felt som allerede har fokus, blir ikke lest opp av skjermleser, fordi den felles `InputError` ikke er et live-område. Gjelder også signup, New Plan, keyword rules og Manual move. Ført i `deferred-work.md`.
+
+## 2026-12-03 kl. 20:41 — Justas
+
+### Oppgave
+Justas skrev «push, fix last 3 issues»: push arbeidet, og løs de tre åpne punktene fra økten over (Postgres-testene i CI, tall som forsvinner uten varsel i Settings, og feilmeldinger som ikke leses opp av skjermleser).
+
+### Plan
+- Pushe og følge CI til den er grønn (punkt 1).
+- Punkt 2 og 3 ble gjort direkte, uten ny spec: samme byggeagent som kjente Settings-koden fikk en skriftlig bestilling, og jeg leste diffen og kjørte portene selv.
+- Valg jeg (Claude) tok for punkt 2: en toast etter at siden er forlatt, ikke en sperrende dialog. Next.js kan ikke stoppe all navigasjon (launcher, nettleserens Tilbake), mens en toast som følger URL-en dekker alle veier. Justas bekreftet: «toast is fine».
+
+### Resultat
+Committet som `e17bcb2` («fix(settings): Keep unsaved numbers and say so after leaving; announce field errors») og pushet til `origin/main`. Første push i økten var `0a782bc..8f916a5` (funksjonen `9fc5cf8` og loggen).
+
+- **Punkt 1, Postgres i CI:** CI-kjøring 47174527534 på `8f916a5` ble grønn i alle fire jobber, også «tests/app on Postgres 17».
+- **Punkt 2, tall som ikke er lagret:**
+  - Tallene som er skrevet, blir stående i skjemaet når planleggeren kommer tilbake til Settings i samme fane. De ligger per plan i minnet (`frontend/modules/settings/settings-draft.ts`) og fjernes ved lagring, Discard changes, Reset fra siden og når planen har fått en kjøring eller et flytt.
+  - Forlates siden med slike tall, kommer én toast: «The settings were not saved. The numbers you typed are still on the Settings page.» med handlingen «Open Settings». Den følger URL-en, så den kommer ved lenker, launcheren og nettleserens Tilbake og Frem. Nytt felles register `frontend/lib/unsaved/` og `components/common/app-shell/unsaved-notice.tsx`.
+  - Ved reload eller lukking spør nettleseren først (`beforeunload`), så lenge skjemaet har ulagrede tall.
+- **Punkt 3, feilmeldinger for skjermleser:** ny felles `InputErrorSlot` i `frontend/components/common/input.tsx`: et `aria-live="polite"`-område som alltid står under feltet og er tomt uten feil. Brukes i Settings, Create account, New Plan (plannavn, lagrede planer, filfliser) og keyword rules. Manual move hadde allerede sitt eget område og er urørt (påstanden i forrige logg om at den også var rammet, var feil). `InputError` har fortsatt ikke `role="alert"`.
+- **Dokumenter:** EXPERIENCE.md (Settings-raden, Input-raden, skjermleserpunktet), UX-`.memlog.md`, og `deferred-work.md` der funnet nå står som løst.
+
+Verifisert av meg:
+- `npm run lint`, `npm run typecheck`: rene. Vitest: 933 bestått. `npm run trace`: bestått. Ingen backend-fil er endret siden forrige fulle backend-kjøring.
+- `npm run e2e`: 676 bestått i chromium, firefox, msedge og webkit, 0 feilet, 0 ustabile, 0 hoppet over. Den nye testen `uj1 fr18 numbers typed in settings stay there and a toast says they were not saved` besto i alle fire, også steget med nettleserens Tilbake.
+- CI-kjøring 47181317027 på `e17bcb2`: grønn i alle fire jobber etter ett nytt forsøk. Første forsøk på e2e-jobben ble avbrutt av tidsgrensen på 20 minutter. Ingen test feilet: installasjonen av Playwright-nettleseren tok 12 minutter på CI-maskinen, og 167 av 169 tester hadde bestått da jobben ble stoppet. Jeg startet den avbrutte jobben på nytt, og den besto på 13 minutter.
+
+Kjent: tallene ligger i minnet per fane, så de overlever også Log out og Log in i samme fane.
+
+### Åpne punkter
+- Ikke sjekket av et menneske: at en skjermleser faktisk leser opp feilmeldingen under et felt som har fokus, og at nettleseren spør ved reload eller lukking med ulagrede tall i Settings. Bare markeringen og lytteren er testet.
+- E2E-jobben i CI har liten margin mot tidsgrensen på 20 minutter: testene tok 13 minutter, og ett forsøk ble avbrutt da nettleserinstallasjonen var treg. Vurder å heve grensen eller mellomlagre nettleseren.
