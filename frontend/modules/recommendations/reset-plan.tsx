@@ -1,17 +1,17 @@
 "use client";
 
 // Reset… (Story 7.4, FR-35, UX-DR38, UX-DR16): the Recommendations header's "⋯" menu holds one
-// item, Reset…, which asks the shared destructive confirm (Cancel first with the focus) with the
-// server's effective move count (AD-3). Cancel, `Esc` and a confirm return focus to "⋯". The page
-// sends the command (lib/commands/reset) and resets its own selection.
+// item, Reset…, which asks the shared Reset plan confirm (components/common/reset-plan-confirm) with
+// the server's effective move count (AD-3). Cancel, `Esc` and a confirm return focus to "⋯". The
+// page sends the command (lib/commands/reset) and resets its own selection.
 
 import { DropdownMenu } from "radix-ui";
 import { type RefObject, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/common/menu-styles";
-import { MORE_ACTIONS, RESET_CONFIRM, RESET_ITEM, RESET_TITLE, resetQuestion } from "@/lib/copy";
+import { ResetPlanConfirm } from "@/components/common/reset-plan-confirm";
+import { MORE_ACTIONS, RESET_ITEM } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 export type ResetPlanMenuProps = {
@@ -59,13 +59,10 @@ export function ResetPlanMenuView({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      <ConfirmDialog
+      <ResetPlanConfirm
         open={dialogOpen}
         onOpenChange={onDialogOpenChange}
-        title={RESET_TITLE}
-        description={resetQuestion(moveCount)}
-        confirmLabel={RESET_CONFIRM}
-        destructive
+        moveCount={moveCount}
         onConfirm={onConfirm}
         onCloseAutoFocus={(event) => {
           // The menu closed before the dialog opened, so radix would not return focus to "⋯".

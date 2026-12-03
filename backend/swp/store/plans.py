@@ -205,11 +205,14 @@ def get_plan(plan_id: uuid.UUID) -> StoredPlan | None:
 
 @dataclass(frozen=True)
 class LockedPlan:
-    """The plan columns read under the write lock: only what a command changes (AD-6)."""
+    """The plan columns read under the write lock: what a command changes (AD-6). The
+    analysis is among them: `set_analysis_settings` saves a new one with the state (FR-18),
+    so a command reads the analysis of the version it saves on."""
 
     id: uuid.UUID
     version: int
     state: PlanState
+    analysis: Analysis
     last_edited_by: str
     last_edited_at: datetime
 
@@ -218,23 +221,15 @@ class PlanBusy(Exception):
     """The database is busy: another writer holds the lock (SQLite busy/locked, pg 55P03)."""
 
 
-@dataclass(frozen=True)
-class PlanInputs:
-    """The plan's import and analysis, upcast and validated: what a command reads besides
-    the state."""
+def get_plan_data(plan_id: uuid.UUID) -> ImportData | None:
+    """The import data of the plan, upcast and validated; None if there is no such plan.
 
-    data: ImportData
-    analysis: Analysis
-
-
-def get_plan_inputs(plan_id: uuid.UUID) -> PlanInputs | None:
-    """The import and analysis of the plan; None if there is no such plan.
-
-    An import never changes, a plan never changes its `import_id` and its analysis is
-    written once at creation, so these may be read before the plan is locked.
+    An import never changes and a plan never changes its `import_id`, so this may be read
+    before the plan is locked. The analysis can change (FR-18): it is read under the lock,
+    in `plan_for_update`.
     """
     query = (
-        select(ImportRow.data, PlanRow.analysis)
+        select(ImportRow.data)
         .join(PlanRow, PlanRow.import_id == ImportRow.id)
         .where(PlanRow.id == plan_id)
     )
@@ -242,10 +237,7 @@ def get_plan_inputs(plan_id: uuid.UUID) -> PlanInputs | None:
         row = session.execute(query).one_or_none()
     if row is None:
         return None
-    return PlanInputs(
-        data=ImportData.model_validate(upcast("data", row.data)),
-        analysis=Analysis.model_validate(upcast("analysis", row.analysis)),
-    )
+    return ImportData.model_validate(upcast("data", row.data))
 
 
 class PlanWriter:
@@ -256,18 +248,30 @@ class PlanWriter:
         self.plan = plan
 
     def save_state(
-        self, state: PlanState, *, last_edited_by: str, last_edited_at: datetime
+        self,
+        state: PlanState,
+        *,
+        last_edited_by: str,
+        last_edited_at: datetime,
+        analysis: Analysis | None = None,
     ) -> bool:
-        """Save `state` and bump the version if it is still the version read; True if saved."""
+        """Save `state` and bump the version if it is still the version read; True if saved.
+
+        With `analysis`, the plan's analysis is replaced in the same conditional update, so
+        the settings, the analysis and the version change together or not at all (FR-18).
+        """
+        values: dict[str, object] = {
+            "state": state.model_dump(mode="json"),
+            "version": PlanRow.version + 1,
+            "last_edited_by": last_edited_by,
+            "last_edited_at": last_edited_at,
+        }
+        if analysis is not None:
+            values["analysis"] = analysis.model_dump(mode="json")
         result = self._session.execute(
             update(PlanRow)
             .where(PlanRow.id == self.plan.id, PlanRow.version == self.plan.version)
-            .values(
-                state=state.model_dump(mode="json"),
-                version=PlanRow.version + 1,
-                last_edited_by=last_edited_by,
-                last_edited_at=last_edited_at,
-            )
+            .values(values)
             .execution_options(synchronize_session=False)
         )
         return result.rowcount == 1
@@ -275,8 +279,9 @@ class PlanWriter:
 
 @contextmanager
 def plan_for_update(plan_id: uuid.UUID) -> Iterator[PlanWriter | None]:
-    """The plan's id, version, state and last edit locked for a read-modify-write in one
-    transaction; None if there is no such plan. Raise PlanBusy when the lock cannot be taken.
+    """The plan's id, version, state, analysis and last edit locked for a read-modify-write
+    in one transaction; None if there is no such plan. Raise PlanBusy when the lock cannot be
+    taken.
 
     The transaction commits when the block ends and rolls back if it raises.
     """
@@ -285,6 +290,7 @@ def plan_for_update(plan_id: uuid.UUID) -> Iterator[PlanWriter | None]:
             PlanRow.id,
             PlanRow.version,
             PlanRow.state,
+            PlanRow.analysis,
             PlanRow.last_edited_by,
             PlanRow.last_edited_at,
         )
@@ -306,6 +312,7 @@ def plan_for_update(plan_id: uuid.UUID) -> Iterator[PlanWriter | None]:
             id=row.id,
             version=row.version,
             state=PlanState.model_validate(upcast("state", row.state)),
+            analysis=Analysis.model_validate(upcast("analysis", row.analysis)),
             last_edited_by=row.last_edited_by,
             last_edited_at=row.last_edited_at,
         )

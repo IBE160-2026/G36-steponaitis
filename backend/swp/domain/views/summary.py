@@ -19,6 +19,7 @@ from swp.domain.planning import (
     UndoPreview,
     best_counts,
     current_round,
+    has_work,
     latest_run,
     open_recommendations,
     undo_preview,
@@ -72,6 +73,9 @@ class PlanSummary(BaseModel):
     version: int
     current_round: int
     settings: AnalysisSettings
+    settings_editable: bool
+    """False once the plan has a run or a step: the settings are then locked until Reset, or
+    until every move is undone on a plan without a run (FR-18)."""
     period_start: date
     period_end: date
     class_counts: ClassCounts
@@ -160,6 +164,7 @@ def build_summary(
         version=version,
         current_round=current_round(state),
         settings=analysis.settings,
+        settings_editable=not has_work(state),
         period_start=analysis.period_start,
         period_end=analysis.period_end,
         class_counts=class_counts(analysis),

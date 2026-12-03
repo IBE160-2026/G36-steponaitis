@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from swp.domain.analysis import Analysis, AnalysisSettings, MovementClass, build_analysis
+from swp.domain.analyze import analyze
 from swp.domain.apply import apply
-from swp.domain.classify import classify_parts
 from swp.domain.commands import (
     Applied,
     ApplyAll,
@@ -26,7 +26,6 @@ from swp.domain.commands import (
 )
 from swp.domain.import_ import Cell, FileRole, RawSheet, check_file, check_import, normalize_import
 from swp.domain.import_data import ImportData, NormalizedImport
-from swp.domain.pick_groups import find_pick_groups
 from swp.domain.recommendations import revalidate
 from swp.domain.state import AisleMark, PlanState, Run
 
@@ -78,14 +77,7 @@ def empty_analysis() -> Analysis:
 
 def answer_key_analysis() -> Analysis:
     """The answer-key analysis: classes and pick groups as the plan stores them."""
-    data = answer_key_import().data
-    base = empty_analysis()
-    return base.model_copy(
-        update={
-            "parts": classify_parts(data, base),
-            "pick_groups": find_pick_groups(data, base),
-        }
-    )
+    return analyze(answer_key_import().data, empty_analysis())
 
 
 # Answer-key step helpers (retro items 37 and epic-5 #43): every command goes through
@@ -96,12 +88,17 @@ RunOutcome = tuple[list[tuple[int, str, str, str, str]], list[tuple[str, str]]]
 
 def command(state: PlanState, cmd: Command, data: ImportData, analysis: Analysis) -> Applied:
     """`cmd` applied to `state`, then `revalidate` on the result, with the combined events
-    (the write path of `app/commands.py`; a no-op is not revalidated)."""
+    (the write path of `app/commands.py`; a no-op is not revalidated). A changed analysis
+    (`set_analysis_settings`) is what `revalidate` reads and is carried in the result."""
     applied = apply(state, cmd, CTX, data, analysis)
     if not applied.events:
         return applied
-    revalidated = revalidate(data, analysis, applied.state)
-    return Applied(state=revalidated.state, events=[*applied.events, *revalidated.events])
+    revalidated = revalidate(data, applied.analysis or analysis, applied.state)
+    return Applied(
+        state=revalidated.state,
+        events=[*applied.events, *revalidated.events],
+        analysis=applied.analysis,
+    )
 
 
 def run_command(

@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
 from swp.api.app import create_app
+from swp.app import plans
 from swp.domain.commands import Event
-from swp.store.plans import get_plan_inputs
 from tests.app.test_apply_command import _command, _state
 from tests.app.test_create_plan import SAME_ORIGIN, _multipart
 from tests.app.test_import_readers import _data_files
@@ -51,9 +51,8 @@ def _answer_key_marked(client: TestClient) -> str:
 def test_ad6_answer_key_scenario_over_http(empty_tables: str) -> None:
     with TestClient(create_app()) as client:
         plan_id = _answer_key_marked(client)
-        inputs = get_plan_inputs(uuid.UUID(plan_id))
-        assert inputs is not None
-        played = scenario(inputs.data, inputs.analysis)
+        before = plans.require(uuid.UUID(plan_id))
+        played = scenario(before.imported.data, before.analysis)
         assert len(played) == 20
 
         version = 2
@@ -75,7 +74,7 @@ def test_ad6_answer_key_scenario_over_http(empty_tables: str) -> None:
         steps_after = len(_state(plan_id).steps)
         summary_version = client.get(f"/api/plans/{plan_id}").json()["version"]
 
-        after = get_plan_inputs(uuid.UUID(plan_id))
+        after = plans.require(uuid.UUID(plan_id))
         total = client.get(f"/api/plans/{plan_id}/before-after").json()["total"]
         move_list = client.get(f"/api/plans/{plan_id}/move-list").json()
 
@@ -83,8 +82,8 @@ def test_ad6_answer_key_scenario_over_http(empty_tables: str) -> None:
     assert repeated.json() == last
     assert summary_version == version == 22
     assert steps_after == steps_before == len(played[-1].applied.state.steps)
-    assert after == inputs
-    assert inputs.data == answer_key_import().data  # the import as uploaded (FR-36)
+    assert (after.imported.data, after.analysis) == (before.imported.data, before.analysis)
+    assert before.imported.data == answer_key_import().data  # the import as uploaded (FR-36)
     domain = played[-1].applied.state
     assert stored.steps == domain.steps
     assert stored.best_marks == domain.best_marks

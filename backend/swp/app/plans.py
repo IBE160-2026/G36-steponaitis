@@ -10,10 +10,9 @@ from pydantic import AwareDatetime, BaseModel
 from swp.app.limits import ensure_plan_room as ensure_plan_room  # the demo plan limit (AD-18)
 from swp.config import BACKEND_DIR
 from swp.domain.analysis import Analysis, AnalysisSettings, build_analysis
-from swp.domain.classify import classify_parts
+from swp.domain.analyze import analyze
 from swp.domain.errors import DomainError
 from swp.domain.import_data import ImportData, NormalizedImport
-from swp.domain.pick_groups import find_pick_groups
 from swp.domain.planning import replay
 from swp.domain.state import PlanState
 from swp.domain.views.summary import PlanSummary, build_summary
@@ -40,7 +39,8 @@ class CreatedPlan(BaseModel):
 
 
 def load_analysis_settings(path: Path = ANALYSIS_SETTINGS_PATH) -> AnalysisSettings:
-    """The analysis settings from `backend/settings/analysis.toml` (FR-18)."""
+    """The analysis settings a new plan starts from: `backend/settings/analysis.toml`
+    (FR-18). A plan's own settings are changed with `set_analysis_settings`, never here."""
     with path.open("rb") as file:
         return AnalysisSettings.model_validate(tomllib.load(file))
 
@@ -65,8 +65,8 @@ def create(
 ) -> StoredPlan:
     """Create and store a plan with its import in one transaction.
 
-    The picks and class of every part and every pick group are computed once here and
-    stored (AD-4).
+    The picks and class of every part and every pick group are computed here and stored
+    (AD-4); `set_analysis_settings` computes them again through the same `analyze` (FR-18).
     """
     name = plan_name(name)
     analysis = _analysis(imported.data, imported.data_as_of, settings)
@@ -88,9 +88,10 @@ def create_from_import(
 ) -> StoredPlan:
     """Create and store a new plan on an existing import (FR-2).
 
-    The analysis is recomputed with the current settings; no other plan's analysis or state
-    is read. The import never changes (AD-4), so the analysis is computed from a plain read;
-    only the insert runs under the import row lock, which re-checks that the import exists.
+    The analysis is computed with the current `analysis.toml`; no other plan's analysis,
+    settings or state is read. The import never changes (AD-4), so the analysis is computed
+    from a plain read; only the insert runs under the import row lock, which re-checks that
+    the import exists.
     """
     name = plan_name(name)
     stored_import = store.get_import(import_id)
@@ -116,15 +117,10 @@ def parse_import_id(raw: str) -> uuid.UUID:
 
 
 def _analysis(data: ImportData, data_as_of: date, settings: AnalysisSettings | None) -> Analysis:
-    """The picks and class of every part and every pick group, computed once (AD-4, FR-18)."""
+    """The analysis of a new plan: the picks and class of every part and every pick group,
+    from the settings in `analysis.toml` unless `settings` is given (AD-4, FR-18)."""
     settings = settings if settings is not None else load_analysis_settings()
-    analysis = build_analysis(data_as_of, settings)
-    return analysis.model_copy(
-        update={
-            "parts": classify_parts(data, analysis),
-            "pick_groups": find_pick_groups(data, analysis),
-        }
-    )
+    return analyze(data, build_analysis(data_as_of, settings))
 
 
 def _new_plan(

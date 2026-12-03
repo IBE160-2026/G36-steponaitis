@@ -366,6 +366,12 @@ def current_round(state: PlanState) -> int:
     return max((run.round for run in state.runs), default=0)
 
 
+def has_work(state: PlanState) -> bool:
+    """True when the plan has a run or a step, also steps that cancel out. The analysis
+    settings can be changed only while this is false (FR-18): the one place that rule is."""
+    return bool(state.runs or state.steps)
+
+
 def latest_run(state: PlanState) -> Run | None:
     """The run with the highest round, or None before the first run."""
     return max(state.runs, key=lambda run: run.round, default=None)

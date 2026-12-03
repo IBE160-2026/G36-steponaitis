@@ -6,6 +6,7 @@
 
 import type {
   AisleCounts,
+  AnalysisSettings,
   AppliedInfo,
   ApplyAllDoneEvent,
   BestMark,
@@ -21,6 +22,7 @@ import type {
   RecommendationReason,
   RecommendationRow,
   RunMeta,
+  SettingsChangedEvent,
   StepUndoneEvent,
   UndoPreview,
   WallMove,
@@ -1435,4 +1437,56 @@ export function labelsHeading(aisle: string, type: LabelType = "location"): stri
 /** "123 labels" (singular "1 label"). */
 export function labelsCountLine(count: number): string {
   return plural(count, "label", "labels");
+}
+
+// Settings (FR-18, decided 2026-12-03): the class limits and the pick-group minimum are changed on
+// the plan's Settings page while the plan has no run and no move; the period is not. The two order
+// sentences are the server's (`validation_failed`), word for word, so the page and the server say
+// the same thing.
+
+/** The terms of the two settings that are not a movement class. */
+export const PERIOD_TERM = "Period";
+export const PICK_GROUP_TERM = "Pick group";
+
+/** The four numbers the planner can change, by their field in the plan's settings. */
+export type SettingsField = Exclude<keyof AnalysisSettings, "period_months">;
+
+/** The visible label of each number input. */
+export const SETTINGS_FIELD_LABELS: Record<SettingsField, string> = {
+  fast_min_picks: `${CLASS_LABELS.fast}: lowest number of picks`,
+  medium_min_picks: `${CLASS_LABELS.medium}: lowest number of picks`,
+  slow_min_picks: `${CLASS_LABELS.slow}: lowest number of picks`,
+  pick_group_min_shared_jobs: `${PICK_GROUP_TERM}: lowest number of shared jobs`,
+};
+
+/** The highest number a setting can be given. */
+export const SETTING_MAX = 1_000_000;
+/** Under a field that is empty, not a whole number, below 1 or above the highest number. */
+export const SETTING_NOT_IN_RANGE = `Enter a whole number from 1 to ${formatNumber(SETTING_MAX)}.`;
+export const MEDIUM_NOT_BELOW_FAST = "The medium-moving limit must be lower than the fast-moving limit.";
+export const SLOW_NOT_BELOW_MEDIUM = "The slow-moving limit must be lower than the medium-moving limit.";
+/** Shown in place of a range while the numbers typed do not give one. */
+export const NO_RANGE = "—";
+
+export const SETTINGS_SAVE = "Save";
+export const SETTINGS_DISCARD = "Discard changes";
+/** Why Save is disabled while the numbers are the plan's own. */
+export const SETTINGS_NO_CHANGES = "No changes to save.";
+/** Why Discard changes is disabled while nothing was typed. */
+export const SETTINGS_NOTHING_TO_DISCARD = "No changes to discard.";
+/** Under the form and under the locked list: which plan a change reaches. */
+export const SETTINGS_THIS_PLAN_ONLY =
+  "Changes apply to this plan only. A new plan starts with the values in the config file.";
+/** Why the numbers are read-only once the plan has a run or a move; Reset… follows it. */
+export const SETTINGS_LOCKED =
+  "The settings can be changed only before the first run or move. Reset the plan to change them.";
+
+/**
+ * The toast after a save, from the server's `settings_changed`: "Settings saved. 36 parts changed
+ * movement class. The plan has 127 pick groups." Without the event the server changed nothing.
+ */
+export function settingsSavedToast(event: SettingsChangedEvent | undefined): string {
+  if (event === undefined) return "The settings were already saved.";
+  const parts = `${plural(event.parts_reclassified, "part", "parts")} changed movement class`;
+  return `Settings saved. ${parts}. The plan has ${plural(event.pick_groups, "pick group", "pick groups")}.`;
 }

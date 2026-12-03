@@ -730,6 +730,7 @@ describe("fr10 save status and plan plate", () => {
         slow_min_picks: 1,
         pick_group_min_shared_jobs: 5,
       },
+      settings_editable: true,
       period_start: "2025-10-01",
       period_end: "2026-09-30",
       class_counts: { fast: 1584, medium: 12, slow: 3, dead: 0 },

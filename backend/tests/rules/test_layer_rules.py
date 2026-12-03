@@ -165,6 +165,10 @@ KERNEL_MODULES = {
     "swp.domain",
     "swp.domain.views",
     "swp.domain.analysis",
+    # The composition of the classify and pick_groups slices into a plan's analysis, and the
+    # command that runs it again (FR-18); like the dispatcher below, it imports slices and no
+    # slice imports it, so it is listed as kernel only so this check accepts it.
+    "swp.domain.analyze",
     # The dispatcher that imports the command slices (AD-6); listed as kernel only so this
     # check accepts it.
     "swp.domain.apply",

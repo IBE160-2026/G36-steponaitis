@@ -7,8 +7,10 @@ before it is applied (FR-41); and a no-op writes nothing. A lost race (the condi
 changed no row) is re-read under the lock, up to 3 times: when the other save was this same
 `command_id` (a concurrent duplicate), its stored result is returned; when it moved the version
 past `base_version`, the command is refused with `plan_changed`; only a save that failed without
-a new version is applied again. The import and the
-analysis are read once before the lock (neither ever changes); a busy database answers
+a new version is applied again. The import is read once before the lock (it never changes).
+The analysis is read under the lock with the state, because `set_analysis_settings` changes
+it (FR-18): a command is applied to the analysis of the version it saves on, and a changed
+analysis is saved with the state in the same conditional update. A busy database answers
 `unavailable` at once and the client retries (AD-12).
 """
 
@@ -20,9 +22,10 @@ from swp.app.plans import DEFAULT_USER, PLAN_NOT_FOUND
 from swp.domain.apply import apply
 from swp.domain.commands import Command, CommandContext, CommandResult, MoveToCategories
 from swp.domain.errors import DomainError
+from swp.domain.import_data import ImportData
 from swp.domain.recommendations import revalidate
 from swp.domain.state import PlanState
-from swp.store.plans import LockedPlan, PlanBusy, PlanInputs, get_plan_inputs, plan_for_update
+from swp.store.plans import LockedPlan, PlanBusy, get_plan_data, plan_for_update
 
 MAX_ATTEMPTS = 4  # the first attempt and 3 retries
 RECENT_COMMANDS = 50
@@ -55,8 +58,8 @@ def run_command(
     plan_id: uuid.UUID, command: Command, *, now: datetime | None = None, user: str = DEFAULT_USER
 ) -> CommandResult:
     """Apply `command` to the plan once and return `{version, events}`."""
-    inputs = get_plan_inputs(plan_id)
-    if inputs is None:
+    data = get_plan_data(plan_id)
+    if data is None:
         raise DomainError("plan_not_found", PLAN_NOT_FOUND)
     ctx = CommandContext(
         now=now if now is not None else datetime.now(UTC),
@@ -65,13 +68,13 @@ def run_command(
         categories=category_tables() if isinstance(command, MoveToCategories) else None,
     )
     try:
-        return _run(plan_id, command, ctx, inputs)
+        return _run(plan_id, command, ctx, data)
     except PlanBusy as error:
         raise DomainError("unavailable", PLAN_BUSY) from error
 
 
 def _run(
-    plan_id: uuid.UUID, command: Command, ctx: CommandContext, inputs: PlanInputs
+    plan_id: uuid.UUID, command: Command, ctx: CommandContext, data: ImportData
 ) -> CommandResult:
     for _attempt in range(MAX_ATTEMPTS):
         with plan_for_update(plan_id) as writer:
@@ -84,10 +87,12 @@ def _run(
             # Checked on the version read under the lock, so a lost race to another save warns.
             if command.base_version < plan.version:
                 raise _plan_changed(plan)
-            applied = apply(plan.state, command, ctx, inputs.data, inputs.analysis)
+            applied = apply(plan.state, command, ctx, data, plan.analysis)
             if not applied.events:
                 return CommandResult(version=plan.version, events=[])
-            revalidated = revalidate(inputs.data, inputs.analysis, applied.state)
+            # The analysis the plan has after this command: a changed one is saved below.
+            analysis = applied.analysis if applied.analysis is not None else plan.analysis
+            revalidated = revalidate(data, analysis, applied.state)
             events = [*applied.events, *revalidated.events]
             result = CommandResult(version=plan.version + 1, events=events)
             entry: dict[str, object] = {
@@ -97,6 +102,11 @@ def _run(
             }
             recent = [*revalidated.state.recent_commands, entry][-RECENT_COMMANDS:]
             state = revalidated.state.model_copy(update={"recent_commands": recent})
-            if writer.save_state(state, last_edited_by=ctx.user, last_edited_at=ctx.now):
+            if writer.save_state(
+                state,
+                last_edited_by=ctx.user,
+                last_edited_at=ctx.now,
+                analysis=applied.analysis,
+            ):
                 return result
     raise DomainError("internal", NOT_SAVED)

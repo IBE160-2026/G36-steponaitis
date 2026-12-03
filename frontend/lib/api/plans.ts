@@ -86,6 +86,8 @@ export type UndoPreview = components["schemas"]["UndoPreview"];
 export type StepUndoneEvent = components["schemas"]["StepUndone"];
 /** `plan_reset{moves_removed}`: every step and run was deleted; marks stayed (FR-35). */
 export type PlanResetEvent = components["schemas"]["PlanReset"];
+/** `settings_changed{parts_reclassified, pick_groups}`: the plan's analysis was computed again (FR-18). */
+export type SettingsChangedEvent = components["schemas"]["SettingsChanged"];
 
 /** The move list (FR-38): header and rounds with their lines, in server order (AD-3, AD-17). */
 export type MoveListView = components["schemas"]["MoveListView"];

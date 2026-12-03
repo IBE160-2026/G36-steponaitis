@@ -79,6 +79,7 @@ def test_fr7_summary_fields_of_new_plan() -> None:
         "version",
         "current_round",
         "settings",
+        "settings_editable",
         "period_start",
         "period_end",
         "class_counts",
@@ -94,6 +95,32 @@ def test_fr7_summary_fields_of_new_plan() -> None:
 
 def test_fr18_summary_carries_settings_snapshot() -> None:
     assert _summary().settings == SETTINGS
+
+
+def test_fr18_summary_says_the_settings_are_editable_until_the_plan_has_a_run_or_a_step() -> None:
+    step = Step(
+        move_number=1,
+        part="0100",
+        from_location="A-01-01-01",
+        to_location="C-01-03-02",
+        rule="manual",
+        round=0,
+    )
+    back = step.model_copy(
+        update={"move_number": 2, "from_location": "C-01-03-02", "to_location": "A-01-01-01"}
+    )
+    run = Run(id="r1", round=1, created_at=NOW, created_by="planner")
+
+    assert _summary().settings_editable is True
+    marked = PlanState(best_marks=[AisleMark(aisle="A")], keep_marks=["0500"])
+    assert _summary(marked).settings_editable is True
+    # Every move undone on a plan without a run: no step is left, the numbering goes on.
+    assert _summary(PlanState(next_move_number=3)).settings_editable is True
+    assert _summary(PlanState(steps=[step], next_move_number=2)).settings_editable is False
+    # Two steps that cancel out are still work: no effective move, but two steps.
+    cancelled = _summary(PlanState(steps=[step, back], next_move_number=3))
+    assert (cancelled.move_count, cancelled.settings_editable) == (0, False)
+    assert _summary(PlanState(runs=[run])).settings_editable is False
 
 
 def test_fr7_steps_in_flow_order_with_m1_check_rules_and_counts() -> None:

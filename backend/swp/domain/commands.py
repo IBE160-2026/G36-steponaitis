@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
+from swp.domain.analysis import Analysis
 from swp.domain.planning import UndoPreview
 from swp.domain.state import (
     AisleMark,
@@ -279,6 +280,28 @@ class Reset(BaseModel):
     base_version: int
 
 
+MAX_SETTING = 1_000_000
+"""The upper bound of a class limit and of the pick-group minimum in a command (FR-18). It is
+a bound on what the planner may type, not on stored settings: `analysis.toml` has none."""
+
+SettingValue = Annotated[int, Field(strict=True, ge=1, le=MAX_SETTING)]
+"""A whole number from 1 to MAX_SETTING; text, a fraction and a boolean are refused."""
+
+
+class SetAnalysisSettings(BaseModel):
+    """Change this plan's class limits and pick-group minimum, and compute its classes and
+    pick groups again from its import (FR-18). Refused once the plan has a run or a step; the
+    period length is not part of it. The limits must satisfy fast > medium > slow."""
+
+    type: Literal["set_analysis_settings"] = "set_analysis_settings"
+    command_id: uuid.UUID
+    base_version: int
+    fast_min_picks: SettingValue
+    medium_min_picks: SettingValue
+    slow_min_picks: SettingValue
+    pick_group_min_shared_jobs: SettingValue
+
+
 Command = Annotated[
     SetBestMark
     | RemoveBestMark
@@ -298,7 +321,8 @@ Command = Annotated[
     | SetKeep
     | RemoveKeep
     | Undo
-    | Reset,
+    | Reset
+    | SetAnalysisSettings,
     Field(discriminator="type"),
 ]
 """Every command a plan accepts (closed union)."""
@@ -441,6 +465,16 @@ class ApplyAllDone(BaseModel):
     skipped: list[ApplyAllSkipped]
 
 
+class SettingsChanged(BaseModel):
+    """The plan's analysis settings were changed and its analysis computed again (FR-18):
+    `parts_reclassified` parts got another movement class, and the plan now has `pick_groups`
+    pick groups."""
+
+    type: Literal["settings_changed"] = "settings_changed"
+    parts_reclassified: int
+    pick_groups: int
+
+
 Event = Annotated[
     MarkSet
     | MarkRemoved
@@ -456,7 +490,8 @@ Event = Annotated[
     | KeepSet
     | KeepRemoved
     | StepUndone
-    | PlanReset,
+    | PlanReset
+    | SettingsChanged,
     Field(discriminator="type"),
 ]
 """Every event a command can produce (closed union)."""
@@ -470,9 +505,12 @@ class CommandResult(BaseModel):
 
 
 class Applied(BaseModel):
-    """The new state and the events of one applied command; no events means a no-op."""
+    """The new state and the events of one applied command; no events means a no-op.
+    `analysis` is the plan's new analysis when the command changed it
+    (`set_analysis_settings`), else None: the stored analysis stands."""
 
     model_config = ConfigDict(frozen=True)
 
     state: PlanState
     events: list[Event] = Field(default_factory=list)
+    analysis: Analysis | None = None

@@ -155,7 +155,7 @@ The planner can start a New Plan that reuses the import of an existing plan inst
 
 **Consequences (testable):**
 - The new plan has the same import as the chosen plan, and none of its best-location marks, keep-in-place marks, moves or recommendations.
-- The new plan is computed with the current settings. With unchanged settings it gives the same movement classes and pick groups as the chosen plan, and with the same best-location marks and no moves its first run gives the same recommendations as the chosen plan's first run.
+- The new plan is computed with the settings in the configuration file, never with the chosen plan's settings. It gives the same movement classes and pick groups as the chosen plan only if the configuration file is unchanged since that plan was made and the chosen plan's settings were not changed in the app (FR-18); then, with the same best-location marks and no moves, its first run gives the same recommendations as the chosen plan's first run.
 
 **Out of Scope:**
 - Starting a plan from another plan's planning copy (its result). After moves are carried out, a fresh export from the main system is the source of truth.
@@ -239,6 +239,7 @@ Every change to a plan is saved automatically. Realizes UJ-1, UJ-3.
 
 **Consequences (testable):**
 - A change (best-location mark, keep-in-place mark, run, applied recommendation, move, undo, reset) is saved without a Save button; reloading the page shows it.
+- The one exception is the Settings form (FR-18): its four numbers are saved with Save, as one change, so a limit is never saved half typed. Once saved, the change is stored like every other change.
 
 **Out of Scope:**
 - Warning when two people edit the same plan at the same time: if time allows (FR-41). Live collaboration is not planned at all.
@@ -319,8 +320,11 @@ The thresholds are settings, separate from the rule logic.
 
 **Consequences (testable):**
 - The period length, class limits and pick-group minimum are read from settings; changing a setting changes the results without changing code.
-- Settings are changed in a configuration file, not in the app. (The colours in the warehouse view's key are a display choice, changed in the view itself: FR-42.)
-- Each plan stores the settings it was computed with and shows them (period start and end, class limits, pick-group minimum), so a saved plan reopens with identical results even if the settings change later.
+- A new plan starts with the settings in a configuration file. The class limits (the lowest number of picks for fast-moving, medium-moving and slow-moving) and the pick-group minimum can then be changed per plan in the app, on the plan's Settings page, before any run or move (user decision 2026-12-03); the period length is changed only in the configuration file. (The colours in the warehouse view's key are a display choice, changed in the view itself: FR-42.)
+- A change in the app reaches only the open plan: its movement classes and pick groups are computed again from its import and every view follows. Other plans, also on the same import, and the configuration file stay as they are, and a new plan still starts from the configuration file.
+- The limits are whole numbers from 1 to 1,000,000 with fast above medium above slow; dead stock stays "below the slow limit". Other values are refused and nothing is saved.
+- Once the plan has a run or a move (also moves that cancel out), its settings are shown read-only with the reason. They can be changed again after a reset, or after every move is undone on a plan without a run. Best-location marks and keep-in-place marks do not lock them.
+- Each plan stores the settings it was computed with and shows them (period start and end, class limits, pick-group minimum), so a saved plan reopens with identical results even if the configuration file changes later.
 
 ### 4.5 Pick-together analysis
 
@@ -841,7 +845,8 @@ No open questions remain. Both earlier questions were closed on 2026-11-11:
 - **Move-list order:** "the Walk Path of the part's current location" is read as the move's from-location, which is where the part is when the move is carried out. Within a round, moves out of a location come before moves into it (user decision 2026-11-02).
 - **One walk per round:** the brief's "one walk" becomes one walk per round, since rounds must be carried out in order.
 - **Data-as-of date:** the newest transaction date, shown with the upload date. The addendum called it "the import date".
-- **New Plan from an existing import:** gives the same recommendations as the original plan only with the same best-location marks, no moves and unchanged settings, since marks and moves are not carried over.
+- **New Plan from an existing import:** uses the settings in the configuration file, and gives the same recommendations as the original plan only with the same best-location marks, no moves, an unchanged configuration file and an original plan whose settings were not changed in the app, since marks, moves and a plan's own settings are not carried over.
+- **Settings changed per plan in the app** (user decision 2026-12-03): the class limits and the pick-group minimum are changed on the plan's Settings page, only while the plan has no run and no move, and for that plan only; the plan's classes and pick groups are then computed again. The period length stays in the configuration file, and a new plan still starts from that file. Replaces "settings are changed in a configuration file, not in the app" (FR-18, A-13).
 - **Location labels:** QR codes only; barcodes dropped (user decision 2026-11-02). The QR code gives the part number of the part the plan puts in the location, not the location code (decided 2026-11-28).
 - **Public deployment:** demo data only (user decision 2026-11-02).
 - **Demo flow metric:** must run from a clean checkout following only the README.
@@ -876,7 +881,7 @@ These details were inferred while writing the PRD and confirmed by the author on
 - **A-10** (§4.3, FR-42) Parts list, locations list and warehouse view show the planning copy.
 - **A-11** (FR-15) Search matches partial text in part numbers, part descriptions and location codes, ignoring upper/lower case.
 - **A-12** (FR-17, FR-19) Only parts in the Inventory file are classified and considered for pick groups.
-- **A-13** (FR-2, FR-18) Settings live in a configuration file, not in the app; each plan stores the settings it used; a new plan uses the current settings.
+- **A-13** (FR-2, FR-18) A new plan takes its settings from a configuration file; each plan stores the settings it uses. Changed 2026-12-03 (user decision): the class limits and the pick-group minimum are edited per plan in the app, before any run or move on that plan, and the plan's classes and pick groups are then computed again. The period length stays in the configuration file, and a new plan (also one made from an existing import) uses the configuration file, never another plan's edited settings.
 - **A-14** (FR-25) Rule 2 takes parts with the fewest picks first, then in part-number order.
 - **A-15** (FR-26) When both parts of a pick group have the same picks, the part later in part-number order moves.
 - **A-16** (§3 Text order) Location codes and part numbers sort as plain text, character by character.

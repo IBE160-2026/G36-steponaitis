@@ -16,7 +16,8 @@ import { fetchPlans, fetchPlanSummary, type PlanSummary, type SavedPlanRow } fro
 import { handleQueryError, PLAN_DELETED } from "@/lib/api/query-errors";
 import { parsePlanPath, planSettingsHref, planStepHref } from "@/lib/view-state/urls";
 import { OverviewView } from "@/modules/overview/overview-page";
-import { SETTINGS_NOTE, SettingsView } from "@/modules/settings/settings-page";
+import { storedValues } from "@/modules/settings/settings-form";
+import { SettingsView } from "@/modules/settings/settings-page";
 
 // Story 1.9: overview, settings, plan plate and the shared plan queries (FR-7, FR-8, FR-9, FR-18,
 // AD-12, AD-20, UX-DR5, UX-DR21, UX-DR22). Vitest runs with TZ=Europe/Oslo.
@@ -45,6 +46,7 @@ function summary(overrides: Partial<PlanSummary> = {}): PlanSummary {
     version: 1,
     current_round: 0,
     settings: SETTINGS,
+    settings_editable: true,
     period_start: "2025-10-01",
     period_end: "2026-09-30",
     class_counts: { fast: 1584, medium: 12, slow: 3, dead: 0 },
@@ -104,12 +106,25 @@ describe("fr18 settings list", () => {
     expect(text(markup)).toContain("Pick group 5 or more shared jobs");
   });
 
-  it("fr18_settings_view_is_read_only_with_the_config_note", () => {
-    const markup = html(<SettingsView summary={summary()} />);
+  it("fr18_settings_view_edits_the_numbers_and_says_they_are_this_plans_only", () => {
+    // Before 2026-12-03 the view was read-only ("Changed in the config file, not in the app.").
+    // The form, its checks and the locked state are covered in settings.test.tsx.
+    const form = { values: storedValues(SETTINGS), errors: {}, saveReason: undefined, discardReason: undefined };
+    const locked = { savingReason: undefined, dialogOpen: false, onDialogOpenChange: () => {}, onConfirm: () => {} };
+    const markup = html(<SettingsView summary={summary()} form={form} locked={locked} />);
     expect(markup).toContain(">Settings</h1>");
-    expect(markup).toContain(SETTINGS_NOTE);
-    expect(SETTINGS_NOTE).toBe("Changed in the config file, not in the app.");
+    expect(markup.match(/<input/g)).toHaveLength(4);
+    expect(text(markup)).toContain(
+      "Changes apply to this plan only. A new plan starts with the values in the config file.",
+    );
+    expect(markup).not.toContain("not in the app");
+  });
+
+  it("fr18_overview_settings_list_stays_read_only_and_links_to_settings", () => {
+    const markup = html(<OverviewView summary={summary()} />);
     expect(markup).not.toMatch(/<input|<button/);
+    expect(markup).toContain(`href="${planSettingsHref(PLAN_ID)}"`);
+    expect(text(markup)).toContain("Fast-moving 24 or more picks");
   });
 });
 

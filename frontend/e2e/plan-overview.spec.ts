@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { expect, type Page, test } from "./support/test";
+import { expect, type Page, pressTab, test, toasts } from "./support/test";
 
+import { getJson, locationRows, postCommand } from "./support/plan-api";
 import {
   type CreatedPlan as Summary,
   createSamplePlan as createPlan,
@@ -12,7 +13,24 @@ import {
 
 // UJ-1: after New Plan the planner lands on the overview, opens the settings and comes back to
 // the plan from the saved-plans list at `/` (Story 1.9, Story 6.1; FR-7, FR-8, FR-9, FR-18, AD-12,
-// AD-20, UX-DR5/6/21/22). The list itself is covered by saved-plans.spec.ts (UJ-3).
+// AD-20, UX-DR5/6/21/22). The list itself is covered by saved-plans.spec.ts (UJ-3). In Settings the
+// planner changes the class limits and the pick-group minimum of the plan while it has no run and
+// no move (FR-18, decided 2026-12-03).
+
+const FAST_LABEL = "Fast-moving: lowest number of picks";
+const MEDIUM_LABEL = "Medium-moving: lowest number of picks";
+const SLOW_LABEL = "Slow-moving: lowest number of picks";
+const PICK_GROUP_LABEL = "Pick group: lowest number of shared jobs";
+const THIS_PLAN_ONLY = "Changes apply to this plan only. A new plan starts with the values in the config file.";
+
+type ClassCounts = { fast: number; medium: number; slow: number; dead: number };
+type PlanFacts = {
+  version: number;
+  class_counts: ClassCounts;
+  settings: Record<string, number>;
+  settings_editable: boolean;
+  move_count: number;
+};
 
 const STEP_COUNT = 7;
 
@@ -110,10 +128,229 @@ test.describe("uj1 plan overview", () => {
     await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/settings$`));
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-    await expect(main.getByText("Changed in the config file, not in the app.")).toBeVisible();
+    await expect(main.getByText(THIS_PLAN_ONLY)).toBeVisible();
     await expect(main.getByText("6–23 picks")).toBeVisible();
+    // A plan without a run or a move: the four numbers are inputs holding the plan's own values.
+    for (const [label, value] of [
+      [FAST_LABEL, "24"],
+      [MEDIUM_LABEL, "6"],
+      [SLOW_LABEL, "1"],
+      [PICK_GROUP_LABEL, "5"],
+    ]) {
+      await expect(main.getByLabel(label, { exact: true })).toHaveValue(value);
+      await expect(main.getByLabel(label, { exact: true })).toBeEditable();
+    }
+    await expect(main.getByText("12 months", { exact: true })).toBeVisible();
     await expect(plate(page)).toContainText(plan.name);
     await expect(page.getByRole("navigation", { name: "Plan steps" }).locator("[aria-current]")).toHaveCount(0);
+  });
+
+  test("uj1 fr18 changes the fast-moving limit in settings and the class counts follow", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createPlan(request, `Limits ${randomUUID().slice(0, 8)}`);
+    const before = await getJson<PlanFacts>(request, `/api/plans/${plan.id}`);
+    expect(before.class_counts).toEqual({ fast: 80, medium: 249, slow: 580, dead: 636 });
+    expect(before.settings_editable).toBe(true);
+    const commands: string[] = [];
+    page.on("request", (sent) => {
+      if (sent.method() === "POST" && sent.url().endsWith(`/api/plans/${plan.id}/commands`)) commands.push(sent.url());
+    });
+
+    await page.goto(`/plans/${plan.id}/settings`);
+    const main = page.getByRole("main");
+    const fast = main.getByLabel(FAST_LABEL, { exact: true });
+    const medium = main.getByLabel(MEDIUM_LABEL, { exact: true });
+    const save = main.getByRole("button", { name: "Save", exact: true });
+    const discard = main.getByRole("button", { name: "Discard changes", exact: true });
+    await expect(fast).toHaveValue("24");
+    // Nothing typed yet: Save says why it is disabled.
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(save).toHaveAccessibleDescription("No changes to save.");
+
+    // Keyboard: Tab walks the four labelled inputs in order, then Save and Discard changes.
+    await fast.focus();
+    await page.keyboard.press("Tab");
+    await expect(medium).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(main.getByLabel(SLOW_LABEL, { exact: true })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(main.getByLabel(PICK_GROUP_LABEL, { exact: true })).toBeFocused();
+    await pressTab(page);
+    await expect(save).toBeFocused();
+    for (const label of [FAST_LABEL, MEDIUM_LABEL, SLOW_LABEL, PICK_GROUP_LABEL]) {
+      await expect(main.locator("label", { hasText: label })).toBeVisible();
+    }
+
+    // Limits out of order: the sentence shows under the lower limit, which gets the focus and is
+    // described by it; nothing is sent.
+    const outOfOrder = "The medium-moving limit must be lower than the fast-moving limit.";
+    await fast.fill("6");
+    await expect(main.getByText("6 or more picks", { exact: true })).toBeVisible();
+    // No error shows before the first Save.
+    await expect(main.getByText(outOfOrder, { exact: true })).toHaveCount(0);
+    await expect(medium).not.toHaveAttribute("aria-invalid", "true");
+    await fast.press("Enter");
+    await expect(main.getByText(outOfOrder, { exact: true })).toBeVisible();
+    await expect(medium).toBeFocused();
+    await expect(medium).toHaveAttribute("aria-invalid", "true");
+    await expect(medium).toHaveAccessibleDescription(new RegExp(`${outOfOrder}$`));
+    await fast.fill("2.5");
+    await expect(main.getByText("Enter a whole number from 1 to 1,000,000.", { exact: true })).toBeVisible();
+    await expect(fast).toHaveAccessibleDescription(/Enter a whole number from 1 to 1,000,000\.$/);
+    expect(commands).toHaveLength(0);
+
+    // Discard changes puts the plan's own numbers back.
+    await discard.click();
+    await expect(fast).toHaveValue("24");
+    await expect(main.getByText(outOfOrder, { exact: true })).toHaveCount(0);
+    await expect(fast).not.toHaveAttribute("aria-invalid", "true");
+
+    // Raise the fast-moving limit to 30: the ranges follow while typing.
+    await fast.fill("30");
+    await expect(main.getByText("30 or more picks", { exact: true })).toBeVisible();
+    await expect(main.getByText("6–29 picks", { exact: true })).toBeVisible();
+    await expect(save).not.toHaveAttribute("aria-disabled", "true");
+
+    // The first POST is answered with a refusal the page did not foresee; the second waits until
+    // the page has been checked while the save is in flight.
+    const refusal = "Reset the plan before you change the settings.";
+    let posts = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/plans/${plan.id}/commands`, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      posts += 1;
+      if (posts === 1) {
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "command_rejected", message: refusal, details: [] } }),
+        });
+        return;
+      }
+      await held;
+      await route.fallback();
+    });
+
+    // A save the server refuses: its message is toasted, and the typed number stays in the form,
+    // ready to be saved again.
+    await save.click();
+    await expect(toasts(page).getByText(refusal, { exact: true })).toBeVisible();
+    await expect(fast).toHaveValue("30");
+    await expect(main.getByText("30 or more picks", { exact: true })).toBeVisible();
+    await expect(save).not.toHaveAttribute("aria-disabled", "true");
+    expect(commands).toHaveLength(1);
+    expect((await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).version).toBe(before.version);
+
+    // While the save is in flight, Save is disabled and says so (AD-12).
+    await save.click();
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(save).toHaveAccessibleDescription("Saving the last change…");
+    release();
+
+    await expect(
+      toasts(page).getByText("Settings saved. 36 parts changed movement class. The plan has 127 pick groups.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    const after = await getJson<PlanFacts>(request, `/api/plans/${plan.id}`);
+    expect(after.version).toBe(before.version + 1);
+    expect(after.settings.fast_min_picks).toBe(30);
+    expect(after.class_counts).toEqual({ fast: 44, medium: 285, slow: 580, dead: 636 });
+    await expect(fast).toHaveValue("30");
+    await expect(main.getByText("30 or more picks", { exact: true })).toBeVisible();
+    await expect(main.getByText("6–29 picks", { exact: true })).toBeVisible();
+    await expect(save).toHaveAccessibleDescription("No changes to save.");
+    // Two commands were sent: the refused one above and the save.
+    expect(commands).toHaveLength(2);
+    expect(posts).toBe(2);
+
+    // After a reload the overview counts the classes of the analysis the server computed again.
+    await page.goto(`/plans/${plan.id}/overview`);
+    const overview = page.getByRole("main");
+    const classes = overview.locator("li[data-class]");
+    await expect(classes).toHaveCount(4);
+    for (const [index, text] of ["Fast-moving44", "Medium-moving285", "Slow-moving580", "Dead stock636"].entries()) {
+      await expect(classes.nth(index)).toHaveText(text);
+    }
+    await expect(overview.getByText("30 or more picks", { exact: true })).toBeVisible();
+    await expect(overview.getByText("6–29 picks", { exact: true })).toBeVisible();
+    // The overview's list stays read-only.
+    await expect(overview.getByRole("textbox")).toHaveCount(0);
+    const parts = await getJson<{ parts: { movement_class: string }[] }>(request, `/api/plans/${plan.id}/parts`);
+    expect(parts.parts.filter((part) => part.movement_class === "fast")).toHaveLength(44);
+  });
+
+  test("uj1 fr18 a plan with a move shows the settings read-only until it is reset", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createPlan(request, `Locked ${randomUUID().slice(0, 8)}`);
+    const rows = await locationRows(request, plan.id);
+    const from = rows.find((row) => row.occupied && row.contents.length === 1)!;
+    const to = rows.find((row) => !row.occupied)!;
+    await postCommand(request, plan.id, {
+      type: "manual_move",
+      part: from.contents[0].part,
+      from: from.location.code,
+      to: to.location.code,
+    });
+    const moved = await getJson<PlanFacts>(request, `/api/plans/${plan.id}`);
+    expect(moved.settings_editable).toBe(false);
+    expect(moved.move_count).toBe(1);
+
+    await page.goto(`/plans/${plan.id}/settings`);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(
+      main.getByText("The settings can be changed only before the first run or move. Reset the plan to change them.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(main.getByText("24 or more picks", { exact: true })).toBeVisible();
+    await expect(main.getByText(THIS_PLAN_ONLY)).toBeVisible();
+    // No input is editable: the numbers are text, and there is no Save.
+    await expect(main.getByRole("textbox")).toHaveCount(0);
+    await expect(main.locator("input")).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+
+    // Reset… asks the shared confirm; Esc sends nothing and returns the focus to Reset….
+    const reset = main.getByRole("button", { name: "Reset…", exact: true });
+    await reset.click();
+    const dialog = page.getByRole("alertdialog", { name: "Reset plan" });
+    await expect(dialog).toHaveAccessibleDescription(
+      "Reset removes 1 move, the recommendations and the no-space parts. Best-location marks and keep-in-place marks stay. The next run is round 1.",
+    );
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(reset).toBeFocused();
+    expect((await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).version).toBe(moved.version);
+
+    // The confirm resets the plan and the form is editable, with the focus in its first input.
+    await reset.click();
+    await dialog.getByRole("button", { name: "Reset plan" }).click();
+    await expect(
+      toasts(page).getByText("Plan reset. 1 move removed; marks kept. The next run is round 1.", { exact: true }),
+    ).toBeVisible();
+    const fast = main.getByLabel(FAST_LABEL, { exact: true });
+    await expect(fast).toBeEditable();
+    await expect(fast).toHaveValue("24");
+    await expect(fast).toBeFocused();
+    await expect(reset).toHaveCount(0);
+    for (const label of [MEDIUM_LABEL, SLOW_LABEL, PICK_GROUP_LABEL]) {
+      await expect(main.getByLabel(label, { exact: true })).toBeEditable();
+    }
+    expect((await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).settings_editable).toBe(true);
+
+    // The pick-group minimum can be saved again.
+    await main.getByLabel(PICK_GROUP_LABEL, { exact: true }).fill("4");
+    await expect(main.getByText("4 or more shared jobs", { exact: true })).toBeVisible();
+    await main.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      toasts(page).getByText("Settings saved. 0 parts changed movement class. The plan has 154 pick groups.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect((await getJson<PlanFacts>(request, `/api/plans/${plan.id}`)).settings.pick_group_min_shared_jobs).toBe(4);
   });
 
   test("uj1 malformed plan id is plan not found and opens saved plans", async ({ page }) => {

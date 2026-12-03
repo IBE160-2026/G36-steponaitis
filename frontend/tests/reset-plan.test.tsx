@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/common/button";
 import { CONFIRM_BUTTON_ORDER, ConfirmDialog } from "@/components/common/confirm-dialog";
+import { ResetPlanConfirm, type ResetPlanConfirmProps } from "@/components/common/reset-plan-confirm";
 import type { CommandEvent } from "@/lib/api/plans";
 import { SAVING_REASON, type SendResult } from "@/lib/commands";
 import { sendReset } from "@/lib/commands/reset";
@@ -34,7 +35,10 @@ function menu(fields: Partial<ResetPlanMenuViewProps> = {}) {
   };
   const tree = elements(ResetPlanMenuView(props));
   const item = tree.find((element) => element.type === DropdownMenu.Item)!;
-  const dialog = tree.find((element) => element.type === ConfirmDialog)!;
+  // The shared Reset plan confirm, expanded into the ConfirmDialog it renders.
+  const confirm = tree.find((element) => element.type === ResetPlanConfirm)!;
+  const dialog = ResetPlanConfirm(confirm.props as ResetPlanConfirmProps) as Element;
+  expect(dialog.type).toBe(ConfirmDialog);
   const trigger = tree.find((element) => element.type === Button)!;
   return { props, item, dialog, trigger };
 }

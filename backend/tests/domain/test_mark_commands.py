@@ -329,6 +329,7 @@ def test_fr10_command_union_is_closed() -> None:
         "remove_keep",
         "undo",
         "reset",
+        "set_analysis_settings",
     }
     assert event_types == {
         "mark_set",
@@ -346,6 +347,7 @@ def test_fr10_command_union_is_closed() -> None:
         "keep_removed",
         "step_undone",
         "plan_reset",
+        "settings_changed",
     }
     with pytest.raises(ValidationError):
         TypeAdapter(Command).validate_python(

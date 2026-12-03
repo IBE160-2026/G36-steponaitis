@@ -649,7 +649,9 @@ export interface components {
         };
         /**
          * AnalysisSettings
-         * @description The values from `backend/settings/analysis.toml`; a snapshot is stored per plan.
+         * @description The analysis settings of one plan: a new plan takes them from
+         *     `backend/settings/analysis.toml`, and the planner can change the class limits and the
+         *     pick-group minimum on the plan while it has no run and no move (FR-18).
          */
         AnalysisSettings: {
             /** Fast Min Picks */
@@ -1035,7 +1037,7 @@ export interface components {
          */
         CommandResult: {
             /** Events */
-            events: (components["schemas"]["MarkSet"] | components["schemas"]["MarkRemoved"] | components["schemas"]["MoveMade"] | components["schemas"]["MovesCombined"] | components["schemas"]["MoveRemoved"] | components["schemas"]["SwapMade"] | components["schemas"]["CategoryMovesDone"] | components["schemas"]["CategoryMovesCancelled"] | components["schemas"]["RunDone"] | components["schemas"]["RecommendationsOutdated"] | components["schemas"]["ApplyAllDone"] | components["schemas"]["KeepSet"] | components["schemas"]["KeepRemoved"] | components["schemas"]["StepUndone"] | components["schemas"]["PlanReset"])[];
+            events: (components["schemas"]["MarkSet"] | components["schemas"]["MarkRemoved"] | components["schemas"]["MoveMade"] | components["schemas"]["MovesCombined"] | components["schemas"]["MoveRemoved"] | components["schemas"]["SwapMade"] | components["schemas"]["CategoryMovesDone"] | components["schemas"]["CategoryMovesCancelled"] | components["schemas"]["RunDone"] | components["schemas"]["RecommendationsOutdated"] | components["schemas"]["ApplyAllDone"] | components["schemas"]["KeepSet"] | components["schemas"]["KeepRemoved"] | components["schemas"]["StepUndone"] | components["schemas"]["PlanReset"] | components["schemas"]["SettingsChanged"])[];
             /** Version */
             version: number;
         };
@@ -1901,6 +1903,8 @@ export interface components {
              */
             period_start: string;
             settings: components["schemas"]["AnalysisSettings"];
+            /** Settings Editable */
+            settings_editable: boolean;
             /** Steps */
             steps: components["schemas"]["StepSummary"][];
             undo_preview: components["schemas"]["UndoPreview"] | null;
@@ -2260,6 +2264,34 @@ export interface components {
             user: string | null;
         };
         /**
+         * SetAnalysisSettings
+         * @description Change this plan's class limits and pick-group minimum, and compute its classes and
+         *     pick groups again from its import (FR-18). Refused once the plan has a run or a step; the
+         *     period length is not part of it. The limits must satisfy fast > medium > slow.
+         */
+        SetAnalysisSettings: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Fast Min Picks */
+            fast_min_picks: number;
+            /** Medium Min Picks */
+            medium_min_picks: number;
+            /** Pick Group Min Shared Jobs */
+            pick_group_min_shared_jobs: number;
+            /** Slow Min Picks */
+            slow_min_picks: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "set_analysis_settings";
+        };
+        /**
          * SetBestMark
          * @description Set a best-location mark (FR-21); its codes are limited like part and location codes.
          *     `RemoveBestMark` has no limit, so a mark stored before the limit can still be removed.
@@ -2320,6 +2352,23 @@ export interface components {
              * @enum {string}
              */
             type: "set_keep";
+        };
+        /**
+         * SettingsChanged
+         * @description The plan's analysis settings were changed and its analysis computed again (FR-18):
+         *     `parts_reclassified` parts got another movement class, and the plan now has `pick_groups`
+         *     pick groups.
+         */
+        SettingsChanged: {
+            /** Parts Reclassified */
+            parts_reclassified: number;
+            /** Pick Groups */
+            pick_groups: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "settings_changed";
         };
         /** SignupRequest */
         SignupRequest: {
@@ -3724,7 +3773,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ClearBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["MoveToCategories"] | components["schemas"]["CancelCategoryMoves"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"];
+                "application/json": components["schemas"]["SetBestMark"] | components["schemas"]["RemoveBestMark"] | components["schemas"]["SetBestMarks"] | components["schemas"]["RemoveBestMarks"] | components["schemas"]["ClearBestMarks"] | components["schemas"]["ManualMove"] | components["schemas"]["MoveParts"] | components["schemas"]["PutTogether"] | components["schemas"]["Swap"] | components["schemas"]["MoveToCategories"] | components["schemas"]["CancelCategoryMoves"] | components["schemas"]["RunRecommendations"] | components["schemas"]["ApplyRecommendation"] | components["schemas"]["ApplyOtherLocation"] | components["schemas"]["ApplyAll"] | components["schemas"]["SetKeep"] | components["schemas"]["RemoveKeep"] | components["schemas"]["Undo"] | components["schemas"]["Reset"] | components["schemas"]["SetAnalysisSettings"];
             };
         };
         responses: {

@@ -5,7 +5,17 @@ Pure: returns a new state and its events and never mutates the input state.
 
 from typing import assert_never
 
-from swp.domain import categories, drag, history, keep, marks, moves, recommendations, rules
+from swp.domain import (
+    analyze,
+    categories,
+    drag,
+    history,
+    keep,
+    marks,
+    moves,
+    recommendations,
+    rules,
+)
 from swp.domain.analysis import Analysis
 from swp.domain.commands import (
     Applied,
@@ -25,6 +35,7 @@ from swp.domain.commands import (
     RemoveKeep,
     Reset,
     RunRecommendations,
+    SetAnalysisSettings,
     SetBestMark,
     SetBestMarks,
     SetKeep,
@@ -85,7 +96,7 @@ def apply(
     state: PlanState, command: Command, ctx: CommandContext, data: ImportData, analysis: Analysis
 ) -> Applied:
     """Apply `command` to `state`; `data` and `analysis` are the plan's import and analysis
-    (read-only)."""
+    (read-only). A command that changes the analysis returns the new one in `Applied`."""
     applied = _dispatch(state, command, ctx, data, analysis)
     check_step_invariants(state, applied.state)
     return applied
@@ -133,5 +144,7 @@ def _dispatch(
             return history.undo(state, command, ctx, data, analysis)
         case Reset():
             return history.reset(state, command, ctx, data, analysis)
+        case SetAnalysisSettings():
+            return analyze.set_analysis_settings(state, command, ctx, data, analysis)
         case _:
             assert_never(command)
