@@ -52,6 +52,7 @@ Verifisert på den endelige koden:
 - `npm test`: 1 508 bestått og 2 hoppet over (pytest), 934 bestått (Vitest).
 - `npm run lint:py`, `ruff format --check`, `npm run lint:imports`, `npm run lint`, `npm run typecheck`, `npm run trace`: rene.
 - `npm run e2e`: 680 bestått, 0 feilet, 0 ustabile, 0 hoppet over i fire nettlesere. Første kjøring, før testrettingen, hadde UJ-1 feilet i alle fire.
+- Pushet til `main` etter at Justas ba om det. CI-kjøring 47492713592 er grønn i alle fire jobber, også «tests/app on Postgres 17»; punktet om Postgres under er løst.
 
 ### Åpne punkter
 - Justas ser i appen at resultatet er som ønsket: kjør anbefalingene på en plan, Apply all, og se på Locations-veggen at fast movers står fra kolonne 1 og at medium movers har fylt beste lokasjoner.
