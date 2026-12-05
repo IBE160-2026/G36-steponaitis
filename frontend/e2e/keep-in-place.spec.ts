@@ -53,7 +53,7 @@ test("uj7 keeps a part in place from the part panel", async ({ page, request }) 
 
   await openPlate(page, "OVR");
   await expect(main.getByText("Parts kept in place", { exact: true })).toBeVisible();
-  await expect(main.getByText("Parts kept in place", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText("1");
+  await expect(main.locator('[data-overview-figure="kept"] [data-figure-value]')).toHaveText("1");
 
   // Remove from the roster row: a click on the link does not open the part panel.
   await page.goto(`/plans/${planId}/parts`);

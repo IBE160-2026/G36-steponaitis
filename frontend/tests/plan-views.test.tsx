@@ -8,13 +8,21 @@ import {
   plateMeta,
   uploadedText,
 } from "@/components/common/app-shell/plan-plate";
-import { NEW_PLAN_FROM_IMPORT } from "@/lib/copy";
+import { NEW_PLAN_FROM_IMPORT, SETTINGS_LOCKED } from "@/lib/copy";
 import { openingText, showsLoadError } from "@/components/common/plan-status";
 import { SettingsList, settingsRows } from "@/components/common/settings-list";
 import { ApiError, INTERNAL_MESSAGE, internalError } from "@/lib/api/errors";
 import { fetchPlans, fetchPlanSummary, type PlanSummary, type SavedPlanRow } from "@/lib/api/plans";
 import { handleQueryError, PLAN_DELETED } from "@/lib/api/query-errors";
 import { parsePlanPath, planSettingsHref, planStepHref } from "@/lib/view-state/urls";
+import {
+  bestLocationsNote,
+  emptyBestNote,
+  keptInPlaceNote,
+  periodNote,
+  shareText,
+  totalShareText,
+} from "@/modules/overview/copy";
 import { OverviewView } from "@/modules/overview/overview-page";
 import { storedValues } from "@/modules/settings/settings-form";
 import { SettingsView } from "@/modules/settings/settings-page";
@@ -126,6 +134,23 @@ describe("fr18 settings list", () => {
     expect(markup).toContain(`href="${planSettingsHref(PLAN_ID)}"`);
     expect(text(markup)).toContain("Fast-moving 24 or more picks");
   });
+
+  it("fr18_overview_settings_link_sits_on_the_settings_heading_line", () => {
+    // User decision 2026-12-05: the link is a button beside the Settings heading, not under the list.
+    const markup = html(<OverviewView summary={summary()} />);
+    const line = /<div[^>]*data-settings-heading-line=""[^>]*>(.*?)<\/a><\/div>/.exec(markup)![1];
+    expect(line).toContain(">Settings</h2>");
+    expect(line).toContain(">Editable</span>");
+    expect(line).toMatch(/<a [^>]*>Edit settings$/);
+    expect(text(markup)).toContain("until the first run or move.");
+  });
+
+  it("fr18_overview_says_when_the_settings_are_read_only", () => {
+    const markup = html(<OverviewView summary={summary({ settings_editable: false })} />);
+    expect(markup).toContain('data-settings-state="read-only"');
+    expect(markup).toMatch(/<a [^>]*>View settings<\/a>/);
+    expect(text(markup)).toContain(SETTINGS_LOCKED);
+  });
 });
 
 describe("fr7 overview", () => {
@@ -133,33 +158,75 @@ describe("fr7 overview", () => {
     const markup = html(<OverviewView summary={summary()} />);
     const body = text(markup);
     expect(markup).toContain(">Overview</h1>");
+    expect(body).toContain("Demo · round 0 · no moves yet");
     expect(body).toContain("Data as of 2026-09-30");
     // 23:30 UTC is already the next day in Oslo: the upload date is the viewer's local date.
     expect(body).toContain("Uploaded 2026-11-22");
     expect(body).toContain("Period 2025-10-01 to 2026-09-30");
-    expect(body).toContain("Parts by movement class");
-    expect(body).toContain("Fast-moving 1,584");
-    expect(body).toContain("Medium-moving 12");
-    expect(body).toContain("Slow-moving 3");
-    expect(body).toContain("Dead stock 0");
-    expect(markup.match(/<li data-class=/g)).toHaveLength(4);
-    expect(markup.match(/<svg[^>]*data-class=/g)).toHaveLength(4);
-    expect(body).toContain("Fast-moving 24 or more picks");
+    expect(body).toContain("Movement classes");
+    // Each class beside the rule that produced its count, its count and its share.
+    expect(body).toContain("Fast-moving 24 or more picks 1,584 99.1%");
+    expect(body).toContain("Medium-moving 6–23 picks 12 0.8%");
+    expect(body).toContain("Slow-moving 1–5 picks 3 0.2%");
+    expect(body).toContain("Dead stock 0 picks 0 0.0%");
+    expect(body).toContain("All parts 1,599 100.0%");
+    expect(markup.match(/<tr data-class=/g)).toHaveLength(4);
+    // One bin swatch per class row.
+    expect(markup.match(/<svg[^>]*viewBox="0 0 24 26"[^>]*data-class=/g)).toHaveLength(4);
+    // The other two settings rows.
+    expect(body).toContain("Period Fixed 12 months");
+    expect(body).toContain("Pick group 5 or more shared jobs");
     expect(markup).toContain(`href="${planSettingsHref(PLAN_ID)}"`);
   });
 
+  it("fr7_overview_draws_a_bin_per_class_with_parts", () => {
+    const markup = html(<OverviewView summary={summary()} />);
+    // Dead stock has no parts here, so the distribution has three bins.
+    const bar = /<div[^>]*data-class-distribution=""[^>]*>(.*?)<\/div>/.exec(markup)![0];
+    expect(bar).toContain('aria-label="Parts by movement class: fast-moving 1,584 (99.1%), medium-moving 12 (0.8%), slow-moving 3 (0.2%), dead stock 0 (0.0%)."');
+    expect(bar.match(/<svg[^>]*data-class=/g)).toHaveLength(3);
+  });
+
+  it("fr7_overview_counts_moves_in_the_plan_line", () => {
+    expect(text(html(<OverviewView summary={summary({ current_round: 2, move_count: 1 })} />))).toContain(
+      "Demo · round 2 · 1 move",
+    );
+    expect(text(html(<OverviewView summary={summary({ current_round: 2, move_count: 14 })} />))).toContain(
+      "round 2 · 14 moves",
+    );
+  });
+
+  it("fr7_overview_share_never_hides_a_class_with_parts", () => {
+    expect(shareText(142, 2275)).toBe("6.2%");
+    expect(shareText(1, 5000)).toBe("<0.1%");
+    expect(shareText(0, 5000)).toBe("0.0%");
+    expect(shareText(0, 0)).toBe("0.0%");
+    expect(totalShareText(0)).toBe("0.0%");
+    expect(totalShareText(2275)).toBe("100.0%");
+  });
+
+  it("fr7_overview_notes_use_singular_and_the_data_date", () => {
+    expect(emptyBestNote(1)).toBe("of 1 best location");
+    expect(emptyBestNote(12)).toBe("of 12 best locations");
+    expect(bestLocationsNote(3)).toBe("Marked in Best locations");
+    expect(keptInPlaceNote(2)).toBe("Recommendations leave them where they are");
+    expect(periodNote(1, "2026-09-30")).toBe(
+      "The 1 month up to 2026-09-30. Picks for every class are counted over this period.",
+    );
+  });
+
   it("fr32_overview_shows_parts_kept_in_place", () => {
-    expect(text(html(<OverviewView summary={summary()} />))).toContain("Parts kept in place 0");
+    expect(text(html(<OverviewView summary={summary()} />))).toContain("Parts kept in place 0 None yet");
     expect(text(html(<OverviewView summary={summary({ kept_in_place: 1 })} />))).toContain("Parts kept in place 1");
   });
 
   it("fr22_overview_shows_best_and_empty_best_counts", () => {
     expect(text(html(<OverviewView summary={summary()} />))).toContain(
-      "Best locations 0 Empty best locations 0",
+      "Best locations BEST 0 None marked yet Empty best locations 0 of 0 best locations",
     );
     const body = text(html(<OverviewView summary={summary({ best_locations: 1234, empty_best_locations: 7 })} />));
-    expect(body).toContain("Best locations 1,234");
-    expect(body).toContain("Empty best locations 7");
+    expect(body).toContain("Best locations BEST 1,234");
+    expect(body).toContain("Empty best locations 7 of 1,234 best locations");
   });
 
   it("fr7_overview_opening_text_uses_the_cached_plan_name", () => {

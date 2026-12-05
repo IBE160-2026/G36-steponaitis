@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { expect, type Page, pressTab, test, toasts } from "./support/test";
+import { expect, type Locator, type Page, pressTab, test, toasts } from "./support/test";
 
 import { getJson, locationRows, postCommand } from "./support/plan-api";
 import {
@@ -11,8 +11,9 @@ import {
   SAMPLE_FILES as FILES,
 } from "./support/sample-plan";
 
-// UJ-1: after New Plan the planner lands on the overview, opens the settings and comes back to
-// the plan from the saved-plans list at `/` (Story 1.9, Story 6.1; FR-7, FR-8, FR-9, FR-18, AD-12,
+// UJ-1: after New Plan the planner lands on the overview (design B since 2026-12-05: figures, then
+// the Settings panel with its link on the heading line and each class beside its rule), opens the
+// settings and comes back to the plan from the saved-plans list at `/` (Story 1.9, Story 6.1; FR-7, FR-8, FR-9, FR-18, AD-12,
 // AD-20, UX-DR5/6/21/22). The list itself is covered by saved-plans.spec.ts (UJ-3). In Settings the
 // planner changes the class limits and the pick-group minimum of the plan while it has no run and
 // no move (FR-18, decided 2026-12-03).
@@ -41,6 +42,16 @@ async function localDate(page: Page, instant: string): Promise<string> {
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }, instant);
+}
+
+/** The overview's class table, in order: each row's class name and part count. */
+async function expectClassCounts(main: Locator, counts: number[]) {
+  const rows = main.locator("tr[data-class]");
+  await expect(rows).toHaveCount(4);
+  for (const [index, name] of ["Fast-moving", "Medium-moving", "Slow-moving", "Dead stock"].entries()) {
+    await expect(rows.nth(index).locator("th")).toHaveText(name);
+    await expect(rows.nth(index).locator("[data-class-count]")).toHaveText(counts[index].toLocaleString("en-US"));
+  }
 }
 
 function plate(page: Page) {
@@ -73,16 +84,20 @@ test.describe("uj1 plan overview", () => {
     await expect(main.getByText(uploaded, { exact: true })).toBeVisible();
     await expect(main.getByText("2025-10-01 to 2026-09-30", { exact: true })).toBeVisible();
     // FR-22: the sample plan has no marks yet, so both best counts are 0.
-    for (const term of ["Best locations", "Empty best locations"]) {
-      const fact = main.locator("dt", { hasText: new RegExp(`^${term}$`) });
-      await expect(fact).toBeVisible();
-      await expect(fact.locator("xpath=following-sibling::dd[1]")).toHaveText("0");
+    for (const [figure, term] of [
+      ["best", "Best locations"],
+      ["empty-best", "Empty best locations"],
+    ]) {
+      const tile = main.locator(`[data-overview-figure="${figure}"]`);
+      await expect(tile.locator("dt")).toContainText(term);
+      await expect(tile.locator("[data-figure-value]")).toHaveText("0");
     }
-    const classes = main.locator("li[data-class]");
-    await expect(classes).toHaveCount(4);
-    for (const [index, text] of ["Fast-moving80", "Medium-moving249", "Slow-moving580", "Dead stock636"].entries()) {
-      await expect(classes.nth(index)).toHaveText(text);
-    }
+    await expect(main.locator('[data-overview-figure="classified"] [data-figure-value]')).toHaveText("1,545");
+    await expectClassCounts(main, [80, 249, 580, 636]);
+    // User decision 2026-12-05: the link to Settings is a button on the Settings heading line.
+    const settingsLine = main.locator("[data-settings-heading-line]");
+    await expect(settingsLine.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
+    await expect(settingsLine.getByRole("link", { name: "Edit settings", exact: true })).toBeVisible();
     await expect(main.getByText("24 or more picks")).toBeVisible();
     await expect(main.getByText("5 or more shared jobs")).toBeVisible();
 
@@ -124,7 +139,7 @@ test.describe("uj1 plan overview", () => {
   test("uj1 opens settings from the overview", async ({ page, request }) => {
     const plan = await createPlan(request, `Settings ${randomUUID().slice(0, 8)}`);
     await page.goto(`/plans/${plan.id}/overview`);
-    await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Edit settings", exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/settings$`));
     const main = page.getByRole("main");
@@ -271,11 +286,7 @@ test.describe("uj1 plan overview", () => {
     // After a reload the overview counts the classes of the analysis the server computed again.
     await page.goto(`/plans/${plan.id}/overview`);
     const overview = page.getByRole("main");
-    const classes = overview.locator("li[data-class]");
-    await expect(classes).toHaveCount(4);
-    for (const [index, text] of ["Fast-moving44", "Medium-moving285", "Slow-moving580", "Dead stock636"].entries()) {
-      await expect(classes.nth(index)).toHaveText(text);
-    }
+    await expectClassCounts(overview, [44, 285, 580, 636]);
     await expect(overview.getByText("30 or more picks", { exact: true })).toBeVisible();
     await expect(overview.getByText("6–29 picks", { exact: true })).toBeVisible();
     // The overview's list stays read-only.

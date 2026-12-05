@@ -179,12 +179,11 @@ test("uj1 marks aisle A and level 1 in all aisles, removes a mark and keeps the 
   // Overview shows the same counts.
   await openPlate(page, "OVR");
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/overview$`));
-  for (const [term, value] of [
-    ["Best locations", final.best_locations],
-    ["Empty best locations", final.empty_best_locations],
+  for (const [figure, value] of [
+    ["best", final.best_locations],
+    ["empty-best", final.empty_best_locations],
   ] as const) {
-    const fact = main.locator("dt", { hasText: new RegExp(`^${term}$`) });
-    await expect(fact.locator("xpath=following-sibling::dd[1]")).toHaveText(n(value));
+    await expect(main.locator(`[data-overview-figure="${figure}"] [data-figure-value]`)).toHaveText(n(value));
   }
 });
 

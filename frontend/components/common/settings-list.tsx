@@ -3,7 +3,7 @@
 // value texts are exported one by one, so the settings form words its ranges the same way.
 
 import type { AnalysisSettings } from "@/lib/api/plans";
-import { CLASS_LABELS, PERIOD_TERM, PICK_GROUP_TERM } from "@/lib/copy";
+import { CLASS_LABELS, type MovementClass, PERIOD_TERM, PICK_GROUP_TERM } from "@/lib/copy";
 import { formatNumber } from "@/lib/format";
 
 export type SettingsRow = { term: string; value: string };
@@ -32,14 +32,22 @@ export function periodText(months: number): string {
   return `${formatNumber(months)} ${months === 1 ? "month" : "months"}`;
 }
 
+/** The rule a movement class's count was computed with: "24 or more picks", "6–23 picks", "0 picks". */
+export function classRuleText(movementClass: MovementClass, settings: AnalysisSettings): string {
+  if (movementClass === "fast") return orMorePicks(settings.fast_min_picks);
+  if (movementClass === "medium") return pickRange(settings.medium_min_picks, settings.fast_min_picks - 1);
+  if (movementClass === "slow") return pickRange(settings.slow_min_picks, settings.medium_min_picks - 1);
+  return pickRange(0, settings.slow_min_picks - 1);
+}
+
 /** The rows of the settings list, in display order. */
 export function settingsRows(settings: AnalysisSettings): SettingsRow[] {
   return [
     { term: PERIOD_TERM, value: periodText(settings.period_months) },
-    { term: CLASS_LABELS.fast, value: orMorePicks(settings.fast_min_picks) },
-    { term: CLASS_LABELS.medium, value: pickRange(settings.medium_min_picks, settings.fast_min_picks - 1) },
-    { term: CLASS_LABELS.slow, value: pickRange(settings.slow_min_picks, settings.medium_min_picks - 1) },
-    { term: CLASS_LABELS.dead, value: pickRange(0, settings.slow_min_picks - 1) },
+    ...(["fast", "medium", "slow", "dead"] as const).map((key) => ({
+      term: CLASS_LABELS[key],
+      value: classRuleText(key, settings),
+    })),
     { term: PICK_GROUP_TERM, value: orMoreSharedJobs(settings.pick_group_min_shared_jobs) },
   ];
 }

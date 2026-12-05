@@ -254,10 +254,11 @@ test.describe("user journeys from a logged-out browser", () => {
     await expect(main.getByText(await localDateTime(page, summary.uploaded_at, true), { exact: true })).toBeVisible();
     await expect(main.getByText(`${summary.period_start} to ${summary.period_end}`, { exact: true })).toBeVisible();
     await expect(main.getByText("5 or more shared jobs")).toBeVisible();
-    const classes = main.locator("li[data-class]");
+    const classes = main.locator("tr[data-class]");
     await expect(classes).toHaveCount(4);
     for (const [index, key] of (["fast", "medium", "slow", "dead"] as const).entries()) {
-      await expect(classes.nth(index)).toHaveText(`${CLASS_LABELS[key]}${n(summary.class_counts[key])}`);
+      await expect(classes.nth(index).locator("th")).toHaveText(CLASS_LABELS[key]);
+      await expect(classes.nth(index).locator("[data-class-count]")).toHaveText(n(summary.class_counts[key]));
     }
     await expect(plate(page)).toContainText(`Data as of ${summary.data_as_of} · round 0`);
 
@@ -574,9 +575,7 @@ test.describe("user journeys from a logged-out browser", () => {
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/overview$`));
     await expect(plate(page)).toContainText(`Data as of ${saved.data_as_of} · round 1`);
-    await expect(main.locator("dt", { hasText: /^Best locations$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText(
-      n(saved.best_locations),
-    );
+    await expect(main.locator('[data-overview-figure="best"] [data-figure-value]')).toHaveText(n(saved.best_locations));
     await openStep(page, planId, /^\d*Recommendations/, "recommendations");
     await expect(main.getByTestId("round-chip")).toHaveText("Round 1");
     const leftOutdated = lastWeek.recommendations.filter((rec) => rec.status === "outdated").length;
