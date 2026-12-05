@@ -8,7 +8,7 @@ import { PlanPlate } from "@/components/common/app-shell/plan-plate";
 import { SaveStatusView } from "@/components/common/app-shell/save-status";
 import { Button } from "@/components/common/button";
 import { INTERNAL_MESSAGE, isErrorEnvelope } from "@/lib/api/errors";
-import { planLocationsKey, type PlanSummary, planSummaryKey } from "@/lib/api/plans";
+import { planLocationsKey, PLANS_KEY, type PlanSummary, planSummaryKey } from "@/lib/api/plans";
 import { PLAN_DELETED } from "@/lib/api/query-errors";
 import {
   baseVersion,
@@ -756,6 +756,8 @@ describe("fr10 save status and plan plate", () => {
 
     const confirmedQc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     confirmedQc.setQueryData(planSummaryKey(PLAN), summary);
+    // The plate shows once the saved-plans list has answered (its menu is whole when it opens).
+    confirmedQc.setQueryData(PLANS_KEY, []);
     const confirmed = new CommandClient(confirmedQc, effects);
     mockFetch(json(200, { version: 5, events: [] }));
     expect(await confirmed.send(PLAN, MARK_A)).toBe("confirmed");
@@ -765,6 +767,7 @@ describe("fr10 save status and plan plate", () => {
 
     const failedQc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     failedQc.setQueryData(planSummaryKey(PLAN), summary);
+    failedQc.setQueryData(PLANS_KEY, []);
     const failed = new CommandClient(failedQc, effects);
     mockFetch(envelope(500, "internal", INTERNAL_MESSAGE));
     expect(await failed.send(PLAN, MARK_A)).toBe("dropped");

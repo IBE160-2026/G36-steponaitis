@@ -4,7 +4,9 @@
 // The upload date (and "Saved automatically" after a confirmed change) shows in a tooltip on hover
 // and focus. Its menu (click or `Enter`) lists up to five other recent plans, "All saved plans" and
 // "New Plan from this import" (FR-2, FR-8); `Esc` closes it and returns focus to the plate. The
-// toolbar passes the saved plans in; the plate only shows them.
+// toolbar passes the saved plans in (once the list has answered); the plate only shows them. The
+// open menu keeps the items it opened with: a list refetched while it is open would move "All saved
+// plans" under the pointer, so a click aimed at it opened another plan. Changes show the next time it opens.
 
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
@@ -94,9 +96,16 @@ export function PlanPlate({ name, menu, dataAsOf, uploadedAt, round, saved = fal
   const tooltipId = useId();
   // Escape hides the tooltip until the pointer leaves or focus moves away (WCAG 1.4.13).
   const [dismissed, setDismissed] = useState(false);
+  // The items the open menu shows: `menu` as it was when the menu opened.
+  const [shown, setShown] = useState(menu);
   return (
     <span className={cn("group relative inline-flex", PLATE_SLOT_CLASS)} onMouseLeave={() => setDismissed(false)}>
-      <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Root
+        modal={false}
+        onOpenChange={(open) => {
+          if (open) setShown(menu);
+        }}
+      >
         <DropdownMenu.Trigger asChild>
           <button
             type="button"
@@ -121,9 +130,9 @@ export function PlanPlate({ name, menu, dataAsOf, uploadedAt, round, saved = fal
             collisionPadding={16}
             className={MENU_CONTENT_CLASS}
           >
-            {menu.map((item, index) => (
+            {shown.map((item, index) => (
               <Fragment key={item.href}>
-                {index > 0 && item.kind !== menu[index - 1].kind && (
+                {index > 0 && item.kind !== shown[index - 1].kind && (
                   <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
                 )}
                 <DropdownMenu.Item asChild>

@@ -555,6 +555,63 @@ test.describe("uj1 plan overview", () => {
     await expect(plate(page)).toContainText(name);
   });
 
+  test("uj1 ux_dr5 the plate menu never changes under the pointer while it is open", async ({ page, request }) => {
+    // Saved plans that arrived while the menu was open pushed "All saved plans" down under the
+    // pointer, so a click aimed at it opened another plan (webkit, 2026-12-05). The plate now waits
+    // for the list's first answer, and the open menu keeps the items it opened with when the list
+    // is fetched again; the change shows the next time it opens.
+    await createPlan(request, `Other ${randomUUID().slice(0, 8)}`);
+    const plan = await createPlan(request, `Menu ${randomUUID().slice(0, 8)}`);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let lists = 0;
+    await page.route("**/api/plans", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      lists += 1;
+      if (lists === 1) {
+        await held;
+        return route.continue();
+      }
+      // A later fetch finds no other plans, so the recent plans would leave the menu.
+      return route.fulfill({ json: [] });
+    });
+
+    // While the list is held, the plate's slot is held empty: nothing to open yet.
+    const summary = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/plans/${plan.id}`);
+    await page.goto(`/plans/${plan.id}/overview`);
+    await summary;
+    await expect(page.locator("[data-plan-plate-placeholder]")).toHaveCount(1);
+    await expect(plate(page)).toHaveCount(0);
+    release();
+
+    // Opened, the menu lists recent plans (at least `other`) above its two actions.
+    await plate(page).click();
+    const menu = page.getByRole("menu");
+    const items = menu.getByRole("menuitem");
+    const allSaved = menu.getByRole("menuitem", { name: "All saved plans" });
+    await expect(items.nth(2)).toBeVisible();
+    await expect(items.last()).toHaveText("New Plan from this import");
+    const count = await items.count();
+    const before = await allSaved.boundingBox();
+
+    // The list is fetched again (window focus) while the menu is open: the menu stays as it was.
+    const refetched = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plans");
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await refetched;
+    // Let React render the list that just arrived.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(items).toHaveCount(count);
+    expect(await allSaved.boundingBox()).toEqual(before);
+
+    // Reopened, the menu shows the new list: only its two actions.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await plate(page).click();
+    await expect(items).toHaveCount(2);
+    await allSaved.click();
+    await expect(page).toHaveURL(/\/plans$/);
+  });
+
   test("uj1 opens the move list step on its print route", async ({ page, request }) => {
     const plan = await createPlan(request, `Steps ${randomUUID().slice(0, 8)}`);
     await page.goto(`/plans/${plan.id}/overview`);

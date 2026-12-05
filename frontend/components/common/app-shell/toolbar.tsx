@@ -22,13 +22,15 @@ import { isAuthPath, parsePlanPath, planStepHref, SAVED_PLANS_HREF } from "@/lib
 
 function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
   const summary = usePlanSummary(planId);
-  // The saved plans for the plate menu's recent plans (UX-DR5); the menu works without them.
+  // The saved plans for the plate menu's recent plans (UX-DR5); the menu works without them. The
+  // plate waits for the list's first answer (or its error), so its menu is whole when it can first
+  // open: recent plans that arrived into an open menu pushed "All saved plans" under the pointer.
   const plans = usePlans();
   const { saved } = usePlanCommands(planId);
   const doneSteps: StepKey[] = summary.data?.steps.filter((step) => step.checked).map((step) => step.key) ?? [];
   return (
     <>
-      {summary.data ? (
+      {summary.data && !plans.isPending ? (
         <PlanPlate
           name={summary.data.name}
           menu={planMenuItems(planId, plans.data)}
