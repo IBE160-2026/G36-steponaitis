@@ -1,8 +1,8 @@
 // The demo front page (Story 9.6, FR-50, NFR-5, UX-DR54): what a visitor without a session sees on
-// the public deployment. Its own graphite header (logo, name, How it works, an outlined Log in),
+// the public deployment. Its own graphite header (logo, name and the How it works button, which
+// opens the guide in a dialog: how-it-works.tsx, the steps, the three rules and how many rounds),
 // the hero with Log in, Create account and the Demo version slot beside the bin wall and its
-// reason card, then How it works (how-it-works.tsx: the steps, the three rules and how many rounds,
-// where the header link lands), then "One part, start to finish": four panels hung from a graphite rail. Everything
+// reason card, then "One part, start to finish": four panels hung from a graphite rail. Everything
 // below the actions is a static picture; nothing in the panels is a control. The page owns its
 // skip link, header and `<main>`, because the app shell renders bare on `/`. Demo version comes in
 // as a slot (app/page.tsx), so this module never imports modules/auth.
@@ -18,7 +18,7 @@ import { Bin } from "@/components/common/wall";
 import { LOGIN_HREF, SIGNUP_HREF } from "@/lib/view-state/urls";
 
 import { BIN_HEIGHT, BIN_WIDTH, BinWall } from "./bin-wall";
-import { HowItWorks } from "./how-it-works";
+import { HowItWorksDialog } from "./how-it-works";
 import {
   BEST_TAG,
   CLASSIFIED_CAPTION,
@@ -37,8 +37,6 @@ import {
   FLOW_PANELS,
   FLOW_TITLE,
   HEADLINE,
-  HOW_IT_WORKS,
-  HOW_IT_WORKS_ID,
   LEAD,
   LOG_IN,
   MOVE_LIST_LINES,
@@ -60,18 +58,7 @@ function FrontPageHeader() {
         <span className="font-code text-[15px] leading-none font-bold whitespace-nowrap text-white">{PRODUCT_NAME}</span>
       </div>
       <nav aria-label="Front page" className="ml-auto flex items-center gap-4">
-        <a
-          href={`#${HOW_IT_WORKS_ID}`}
-          className="rounded-sm type-button text-on-dark underline-offset-2 hover:underline"
-        >
-          {HOW_IT_WORKS}
-        </a>
-        <Link
-          href={LOGIN_HREF}
-          className="inline-flex h-control-lg shrink-0 items-center justify-center rounded-lg border border-on-dark bg-transparent px-4 type-button whitespace-nowrap text-on-dark"
-        >
-          {LOG_IN}
-        </Link>
+        <HowItWorksDialog />
       </nav>
     </header>
   );
@@ -289,7 +276,6 @@ export function FrontPage({ demoAction }: { demoAction?: ReactNode }) {
       <FrontPageHeader />
       <main id="content" tabIndex={-1}>
         <Hero demoAction={demoAction} />
-        <HowItWorks />
         <FlowPanels />
       </main>
     </>

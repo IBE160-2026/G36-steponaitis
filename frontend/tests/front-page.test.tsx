@@ -19,6 +19,7 @@ import {
   RULES_TITLE,
 } from "@/modules/front-page/copy";
 import { FrontPage } from "@/modules/front-page/front-page";
+import { HowItWorksGuide } from "@/modules/front-page/how-it-works";
 import { homeDecision, HomePage } from "@/modules/front-page/home-page";
 
 // Story 9.6 (FR-50, NFR-5, UX-DR54): the demo front page on `/` and the bare shell there. Vitest
@@ -94,17 +95,18 @@ describe("fr50 the start page decides on the client", () => {
 describe("nfr5 the demo front page", () => {
   const markup = html(<FrontPage demoAction={SLOT} />);
 
-  it("nfr5_header_is_graphite_with_name_how_it_works_and_outlined_log_in", () => {
+  it("nfr5_header_is_graphite_with_name_and_a_how_it_works_button_that_opens_a_dialog", () => {
     const header = markup.slice(markup.indexOf("<header"), markup.indexOf("</header>"));
     expect(header).toContain('data-surface="graphite"');
     expect(header).toContain("bg-louvre-shell");
     expect(header).toContain("Smart Warehouse Planner");
-    expect(anchor(header, "How it works")).toContain('href="#how-it-works"');
-    const logIn = anchor(header, "Log in");
-    expect(logIn).toContain(`href="${LOGIN_HREF}"`);
-    expect(logIn).toContain("border-on-dark");
-    expect(logIn).toContain("text-on-dark");
-    expect(logIn).toContain("bg-transparent");
+    const howItWorks = header.match(/<button [^>]*>How it works<\/button>/);
+    expect(howItWorks, "How it works button").not.toBeNull();
+    expect(howItWorks![0]).toContain('aria-haspopup="dialog"');
+    expect(howItWorks![0]).toContain('aria-expanded="false"');
+    // Log in lives in the hero only; the header has no link at all.
+    expect(header).not.toContain("Log in");
+    expect(header).not.toMatch(/<a\b/);
     // The name is not a link.
     expect(header).not.toMatch(/<a [^>]*>[^<]*Smart Warehouse Planner/);
     // The skip link comes first.
@@ -144,20 +146,21 @@ describe("nfr5 the demo front page", () => {
     }
   });
 
-  it("nfr5_how_it_works_explains_the_steps_the_three_rules_and_the_rounds_above_the_panels", () => {
-    const start = markup.indexOf('id="how-it-works"');
-    const end = markup.indexOf('id="one-part"');
-    expect(start).toBeGreaterThan(markup.indexOf("front-page-headline"));
-    expect(end).toBeGreaterThan(start);
-    const guide = markup.slice(start, end);
-    expect(guide).toContain('tabindex="-1"');
-    expect(guide).toMatch(/<h2[^>]*>How it works<\/h2>/);
+  it("nfr5_how_it_works_stays_off_the_page_until_its_dialog_opens", () => {
+    // The dialog is closed on load: none of the guide is in the page, and the hero runs straight
+    // into the four panels.
+    expect(markup).not.toContain("data-how-it-works");
+    expect(markup).not.toContain(GUIDE_INTRO);
+    expect(text(markup)).not.toContain(RULES_TITLE);
+  });
+
+  it("nfr5_how_it_works_guide_explains_the_steps_the_three_rules_and_the_rounds", () => {
+    const guide = html(<HowItWorksGuide />);
     expect([...guide.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((match) => match[1])).toEqual([
       RULES_TITLE,
       ROUNDS_TITLE,
     ]);
     const words = text(guide);
-    expect(words).toContain(GUIDE_INTRO);
     expect(GUIDE_STEPS.map((step) => step.label)).toEqual(["Upload", "Tune", "Explore", "Decide", "Print"]);
     for (const [index, step] of GUIDE_STEPS.entries()) {
       expect(guide).toContain(`data-guide-step="${index + 1}"`);
@@ -204,7 +207,7 @@ describe("nfr5 the demo front page", () => {
     expect(markup).not.toMatch(/README|synthetic|demo data|customers|saved \d|metres/i);
     expect(markup).not.toContain("!");
     expect([...markup.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]).sort()).toEqual(
-      ["#content", "#how-it-works", LOGIN_HREF, LOGIN_HREF, SIGNUP_HREF].sort(),
+      ["#content", LOGIN_HREF, SIGNUP_HREF].sort(),
     );
   });
 });

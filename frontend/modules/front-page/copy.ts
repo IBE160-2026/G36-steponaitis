@@ -6,7 +6,6 @@ export { BEST_TAG, CLASS_CODES } from "@/lib/copy";
 
 export const PRODUCT_NAME = "Smart Warehouse Planner";
 export const HOW_IT_WORKS = "How it works";
-export const HOW_IT_WORKS_ID = "how-it-works";
 export const LOG_IN = "Log in";
 export const CREATE_ACCOUNT = "Create account";
 
@@ -31,9 +30,10 @@ export const REASON_CARD = {
 } as const;
 
 // How it works: what the app is and how to use it, then the three rules and how many rounds to run.
-// The section the header's How it works link jumps to; the four flow panels follow it.
+// The dialog the header's How it works button opens.
 
 export const GUIDE_TITLE = "How it works";
+export const CLOSE_GUIDE = "Close How it works";
 export const GUIDE_INTRO =
   "Smart Warehouse Planner turns your warehouse exports into a plan of part moves. Each move shows the rule and the numbers behind it, and nothing changes until you apply it.";
 

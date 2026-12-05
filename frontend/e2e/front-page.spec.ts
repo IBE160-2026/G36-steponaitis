@@ -26,8 +26,10 @@ test.describe("uj5 the demo front page", () => {
     const banner = page.getByRole("banner");
     await expect(banner).toHaveCount(1);
     await expect(banner.getByText("Smart Warehouse Planner", { exact: true })).toBeVisible();
-    await expect(banner.getByRole("link", { name: "How it works" })).toBeVisible();
-    await expect(banner.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+    const opener = banner.getByRole("button", { name: "How it works" });
+    await expect(opener).toBeVisible();
+    // Log in is in the hero only: the header holds no link.
+    await expect(banner.getByRole("link")).toHaveCount(0);
     // The app toolbar, its flow bar and the avatar are absent.
     await expect(banner.getByRole("button", { name: "User menu" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Plan steps" })).toHaveCount(0);
@@ -42,15 +44,9 @@ test.describe("uj5 the demo front page", () => {
     await expect(main.getByRole("img", { name: /A shelf wall in aisle G, section 14/ })).toBeVisible();
     await expect(main.getByText("RULE 1 · MOVE 1")).toBeVisible();
 
-    // How it works: the five steps, the three rules and how many rounds, with no control in it.
-    const guide = page.locator("#how-it-works");
-    await expect(guide.getByRole("heading", { level: 2, name: "How it works" })).toBeVisible();
-    await expect(guide.getByRole("heading", { level: 3 })).toHaveText(["The three rules", "How many rounds"]);
-    await expect(guide.locator("[data-guide-step]")).toHaveCount(5);
-    await expect(guide.locator("[data-guide-rule]")).toHaveCount(3);
-    await expect(guide.getByText("Two rounds are usually what you need.", { exact: false })).toBeVisible();
-    await expect(guide.getByRole("button")).toHaveCount(0);
-    await expect(guide.getByRole("link")).toHaveCount(0);
+    // How it works stays closed until its button is pressed.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("[data-how-it-works-guide]")).toHaveCount(0);
 
     const flow = page.locator("#one-part");
     await expect(flow.getByRole("heading", { level: 2, name: "One part, start to finish" })).toBeVisible();
@@ -63,18 +59,60 @@ test.describe("uj5 the demo front page", () => {
     await expect(flow.getByRole("button")).toHaveCount(0);
     await expect(flow.getByRole("link")).toHaveCount(0);
 
-    await page.setViewportSize({ width: 1280, height: 500 });
-    await expect(guide.getByRole("heading", { level: 2 })).not.toBeInViewport();
-    await banner.getByRole("link", { name: "How it works" }).click();
-    await expect(page).toHaveURL(/#how-it-works$/);
-    await expect(guide.getByRole("heading", { level: 2 })).toBeInViewport();
-
     // Nothing scrolls sideways at 320px wide.
     await page.setViewportSize({ width: 320, height: 800 });
     await expect(main.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("nfr5 uj5 How it works opens the guide in a dialog over the front page", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto("/");
+    const opener = page.getByRole("banner").getByRole("button", { name: "How it works" });
+
+    await opener.click();
+    const guide = page.getByRole("dialog", { name: "How it works" });
+    await expect(guide).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(guide.getByText(/^Smart Warehouse Planner turns your warehouse exports into a plan of part moves\./)).toBeVisible();
+    await expect(guide.getByRole("heading", { level: 3 })).toHaveText(["The three rules", "How many rounds"]);
+    await expect(guide.locator("[data-guide-step]")).toHaveCount(5);
+    await expect(guide.locator("[data-guide-rule]")).toHaveCount(3);
+    // Close is the dialog's only control.
+    await expect(guide.getByRole("button")).toHaveCount(1);
+    await expect(guide.getByRole("button", { name: "Close How it works" })).toBeVisible();
+    await expect(guide.getByRole("link")).toHaveCount(0);
+
+    // The dialog fits the window and its guide scrolls under the title and Close.
+    const box = await guide.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(500);
+    const lastRound = guide.getByText("Keep running rounds until one finds nothing more to suggest.", { exact: false });
+    await expect(lastRound).not.toBeInViewport();
+    await lastRound.scrollIntoViewIfNeeded();
+    await expect(lastRound).toBeInViewport();
+    await expect(guide.getByRole("heading", { name: "How it works" })).toBeInViewport();
+
+    // Escape closes it and gives focus back to the header button.
+    await page.keyboard.press("Escape");
+    await expect(guide).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // Close does too.
+    await opener.click();
+    await guide.getByRole("button", { name: "Close How it works" }).click();
+    await expect(guide).toHaveCount(0);
+
+    // Nothing in it scrolls sideways at 320px wide.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await opener.click();
+    await expect(guide).toBeVisible();
+    const overflow = await guide
+      .locator("[data-how-it-works-scroll]")
+      .evaluate((element) => element.scrollWidth - element.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
 

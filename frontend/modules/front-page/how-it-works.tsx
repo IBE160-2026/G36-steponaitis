@@ -1,13 +1,18 @@
-// How it works (Story 9.6, FR-50, UX-DR54): the section the front page header's How it works link
-// jumps to, above the four "One part, start to finish" panels. What the app is, how to use it, the
-// three rules and how many rounds to run, drawn as warehouse signage: the five steps read as aisle
+"use client";
+
+// How it works (Story 9.6, FR-50, UX-DR54): the dialog the front page header's How it works button
+// opens over the page. What the app is, how to use it, the three rules and how many rounds to run,
+// drawn as warehouse signage: the five steps read as aisle
 // signs on a graphite rack beam (a white number plate and the step label in Barlow on the louvre
 // shell, uprights between the signs and the text hung below; one row of five at xl, a rack of shelf
 // labels from sm, stacked on phones). The three rules are reason cards (accent left edge, ink RULE n
 // tag) with a small sketch of what each rule moves; how many rounds is a strip of the printed move
-// list, black on white, with ROUND boxes and a tick box per line. Static picture: no controls, no
-// state. Every string comes from copy.ts; RULE n and ROUND n are aria-hidden tags.
+// list, black on white, with ROUND boxes and a tick box per line. The guide itself is a static
+// picture: the dialog's Close button is its only control. Escape, Close or a click outside closes it,
+// and focus returns to the header button. Every string comes from copy.ts; RULE n and ROUND n are
+// aria-hidden tags.
 
+import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
 
 import { BinSwatch } from "@/components/common/bin-swatch";
@@ -15,19 +20,18 @@ import { Icon } from "@/components/common/icons";
 
 import {
   BEST_TAG,
+  CLOSE_GUIDE,
   GUIDE_INTRO,
   GUIDE_RULES,
   GUIDE_STEPS,
   GUIDE_TITLE,
   type GuideRule,
-  HOW_IT_WORKS_ID,
+  HOW_IT_WORKS,
   ROUNDS_TEXT,
   ROUNDS_TITLE,
   RULES_NOTE,
   RULES_TITLE,
 } from "./copy";
-
-const TITLE_ID = "front-page-guide-title";
 
 const SUBTITLE = "type-rank text-ink";
 
@@ -198,28 +202,68 @@ function RoundsSheet() {
   );
 }
 
-/** How it works: steps as aisle signs, the three rules as reason cards, rounds as a move-list strip. */
-export function HowItWorks() {
+/** The guide: steps as aisle signs, the three rules as reason cards, rounds as a move-list strip. */
+export function HowItWorksGuide() {
   return (
-    <section
-      id={HOW_IT_WORKS_ID}
-      aria-labelledby={TITLE_ID}
-      tabIndex={-1}
-      className="mx-auto flex w-full max-w-[1392px] flex-col gap-8 px-page-gutter pt-6 pb-10"
-    >
-      <div className="flex flex-col gap-3">
-        <h2 id={TITLE_ID} className="type-section-title text-ink">
-          {GUIDE_TITLE}
-        </h2>
-        <p className="max-w-[40em] type-lead text-ink-secondary max-sm:text-[16px]">
-          {GUIDE_INTRO}
-        </p>
-      </div>
+    <div data-how-it-works-guide="" className="flex flex-col gap-8">
       <StepSigns />
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:gap-10">
         <RuleCards />
         <RoundsSheet />
       </div>
-    </section>
+    </div>
+  );
+}
+
+const FADE =
+  "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 duration-150";
+
+/**
+ * The header's How it works button and the dialog it opens: the title and Close stay put while the
+ * guide scrolls under them. The scroll area takes focus so the keyboard can scroll it.
+ */
+export function HowItWorksDialog() {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger asChild>
+        <button
+          type="button"
+          className="rounded-sm type-button text-on-dark underline-offset-2 hover:underline"
+        >
+          {HOW_IT_WORKS}
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className={`fixed inset-0 z-50 bg-ink/45 ${FADE}`} />
+        <Dialog.Content
+          aria-modal="true"
+          data-how-it-works=""
+          className={`fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-[1280px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-ground text-ink shadow-overlay ${FADE}`}
+        >
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border bg-surface px-page-gutter py-4 max-sm:px-4">
+            <Dialog.Title className="type-section-title text-ink">{GUIDE_TITLE}</Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                aria-label={CLOSE_GUIDE}
+                className="inline-flex size-control-md shrink-0 items-center justify-center rounded-sm text-ink"
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </Dialog.Close>
+          </div>
+          <div
+            tabIndex={0}
+            data-how-it-works-scroll=""
+            className="flex min-h-0 flex-col gap-8 overflow-y-auto px-page-gutter pt-5 pb-8 max-sm:px-4"
+          >
+            <Dialog.Description className="max-w-[40em] type-lead text-ink-secondary max-sm:text-[16px]">
+              {GUIDE_INTRO}
+            </Dialog.Description>
+            <HowItWorksGuide />
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
