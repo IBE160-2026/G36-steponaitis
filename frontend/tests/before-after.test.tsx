@@ -22,6 +22,8 @@ function aisle(name: string, overrides: Partial<AisleBeforeAfter> = {}): AisleBe
     pick_groups_together: same(0),
     occupied: same(3),
     empty: same(2),
+    empty_best: same(0),
+    fast_best_column: { before: null, after: null },
     ...overrides,
   };
 }
@@ -31,14 +33,27 @@ const MOVED: BeforeAfterData = {
   version: 2,
   has_moves: true,
   aisles: [
-    aisle("C", { moved_in: ["9300", "0100"], fast_in_best: { before: 1, after: 5 }, occupied: { before: 3, after: 4 } }),
-    aisle("A", { moved_out: ["0100"], occupied: { before: 1200, after: 1199 } }),
+    aisle("C", {
+      moved_in: ["9300", "0100"],
+      fast_in_best: { before: 1, after: 5 },
+      occupied: { before: 3, after: 4 },
+      empty_best: { before: 4, after: 0 },
+      fast_best_column: { before: "12.0", after: "2.4" },
+    }),
+    aisle("A", {
+      moved_out: ["0100"],
+      occupied: { before: 1200, after: 1199 },
+      empty_best: same(1),
+      fast_best_column: { before: null, after: null },
+    }),
   ],
   total: {
     fast_in_best: { before: 1, after: 5 },
     pick_groups_together: same(1),
     occupied: { before: 1203, after: 1203 },
     empty: same(4),
+    empty_best: { before: 5, after: 1 },
+    fast_best_column: { before: "1204.5", after: "2.4" },
   },
 };
 
@@ -46,7 +61,14 @@ const FRESH: BeforeAfterData = {
   version: 1,
   has_moves: false,
   aisles: [aisle("A"), aisle("B")],
-  total: { fast_in_best: same(0), pick_groups_together: same(0), occupied: same(6), empty: same(4) },
+  total: {
+    fast_in_best: same(0),
+    pick_groups_together: same(0),
+    occupied: same(6),
+    empty: same(4),
+    empty_best: same(0),
+    fast_best_column: { before: null, after: null },
+  },
 };
 
 function text(markup: string): string {
@@ -83,10 +105,22 @@ describe("fr37 before/after page", () => {
     expect(c).toMatch(/data-count="pick_groups_together"[^>]*>0 → 0<\/span>/);
     expect(a).toMatch(/data-count="occupied"[^>]*>1,200 → <span class="type-body-strong">1,199<\/span>/);
     expect(total).toMatch(/data-count="occupied"[^>]*>1,203 → 1,203<\/span>/);
-    for (const field of ["fast_in_best", "pick_groups_together", "occupied", "empty"]) {
+    for (const field of ["fast_in_best", "pick_groups_together", "occupied", "empty", "empty_best", "fast_best_column"]) {
       expect(total).toContain(`data-count="${field}"`);
     }
     expect(markup).toMatch(/<td class="[^"]*text-right tabular-nums[^"]*"><span data-count=/);
+  });
+
+  it("fr24_fr37_empty_best_and_average_column_of_the_fast_moving_parts", () => {
+    const markup = renderToStaticMarkup(<BeforeAfterView view={MOVED} />);
+    const [c, a, total] = rowsOf(markup);
+    expect(c).toMatch(/data-count="empty_best"[^>]*>4 → <span class="type-body-strong">0<\/span>/);
+    expect(a).toMatch(/data-count="empty_best"[^>]*>1 → 1<\/span>/);
+    expect(total).toMatch(/data-count="empty_best"[^>]*>5 → <span class="type-body-strong">1<\/span>/);
+    // The server's one-decimal average, with thousands separators; a dash where there is none.
+    expect(c).toMatch(/data-count="fast_best_column"[^>]*>12.0 → <span class="type-body-strong">2.4<\/span>/);
+    expect(a).toMatch(/data-count="fast_best_column"[^>]*>— → —<\/span>/);
+    expect(total).toMatch(/data-count="fast_best_column"[^>]*>1,204.5 → <span class="type-body-strong">2.4<\/span>/);
   });
 
   it("fr37_moved_lists_or_none", () => {
@@ -116,6 +150,8 @@ describe("fr37 before/after page", () => {
       "Pick groups in the same aisle",
       "Occupied",
       "Empty",
+      "Empty best locations",
+      "Fast-moving, average column",
     ]) {
       expect(head).toContain(name);
     }

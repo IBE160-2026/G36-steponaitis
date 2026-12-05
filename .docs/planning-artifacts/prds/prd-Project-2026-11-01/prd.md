@@ -448,7 +448,7 @@ Each recommendation shows the part, part description, current location, suggeste
 
 **Consequences (testable):**
 - Rule 1 and rule 2 recommendations show the movement class, the picks and the threshold (e.g. "fast-moving: 31 picks in the period (24 or more)").
-- A rule 1 recommendation also says what the move is for when it is not a fast-moving part going into a best location (FR-24): "… (24 or more) · closer to column 1" for a fast-moving part that already sits in a best location, and "… (6–23) · fills an empty best location" for a medium-moving part.
+- A rule 1 recommendation also says what the move is for when it is not a fast-moving part going into a best location (FR-24): "… (24 or more) · closer to column 1 (column 14 → 3)" for a fast-moving part that already sits in a best location, with the column it moves from and to, counted from 1 (decision 2026-12-05), and "… (6–23) · fills an empty best location" for a medium-moving part.
 - Rule 3 recommendations show the partner, the partner's aisle and the number of shared jobs (e.g. "pick group with 2007060: 12 shared jobs (5 or more)").
 - "No space" parts show the rule and the same reason.
 
@@ -480,6 +480,7 @@ Instead of the suggested location, the planner can apply a recommendation with a
 **Consequences (testable):**
 - The other location must be empty in the planning copy now, must have been empty when the run was made, and must fit the rule: a best location for rule 1, and for a part that sits in a best location one in a lower column than its own (FR-24); a location that is not best for rule 2; a location in the partner's aisle for rule 3, and not a best location if the part is slow-moving or dead stock.
 - The move keeps the recommendation's rule and round.
+- A location in the list that another open recommendation of the latest run already goes to names it ("#212 goes here"): choosing it outdates that recommendation (decision 2026-12-05).
 - The choice is made when applying; it is not stored as an edit of the recommendation. Any other placement is a manual move (FR-33).
 
 #### FR-32: Keep a part in place
@@ -545,6 +546,7 @@ The planner can see, for each aisle and for the whole warehouse, the import ("be
 - For each aisle, the table lists the parts that move in (stock in the aisle in the planning copy but not in the import) and the parts that move out (the reverse).
 - The table shows the number of fast-moving parts in best locations before and after. A part counts once, in the aisle of its current location, and counts as in a best location when its current location is best.
 - The table shows the number of pick groups whose two parts have current locations in the same aisle, before and after, per aisle and in total.
+- The table shows what rule 1 does (FR-24, decision 2026-12-05), before and after, per aisle and in total: the number of empty best locations, and the average column of the fast-moving parts whose current location is best (one decimal, counted from 1; a dash when there is none). The total average is over all such parts, not the mean of the aisles' averages.
 - The table updates after every move, undo and reset.
 
 ### 4.10 Move list
@@ -899,5 +901,5 @@ These details were inferred while writing the PRD and confirmed by the author on
 - **A-18** (FR-35) Keep-in-place marks survive a reset.
 - **A-19** (FR-39) An account is a username and password, without an email address.
 - **A-20** (FR-40) A seeded demo account is listed in the README.
-- **A-21** (NFR-8) The response-time targets.
+- **A-21** (NFR-8) The response-time targets. They are stated for the demo data. At the largest import (25,000 locations) Apply all of a 400-recommendation run is held to 3 seconds instead (decision 2026-12-05; measured about 1.1 s).
 - **A-22** (NFR-9) Desktop browsers only.

@@ -4,24 +4,30 @@
 // cell reads "Before → After", the after value in body-strong when it differs; each aisle lists
 // the parts moving in and out. Every count, list and whether there are moves comes from the
 // server (AD-3); the page computes none of them. "best" is a word in the column head, never a
-// colour. The table is one tab stop with ↑/↓ between rows (DataTable).
+// colour. The table is one tab stop with ↑/↓ between rows (DataTable). Two columns show what rule 1
+// does (FR-24): the empty best locations, and the average column of the fast-moving parts in best
+// locations (one decimal from the server, a dash when there is none).
 
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import {
   type AisleBeforeAfter,
+  type BeforeAfterAverage,
   type BeforeAfterCount,
   type BeforeAfterView as BeforeAfterData,
   usePlanBeforeAfter,
 } from "@/lib/api/plans";
+import { EMPTY_BEST_HEADER, FAST_BEST_COLUMN_HEADER, NO_AVERAGE } from "@/lib/copy";
 import { formatNumber } from "@/lib/format";
 
 export const NO_MOVES = "No moves yet: before and after are the same.";
 
-type CountField = "fast_in_best" | "pick_groups_together" | "occupied" | "empty";
+type CountField = "fast_in_best" | "pick_groups_together" | "occupied" | "empty" | "empty_best";
+type AverageField = "fast_best_column";
 
 /** A table row: an aisle (with its in/out lists) or the total (no lists). */
-type Row = { key: string; label: string; aisle: AisleBeforeAfter | null } & Record<CountField, BeforeAfterCount>;
+type Row = { key: string; label: string; aisle: AisleBeforeAfter | null } & Record<CountField, BeforeAfterCount> &
+  Record<AverageField, BeforeAfterAverage>;
 
 function CountCell({ field, count }: { field: CountField; count: BeforeAfterCount }) {
   const changed = count.after !== count.before;
@@ -29,6 +35,21 @@ function CountCell({ field, count }: { field: CountField; count: BeforeAfterCoun
     <span data-count={field} className="whitespace-nowrap tabular-nums">
       {formatNumber(count.before)} →{" "}
       {changed ? <span className="type-body-strong">{formatNumber(count.after)}</span> : formatNumber(count.after)}
+    </span>
+  );
+}
+
+/** One side of an average: the server's one-decimal string, or a dash when there is nothing to average. */
+function averageText(value: string | null): string {
+  return value === null ? NO_AVERAGE : formatNumber(value);
+}
+
+function AverageCell({ field, average }: { field: AverageField; average: BeforeAfterAverage }) {
+  const changed = average.after !== average.before;
+  const after = averageText(average.after);
+  return (
+    <span data-count={field} className="whitespace-nowrap tabular-nums">
+      {averageText(average.before)} → {changed ? <span className="type-body-strong">{after}</span> : after}
     </span>
   );
 }
@@ -58,15 +79,24 @@ export const COLUMNS: readonly DataTableColumn<Row>[] = [
   countColumn("pick_groups_together", "Pick groups in the same aisle"),
   countColumn("occupied", "Occupied"),
   countColumn("empty", "Empty"),
+  countColumn("empty_best", EMPTY_BEST_HEADER),
+  {
+    key: "fast_best_column",
+    header: FAST_BEST_COLUMN_HEADER,
+    align: "end",
+    cell: (row) => <AverageCell field="fast_best_column" average={row.fast_best_column} />,
+  },
 ];
 
 /** The server's aisles in server order, then the total row. */
 export function beforeAfterRows(view: BeforeAfterData): Row[] {
-  const counts = (from: Record<CountField, BeforeAfterCount>) => ({
+  const counts = (from: Record<CountField, BeforeAfterCount> & Record<AverageField, BeforeAfterAverage>) => ({
     fast_in_best: from.fast_in_best,
     pick_groups_together: from.pick_groups_together,
     occupied: from.occupied,
     empty: from.empty,
+    empty_best: from.empty_best,
+    fast_best_column: from.fast_best_column,
   });
   return [
     ...view.aisles.map((aisle) => ({ key: `aisle:${aisle.aisle}`, label: aisle.aisle, aisle, ...counts(aisle) })),

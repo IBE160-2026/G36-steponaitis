@@ -36,6 +36,7 @@ RUN_BUDGET_S = 5.0
 ACTION_BUDGET_S = 1.0
 ACTION_ATTEMPTS = 5
 CI_ACTION_FACTOR = 2.0
+MAX_SIZE_APPLY_ALL_BUDGET_S = 3.0
 VIEWS = ["", "/parts", "/locations", "/pick-groups", "/recommendations", "/before-after"]
 VIEW_LIMIT_BYTES = 4_000_000
 
@@ -186,6 +187,28 @@ def test_nfr8_fr24_apply_all_with_closer_and_fill_moves_within_budget(client: Te
         assert len(applied) > 200, f"round {round_}: {len(applied)} applied"
         assert elapsed < budget, f"round {round_}: apply all of {len(applied)} took {elapsed:.2f} s"
         version += 2
+
+
+def test_nfr8_fr30_apply_all_on_the_largest_import_under_3_s(client: TestClient) -> None:
+    """Apply all of a 400-recommendation run on an import of the largest size (25,000
+    locations, aisle F best) takes under MAX_SIZE_APPLY_ALL_BUDGET_S on a laptop. NFR-8's 1 s
+    is stated for the demo data and is not promised here; this holds the fold to following
+    the stock step by step (7.5 s when every step read the whole inventory again)."""
+    budget = MAX_SIZE_APPLY_ALL_BUDGET_S * _action_budget() / ACTION_BUDGET_S
+    created = plans.create("Max", full_max_size_import(), now=NOW)
+    plan_id = str(created.id)
+    mark = {"kind": "aisle", "aisle": "F"}
+    _command(client, plan_id, {"type": "set_best_mark", "base_version": 1, "mark": mark})
+    run = _command(client, plan_id, {"type": "run", "base_version": 2})
+    assert run.json()["events"][0]["recommendations"] == 400
+
+    response, elapsed = _timed(
+        lambda: _command(client, plan_id, {"type": "apply_all", "base_version": 3})
+    )
+
+    done = response.json()["events"][0]
+    assert (len(done["applied"]), done["skipped"]) == (400, [])
+    assert elapsed < budget, f"apply all of 400 on 25,000 locations took {elapsed:.2f} s"
 
 
 def test_ad18_nfr8_max_size_plan_views_under_4_mb(client: TestClient) -> None:

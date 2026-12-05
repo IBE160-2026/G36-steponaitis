@@ -14,7 +14,8 @@ from tests.app.test_create_plan import SAME_ORIGIN
 from tests.app.test_parts_api import _sample_plan
 from tests.app.test_plan_summary import _row
 
-COUNTS = ("fast_in_best", "pick_groups_together", "occupied", "empty")
+COUNTS = ("fast_in_best", "pick_groups_together", "occupied", "empty", "empty_best")
+AVERAGES = ("fast_best_column",)
 
 
 def test_fr37_before_after_endpoint_on_sample(empty_tables: str) -> None:
@@ -30,11 +31,11 @@ def test_fr37_before_after_endpoint_on_sample(empty_tables: str) -> None:
     assert body["has_moves"] is False
     rows = body["aisles"]
     assert rows, "the sample data has aisles"
-    assert set(rows[0]) == {"aisle", "moved_in", "moved_out", *COUNTS}
-    assert set(body["total"]) == set(COUNTS)
+    assert set(rows[0]) == {"aisle", "moved_in", "moved_out", *COUNTS, *AVERAGES}
+    assert set(body["total"]) == {*COUNTS, *AVERAGES}
     for row in rows:
         assert row["moved_in"] == [] and row["moved_out"] == []
-        for field in COUNTS:
+        for field in (*COUNTS, *AVERAGES):
             assert row[field]["before"] == row[field]["after"], (row["aisle"], field)
     for field in COUNTS:
         total = body["total"][field]

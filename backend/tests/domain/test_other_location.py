@@ -357,6 +357,7 @@ def test_fr31_other_locations_view_has_location_refs() -> None:
             "section": None,
             "position": "1",
             "is_best": True,
+            "targeted_by": None,
         },
         {
             "code": "C-2-2",
@@ -365,8 +366,71 @@ def test_fr31_other_locations_view_has_location_refs() -> None:
             "section": None,
             "position": "2",
             "is_best": False,
+            "targeted_by": 3,  # recommendation #3 suggests C-2-2
         },
     ]
+
+
+# --- The open recommendation that already goes to a location of the set ---
+
+
+def _targeted(state: PlanState, number: int) -> dict[str, int | None]:
+    view = build_other_locations_view(DATA, ANALYSIS, state, 1, _id(number))
+    return {ref.code: ref.targeted_by for ref in view.locations}
+
+
+def test_fr31_location_that_an_open_recommendation_suggests_carries_its_number() -> None:
+    # Other locations of #2: C-1-3 is the open suggestion of #4, C-2-2 of #3, B-2-1 of nobody.
+    assert _targeted(STATE, 2) == {"B-2-1": None, "C-1-3": 4, "C-2-2": 3}
+    # No other recommendation goes to a location of #1's set.
+    assert _targeted(STATE, 1) == {"A-1-2": None, "A-1-3": None, "A-2-1": None, "C-2-1": None}
+    # The allowed set, its order and the references are what `other_locations` gives.
+    for number in range(1, 5):
+        assert list(_targeted(STATE, number)) == _others(STATE, number)
+
+
+def test_fr31_location_of_an_applied_recommendation_carries_nothing() -> None:
+    # #4 is applied to another location, so its suggested C-1-3 is still empty.
+    state = apply(STATE, _other(4, "C-2-1"), CTX, DATA, ANALYSIS).state
+    state = revalidate(DATA, ANALYSIS, state).state
+
+    assert _targeted(state, 2) == {"B-2-1": None, "C-1-3": None, "C-2-2": 3}
+
+
+def test_fr31_location_of_an_outdated_recommendation_carries_nothing() -> None:
+    outdated = RECS[2].model_copy(
+        update={"status": "outdated", "outdated": Outdated(cause="partner_aisle")}
+    )
+    run = STATE.runs[0].model_copy(update={"recommendations": [*RECS[:2], outdated, RECS[3]]})
+    state = STATE.model_copy(update={"runs": [run]})
+
+    assert _targeted(state, 2) == {"B-2-1": None, "C-1-3": 4, "C-2-2": None}
+
+
+def test_fr31_location_of_a_kept_parts_open_recommendation_carries_its_number() -> None:
+    keep = SetKeep(command_id=uuid.uuid4(), base_version=1, part="M1")
+    state = apply(STATE, keep, CTX, DATA, ANALYSIS).state
+    rows = build_recommendations_view(DATA, ANALYSIS, state, 1).recommendations
+    assert next(row.status for row in rows if row.number == 3) == "kept"  # #3 moves M1
+
+    assert _targeted(state, 2) == {"B-2-1": None, "C-1-3": 4, "C-2-2": 3}
+
+
+def test_fr29_fr31_choosing_a_location_that_goes_here_outdates_that_recommendation() -> None:
+    # C-2-2 in #2's list says "#3 goes here"; applying #2 there fills it, so #3 is outdated.
+    assert _targeted(STATE, 2)["C-2-2"] == 3
+
+    state = apply(STATE, _other(2, "C-2-2"), CTX, DATA, ANALYSIS).state
+    state = revalidate(DATA, ANALYSIS, state).state
+
+    three = next(rec for rec in state.runs[-1].recommendations if rec.number == 3)
+    assert three.status == "outdated" and three.outdated is not None
+    assert (three.outdated.cause, three.outdated.location) == ("filled", "C-2-2")
+
+
+def test_fr31_recommendation_that_cannot_be_applied_has_no_targets() -> None:
+    assert build_other_locations_view(DATA, ANALYSIS, STATE, 1, "nope").locations == []
+    assert build_other_locations_view(DATA, ANALYSIS, PlanState(), 1, _id(1)).locations == []
 
 
 @pytest.mark.parametrize("to_location", ["A-2-2", "A-1-1", "B-2-1", "B-9-9", "Z-1-1"])

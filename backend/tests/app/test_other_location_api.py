@@ -65,6 +65,7 @@ def test_fr31_other_locations_endpoint(empty_tables: str) -> None:
         "section": "1",
         "position": "1",
         "is_best": False,
+        "targeted_by": 3,  # rule 2 recommendation #3 suggests B-01-04-01 (FR-31)
     }
     assert all(ref["is_best"] is False for ref in body["locations"])
     assert rule_1["locations"] == []  # aisle A has no other empty location

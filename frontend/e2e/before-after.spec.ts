@@ -4,14 +4,18 @@ import { expect, test } from "./support/test";
 
 import { aisleRow } from "./support/before-after";
 import { openPlate } from "./support/launcher";
-import { type Detail, getJson, locationRows, moveFromPanel, partDetail } from "./support/plan-api";
+import { type Detail, getJson, locationRows, moveFromPanel, partDetail, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1 climax (Story 4.6, FR-37, UX-DR51): the Before/after page shows what a manual move changes,
 // per aisle; the flow bar never checks the Before/after step.
 
 type Count = { before: number; after: number };
-type BeforeAfter = { aisles: { aisle: string; occupied: Count }[] };
+type Average = { before: string | null; after: string | null };
+type BeforeAfter = {
+  aisles: { aisle: string; occupied: Count; empty_best: Count; fast_best_column: Average }[];
+  total: { empty_best: Count; fast_best_column: Average };
+};
 
 const NO_MOVES = "No moves yet: before and after are the same.";
 const n = (value: number) => value.toLocaleString("en-US");
@@ -84,4 +88,39 @@ test("uj1 before/after shows a manual move", async ({ page, request }) => {
   await page.keyboard.press("ArrowUp");
   await expect(first).toBeFocused();
   await expect(table.locator('tbody tr[tabindex="0"]')).toHaveCount(1);
+});
+
+
+test("uj1 fr24 fr37 before/after shows the empty best locations and the fast-moving parts' average column", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Rule 1 measures ${randomUUID().slice(0, 8)}`)).id;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } });
+  await postCommand(request, planId, { type: "run" });
+  await postCommand(request, planId, { type: "apply_all" });
+  const view = await getJson<BeforeAfter>(request, `/api/plans/${planId}/before-after`);
+  const { empty_best: emptyBest, fast_best_column: average } = view.total;
+  // The page shows the server's numbers as they are: counts with thousands separators, the
+  // averages with their one decimal, a dash where there is none.
+  const avg = (value: string | null) => (value === null ? "—" : Number(value).toLocaleString("en-US", { minimumFractionDigits: 1 }));
+
+  await page.goto(`/plans/${planId}/before-after`);
+  const table = page.getByRole("main").getByRole("table", { name: "Before/after" });
+  await expect(table.getByRole("columnheader", { name: "Empty best locations" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Fast-moving, average column" })).toBeVisible();
+  const total = aisleRow(table, "Total");
+  await expect(total.locator('[data-count="empty_best"]')).toHaveText(`${n(emptyBest.before)} → ${n(emptyBest.after)}`);
+  await expect(total.locator('[data-count="fast_best_column"]')).toHaveText(`${avg(average.before)} → ${avg(average.after)}`);
+  for (const row of view.aisles) {
+    const cells = aisleRow(table, row.aisle);
+    await expect(cells.locator('[data-count="empty_best"]')).toHaveText(
+      `${n(row.empty_best.before)} → ${n(row.empty_best.after)}`,
+    );
+    await expect(cells.locator('[data-count="fast_best_column"]')).toHaveText(
+      `${avg(row.fast_best_column.before)} → ${avg(row.fast_best_column.after)}`,
+    );
+  }
 });

@@ -18,7 +18,13 @@ import pytest
 import swp.domain.columns as columns_module
 from swp.domain.analysis import Analysis, MovementClass, PartAnalysis, PickGroup
 from swp.domain.apply import apply
-from swp.domain.commands import ApplyAll, RemoveBestMark, SetBestMark
+from swp.domain.commands import (
+    ApplyAll,
+    ApplyOtherLocation,
+    ManualMove,
+    RemoveBestMark,
+    SetBestMark,
+)
 from swp.domain.import_data import ImportData, InventoryLine, LocationData
 from swp.domain.ordering import column_order, farthest_column_order
 from swp.domain.planning import StepFold, fits_rule_1_from, replay
@@ -727,6 +733,80 @@ def test_fr24_fr28_purpose_follows_the_applied_move() -> None:
     assert row.reason.purpose == "closer_to_column_1"
 
 
+def test_fr28_closer_reason_carries_the_columns_counted_from_1() -> None:
+    # The kernel's columns 13 -> 2 are the planner's columns 14 -> 3.
+    data, analysis = _plan({"A": 14}, {"Q": ("A-14", 30)}, empty={"A-3"})
+    state = run_command(data, analysis, PlanState(best_marks=A)).state
+    [rec] = _latest(state).recommendations
+    columns = replay(data, state.steps).copy.columns
+    assert (columns.of(rec.from_location), columns.of(rec.to_location)) == (13, 2)
+
+    [row] = build_recommendations_view(data, analysis, state, 1).recommendations
+
+    assert row.reason is not None and row.reason.kind == "class"
+    assert row.reason.model_dump(include={"purpose", "from_column", "to_column"}) == {
+        "purpose": "closer_to_column_1",
+        "from_column": 14,
+        "to_column": 3,
+    }
+
+
+def test_fr28_into_best_fill_and_rule_2_reasons_carry_no_columns() -> None:
+    data, analysis = _plan(
+        {"A": 8, "Z": 4},
+        {"X": ("Z-1", 40), "M": ("Z-3", 20), "Q": ("A-8", 30), "S": ("A-7", 2)},
+        empty={"A-1", "A-2", "A-3"},
+    )
+    state = run_command(data, analysis, PlanState(best_marks=A)).state
+
+    view = build_recommendations_view(data, analysis, state, 1)
+
+    reasons = {row.part: row.reason for row in view.recommendations}
+    columns = {
+        part: (reason.purpose, reason.from_column, reason.to_column)
+        for part, reason in reasons.items()
+        if reason is not None and reason.kind == "class"
+    }
+    assert columns == {
+        "X": ("into_best", None, None),
+        "Q": ("closer_to_column_1", 8, 2),
+        "S": (None, None, None),  # rule 2, out of the best location A-7
+        "M": ("fills_empty_best", None, None),
+    }
+
+
+def test_fr28_no_space_reason_carries_no_columns() -> None:
+    data, analysis = _plan({"A": 2, "Z": 1}, {"X": ("Z-1", 40)})
+    state = run_command(data, analysis, PlanState(best_marks=A)).state
+
+    [row] = build_recommendations_view(data, analysis, state, 1).no_space
+
+    assert row.reason is not None and row.reason.kind == "class"
+    assert (row.reason.from_column, row.reason.to_column) == (None, None)
+
+
+def test_fr28_fr31_closer_reason_shows_the_column_the_applied_move_went_to() -> None:
+    data, analysis = _plan({"A": 9}, {"Q": ("A-9", 30)}, empty={"A-1", "A-4"})
+    state = run_command(data, analysis, PlanState(best_marks=A)).state
+    [rec] = _latest(state).recommendations
+    assert (rec.from_location, rec.to_location) == ("A-9", "A-1")
+    other = ApplyOtherLocation(
+        command_id=uuid.uuid4(), base_version=1, recommendation_id=rec.id, to_location="A-4"
+    )
+
+    state = command(state, other, data, analysis).state
+    [row] = build_recommendations_view(data, analysis, state, 1).recommendations
+
+    assert row.status == "applied" and row.applied is not None
+    assert row.applied.to_location == "A-4"
+    assert row.reason is not None and row.reason.kind == "class"
+    assert (row.reason.purpose, row.reason.from_column, row.reason.to_column) == (
+        "closer_to_column_1",
+        9,
+        4,
+    )
+
+
 # --- Cost: the columns are computed once per fold, and only when asked for ---
 
 
@@ -767,3 +847,34 @@ def test_fr24_nfr8_columns_are_computed_once_per_fold_and_only_when_asked(
     applied = apply(state, ApplyAll(command_id=uuid.uuid4(), base_version=1), CTX, data, analysis)
     assert len(applied.state.steps) == 8
     assert calls == 1
+
+
+def test_fr28_fr34_closer_reason_without_columns_after_a_manual_move_away() -> None:
+    # Q's closer move (column 9 -> 1) is applied, then Q is moved on by hand to column 10 in
+    # the same round, so the effective move ends farther out than it started: no columns.
+    data, analysis = _plan({"A": 10}, {"Q": ("A-9", 30)}, empty={"A-1", "A-10"})
+    state = run_command(data, analysis, PlanState(best_marks=A)).state
+    state = _apply_all(state, data, analysis)
+    manual = ManualMove(
+        command_id=uuid.uuid4(), base_version=1, part="Q", from_location="A-1", to_location="A-10"
+    )
+    state = command(state, manual, data, analysis).state
+
+    [row] = build_recommendations_view(data, analysis, state, 1).recommendations
+
+    assert row.status == "applied" and row.applied is not None
+    assert row.applied.to_location == "A-10"
+    assert row.reason is not None and row.reason.kind == "class"
+    assert (row.reason.purpose, row.reason.from_column, row.reason.to_column) == (
+        "closer_to_column_1",
+        None,
+        None,
+    )
+    # Moved on to a column that is still lower (9 -> 1 -> 8): the columns stay, 9 -> 8.
+    data, analysis = _plan({"A": 9}, {"Q": ("A-9", 30)}, empty={"A-1", "A-8"})
+    state = _apply_all(run_command(data, analysis, PlanState(best_marks=A)).state, data, analysis)
+    nearer = manual.model_copy(update={"command_id": uuid.uuid4(), "to_location": "A-8"})
+    state = command(state, nearer, data, analysis).state
+    [row] = build_recommendations_view(data, analysis, state, 1).recommendations
+    assert row.reason is not None and row.reason.kind == "class"
+    assert (row.reason.from_column, row.reason.to_column) == (9, 8)

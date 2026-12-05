@@ -14,6 +14,7 @@ import type {
   ClassThreshold,
   CommandEvent,
   LocationRef,
+  OtherLocation,
   MoveListHeader,
   MoveListLine,
   MoveListRound,
@@ -89,14 +90,24 @@ export function sharedJobsText(count: number): string {
 }
 
 /**
- * What a rule 1 move is for (FR-24), after the picks: " · closer to column 1" (a fast-moving part
- * already in a best location) or " · fills an empty best location" (a medium-moving part). A
- * fast-moving part on its way into a best location, and rule 2, add nothing.
+ * What a rule 1 move is for (FR-24), after the picks, as segments with the column numbers marked
+ * `strong`: " · closer to column 1 (column 14 → 3)" (a fast-moving part already in a best location;
+ * the columns are counted from 1, FR-28) or " · fills an empty best location" (a medium-moving
+ * part). A fast-moving part on its way into a best location, and rule 2, add nothing.
  */
-function purposeSuffix(purpose: ClassReason["purpose"]): string {
-  if (purpose === "closer_to_column_1") return " · closer to column 1";
-  if (purpose === "fills_empty_best") return " · fills an empty best location";
-  return "";
+function purposeSegments(reason: ClassReason): TextSegment[] {
+  if (reason.purpose === "closer_to_column_1") {
+    if (reason.from_column === null || reason.to_column === null) return [{ text: " · closer to column 1" }];
+    return [
+      { text: " · closer to column 1 (column " },
+      { text: formatNumber(reason.from_column), strong: true },
+      { text: " → " },
+      { text: formatNumber(reason.to_column), strong: true },
+      { text: ")" },
+    ];
+  }
+  if (reason.purpose === "fills_empty_best") return [{ text: " · fills an empty best location" }];
+  return [];
 }
 
 /**
@@ -108,7 +119,9 @@ function purposeSuffix(purpose: ClassReason["purpose"]): string {
 export function reasonText(reason: RecommendationReason): string {
   if (reason.kind === "class") {
     const line = `${CLASS_LABELS[reason.movement_class]}: ${picksLine(reason.picks, reason.threshold)}`;
-    return `${line}${purposeSuffix(reason.purpose)}`;
+    return `${line}${purposeSegments(reason)
+      .map((segment) => segment.text)
+      .join("")}`;
   }
   const where = reason.partner_aisle === null ? "" : ` (aisle ${reason.partner_aisle})`;
   const minimum = formatNumber(reason.min_shared_jobs);
@@ -136,7 +149,8 @@ export function reasonSegments(reason: RecommendationReason): TextSegment[] {
       { text: formatNumber(reason.picks), strong: true },
       { text: ` ${reason.picks === 1 ? "pick" : "picks"} in the period (` },
       ...thresholdSegments(reason.threshold),
-      { text: `)${purposeSuffix(reason.purpose)}` },
+      { text: ")" },
+      ...purposeSegments(reason),
     ];
   }
   const where = reason.partner_aisle === null ? "" : ` (aisle ${reason.partner_aisle})`;
@@ -288,9 +302,18 @@ export function noOtherLocationText(rule: RecommendationRow["rule"]): string {
   return `No other location fits rule ${rule.slice("rule_".length)} right now.`;
 }
 
-/** An option's second line: "Aisle A · Level 1". */
-export function otherLocationOptionMeta(location: Pick<LocationRef, "aisle" | "level">): string {
-  return `Aisle ${location.aisle} · Level ${location.level}`;
+/**
+ * An option's second line: "Aisle A · Level 1", and " · #212 goes here" when another open
+ * recommendation already goes to the location (choosing it outdates that one, FR-31).
+ */
+export function otherLocationOptionMeta(location: Pick<OtherLocation, "aisle" | "level" | "targeted_by">): string {
+  const where = `Aisle ${location.aisle} · Level ${location.level}`;
+  return location.targeted_by === null ? where : `${where} · ${targetedByText(location.targeted_by)}`;
+}
+
+/** "#212 goes here": the open recommendation that already goes to an Other location option. */
+export function targetedByText(number: number): string {
+  return `#${formatNumber(number)} goes here`;
 }
 
 /** An option's best tag: "BEST" or "not best". */
@@ -298,8 +321,8 @@ export function otherLocationBestText(isBest: boolean): string {
   return isBest ? "BEST" : "not best";
 }
 
-/** An option's accessible name: "A-01-01-03, Aisle A · Level 1, BEST". */
-export function otherLocationOptionName(location: LocationRef): string {
+/** An option's accessible name: "A-01-01-03, Aisle A · Level 1, BEST" (with " · #212 goes here"). */
+export function otherLocationOptionName(location: OtherLocation): string {
   return `${location.code}, ${otherLocationOptionMeta(location)}, ${otherLocationBestText(location.is_best)}`;
 }
 
@@ -1481,6 +1504,14 @@ export const MEDIUM_NOT_BELOW_FAST = "The medium-moving limit must be lower than
 export const SLOW_NOT_BELOW_MEDIUM = "The slow-moving limit must be lower than the medium-moving limit.";
 /** Shown in place of a range while the numbers typed do not give one. */
 export const NO_RANGE = "—";
+
+// Before/after (FR-37): the two measures of what rule 1 does (FR-24).
+/** The column head of the empty best locations. */
+export const EMPTY_BEST_HEADER = "Empty best locations";
+/** The column head of the fast-moving parts' average column. */
+export const FAST_BEST_COLUMN_HEADER = "Fast-moving, average column";
+/** An average with nothing to take it of (no fast-moving part in a best location). */
+export const NO_AVERAGE = "—";
 
 export const SETTINGS_SAVE = "Save";
 export const SETTINGS_DISCARD = "Discard changes";

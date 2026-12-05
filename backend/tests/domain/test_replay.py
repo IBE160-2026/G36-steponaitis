@@ -3,7 +3,7 @@
 import random
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -18,6 +18,7 @@ from swp.domain.import_data import ImportData, InventoryLine, LocationData
 from swp.domain.pick_groups import find_pick_groups
 from swp.domain.planning import (
     EffectiveMove,
+    Replay,
     StepFold,
     append_step,
     current_location,
@@ -683,6 +684,61 @@ def test_fr34_replay_matches_a_plain_fold_on_random_logs() -> None:
             assert got == _reference_moves(data, steps), (seed, number)
             checked += 1
     assert checked > 5_000
+
+
+def _index_items(index: object) -> list[tuple[str, list[tuple[str, Decimal]]]]:
+    """A stock index with its order: outer keys in order, each with its inner items in order."""
+    assert isinstance(index, Mapping)
+    return [(key, list(index[key].items())) for key in index]
+
+
+def _snapshot(result: Replay) -> tuple[object, ...]:
+    copy = result.copy
+    return (
+        copy.inventory,
+        _index_items(copy.by_part),
+        _index_items(copy.by_location),
+        result.moves,
+        dict(result.current_locations),
+    )
+
+
+def test_ad5_followed_fold_equals_a_fresh_replay_with_order_and_snapshots() -> None:
+    """A fold replayed after every step (its stock indexes follow each step, as in apply all)
+    gives exactly a fresh replay of the same steps: inventory, both stock indexes in the same
+    order, effective moves and current locations. Earlier replays stay as they were. Random
+    logs on small imports, so steps often hit zero-stock rows, occupied targets, move-backs
+    and locations a part comes back to. The rhythm varies too: a fold replays after every
+    step, or only every few steps (several moves between two replays, as a drag swap adds),
+    and some folds start from a prefix of the log (`StepFold(data, steps)`)."""
+    checked = 0
+    for seed in range(400):
+        rng = random.Random(seed)
+        parts, locations = rng.randint(1, 4), rng.randint(2, 5)
+        data = _small_import(rng, parts, locations)
+        steps: list[Step] = []
+        for number in range(1, rng.randint(1, 40) + 1):
+            a, b = rng.sample(range(locations), 2)
+            steps.append(_step(number, f"P{rng.randrange(parts)}", f"L{a}", f"L{b}"))
+        start = rng.choice([0, 0, rng.randrange(len(steps) + 1)])
+        rhythm = rng.choice([1, 1, 2, 3, 5])
+        fold = StepFold(data, steps[:start])
+        taken: list[tuple[Replay, tuple[object, ...]]] = []
+        if rng.random() < 0.5:
+            first = fold.replay()
+            assert _snapshot(first) == _snapshot(replay(data, steps[:start])), (seed, start)
+            taken.append((first, _snapshot(first)))
+        for count in range(start + 1, len(steps) + 1):
+            fold.add(steps[count - 1])
+            if count % rhythm and count != len(steps):
+                continue
+            folded = fold.replay()
+            assert _snapshot(folded) == _snapshot(replay(data, steps[:count])), (seed, count)
+            taken.append((folded, _snapshot(folded)))
+            checked += 1
+        for earlier, seen in taken:
+            assert _snapshot(earlier) == seen, seed
+    assert checked > 3_000
 
 
 def _replay_seconds(steps: int) -> float:

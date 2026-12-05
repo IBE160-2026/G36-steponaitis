@@ -8,11 +8,12 @@ the step log to the planning copy, the effective moves and each part's current l
 (AD-5, FR-33, FR-34, FR-36); none of its results are stored.
 """
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from itertools import chain
 from types import MappingProxyType
-from typing import Annotated, Literal, assert_never
+from typing import Annotated, Any, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -56,11 +57,14 @@ class PlanningCopy:
         return self.by_location.get(location, _NO_STOCK)
 
 
-def _index(
-    inventory: tuple[InventoryLine, ...],
-) -> tuple[dict[str, dict[str, Decimal]], dict[str, dict[str, Decimal]]]:
-    by_part: dict[str, dict[str, Decimal]] = {}
-    by_location: dict[str, dict[str, Decimal]] = {}
+_StockIndex = dict[str, dict[str, Decimal]]
+"""A stock index: part -> location -> stock, or location -> part -> stock. Both levels are in
+the order of the inventory lines they were built from."""
+
+
+def _index(inventory: tuple[InventoryLine, ...]) -> tuple[_StockIndex, _StockIndex]:
+    by_part: _StockIndex = {}
+    by_location: _StockIndex = {}
     for line in inventory:
         at_part = by_part.setdefault(line.part, {})
         at_part[line.location] = at_part.get(line.location, ZERO) + line.quantity
@@ -69,23 +73,18 @@ def _index(
     return by_part, by_location
 
 
-def _copy_of(
-    data: ImportData, inventory: tuple[InventoryLine, ...], columns: Columns
-) -> PlanningCopy:
+def import_copy(data: ImportData) -> PlanningCopy:
+    """The import itself as a planning copy: its inventory indexed, no steps folded (the
+    "before" side of before/after, FR-37)."""
+    inventory = tuple(data.inventory)
     by_part, by_location = _index(inventory)
     return PlanningCopy(
         locations=MappingProxyType(dict(data.locations)),
         inventory=inventory,
         by_part=MappingProxyType(by_part),
         by_location=MappingProxyType(by_location),
-        columns=columns,
+        columns=Columns(data.locations),
     )
-
-
-def import_copy(data: ImportData) -> PlanningCopy:
-    """The import itself as a planning copy: its inventory indexed, no steps folded (the
-    "before" side of before/after, FR-37)."""
-    return _copy_of(data, tuple(data.inventory), Columns(data.locations))
 
 
 class EffectiveMove(BaseModel):
@@ -178,16 +177,89 @@ class _Open:
     set_at: int
 
 
+class _FollowedIndex(Mapping[str, Mapping[str, Decimal]]):
+    """A stock index that followed steps (`_Stock`): looked up in `entries`, and iterated in
+    the order `_index` gives it from `inventory`, the lines of the same planning copy. That
+    order is worked out only when the index is first iterated: a step can move an entry to
+    another place in it (a location's first part leaves and others stay), and no caller of a
+    fold that replays after every step iterates."""
+
+    __slots__ = ("_entries", "_inventory", "_of", "_order")
+
+    def __init__(
+        self,
+        entries: Mapping[str, Mapping[str, Decimal]],
+        inventory: tuple[InventoryLine, ...],
+        of: Callable[[InventoryLine], str],
+    ) -> None:
+        self._entries = entries
+        self._inventory = inventory
+        self._of = of  # the outer key of an inventory line: its part, or its location
+        self._order: tuple[str, ...] | None = None
+
+    def __getitem__(self, key: str) -> Mapping[str, Decimal]:
+        return self._entries[key]
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._entries.get(key, default)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._entries
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __iter__(self) -> Iterator[str]:
+        if self._order is None:
+            self._order = tuple(dict.fromkeys(map(self._of, self._inventory)))
+        return iter(self._order)
+
+
+def _part_of(line: InventoryLine) -> str:
+    return line.part
+
+
+def _location_of(line: InventoryLine) -> str:
+    return line.location
+
+
+def _without(index: _StockIndex, key: str, inner_key: str) -> None:
+    """Take `inner_key` out of `index[key]`, in a new inner mapping; the entries left keep
+    their order. A `key` left without entries leaves the index."""
+    old = index[key]
+    if len(old) == 1:
+        del index[key]
+    else:
+        index[key] = {k: quantity for k, quantity in old.items() if k != inner_key}
+
+
+def _with(index: _StockIndex, key: str, inner_key: str, quantity: Decimal) -> None:
+    """Set `index[key][inner_key]`, in a new inner mapping: an entry that is there keeps its
+    place, a new one comes last."""
+    old = index.get(key)
+    index[key] = {inner_key: quantity} if old is None else {**old, inner_key: quantity}
+
+
 class _Stock:
     """Inventory entries keyed by (part, location) in import order, new keys appended.
 
     A removed key keeps its slot, so a key that comes back returns to its old place.
+
+    `indexes` gives the two stock indexes of the entries as they are now. Once asked for,
+    they follow every later `move`: a step changes the entries it touches instead of reading
+    the whole inventory again (apply all asks after every step). They hold exactly what
+    `_index` builds from `inventory()`, and in its order: an inner mapping keeps the order of
+    the entries' slots, and the outer order is `_FollowedIndex`'s. Only a key that comes
+    back to the slot it left can land between the entries of an inner mapping; that move
+    drops the indexes, and the next `indexes` builds them from the inventory again.
     """
 
     def __init__(self, inventory: Sequence[InventoryLine]) -> None:
         self._lines: dict[tuple[str, str], list[InventoryLine]] = {}
         for line in inventory:
             self._lines.setdefault((line.part, line.location), []).append(line)
+        self._indexes: tuple[_StockIndex, _StockIndex] | None = None
+        self._followed = False  # a move has changed `_indexes` since `_index` built them
 
     def quantity(self, part: str, location: str) -> Decimal:
         return sum((line.quantity for line in self._lines.get((part, location), ())), ZERO)
@@ -195,13 +267,46 @@ class _Stock:
     def move(self, part: str, from_location: str, to_location: str) -> None:
         moved = self.quantity(part, from_location)
         if (part, from_location) in self._lines:
+            if self._indexes is not None and self._lines[(part, from_location)]:
+                by_part, by_location = self._indexes
+                _without(by_part, part, from_location)
+                _without(by_location, from_location, part)
+                self._followed = True
             self._lines[(part, from_location)] = []
         held = self.quantity(part, to_location)
         line = InventoryLine(part=part, location=to_location, quantity=held + moved)
+        before = self._lines.get((part, to_location))
         self._lines[(part, to_location)] = [line]
+        if self._indexes is None:
+            return
+        if before is not None and not before:  # the key comes back to the slot it left
+            self._indexes = None
+            return
+        by_part, by_location = self._indexes
+        quantity = ZERO + line.quantity  # as `_index` adds it up
+        _with(by_part, part, to_location, quantity)
+        _with(by_location, to_location, part, quantity)
+        self._followed = True
 
     def inventory(self) -> tuple[InventoryLine, ...]:
-        return tuple(line for lines in self._lines.values() for line in lines)
+        return tuple(chain.from_iterable(self._lines.values()))
+
+    def indexes(
+        self, inventory: tuple[InventoryLine, ...]
+    ) -> tuple[Mapping[str, Mapping[str, Decimal]], Mapping[str, Mapping[str, Decimal]]]:
+        """The stock by part and by location of `inventory`, which is `inventory()` now, as
+        snapshots: a later `move` changes neither them nor their inner mappings (it works on
+        the stock's own outer mappings and replaces the inner ones it touches)."""
+        if self._indexes is None:
+            self._indexes = _index(inventory)
+            self._followed = False
+        by_part, by_location = (MappingProxyType(dict(index)) for index in self._indexes)
+        if not self._followed:
+            return by_part, by_location
+        return (
+            _FollowedIndex(by_part, inventory, _part_of),
+            _FollowedIndex(by_location, inventory, _location_of),
+        )
 
 
 _Ending = tuple[str, int, str]
@@ -292,10 +397,10 @@ class _CurrentLocations(Mapping[str, str | None]):
     """Each listed part's current location in `copy`, computed when first read (a fold
     that replays after every step reads only a few)."""
 
-    def __init__(self, copy: PlanningCopy, parts: tuple[str, ...]) -> None:
+    def __init__(self, copy: PlanningCopy, parts: tuple[str, ...], known: frozenset[str]) -> None:
         self._copy = copy
         self._parts = parts
-        self._known = frozenset(parts)
+        self._known = known  # `parts` as a set, built once per fold
         self._cache: dict[str, str | None] = {}
 
     def __getitem__(self, part: str) -> str | None:
@@ -317,6 +422,13 @@ class StepFold:
 
     The one implementation behind `replay`; a multi-step command (apply all) adds each new
     step instead of replaying the whole log again. Mutable and private to its caller.
+
+    A replay after one more step no longer rebuilds the stock indexes from the inventory: they
+    follow each step (`_Stock`), and what no step changes (the locations, the columns, the list
+    of parts) is built once and shared by the fold's replays. A replay still copies the
+    inventory lines and the two outer indexes, so it still grows with the import, with a much
+    smaller constant. Every `Replay` handed out stays a snapshot: a later `add` never changes
+    it.
     """
 
     def __init__(self, data: ImportData, steps: Sequence[Step] = ()) -> None:
@@ -326,6 +438,10 @@ class StepFold:
         self._moves = _OpenMoves()
         self._count = 0
         self._last: StepOutcome | None = None
+        # Built by the first `replay` and shared by the later ones: no step changes them.
+        self._locations: Mapping[str, LocationData] | None = None
+        self._parts: tuple[str, ...] = ()
+        self._known_parts: frozenset[str] = frozenset()
         for step in steps:
             self.add(step)
 
@@ -338,13 +454,25 @@ class StepFold:
 
     def replay(self) -> Replay:
         """The replay of the steps added so far."""
-        data = self._data
-        copy = _copy_of(data, self._stock.inventory(), self._columns)
-        parts = dict.fromkeys([*data.parts, *(line.part for line in data.inventory)])
+        if self._locations is None:
+            data = self._data
+            self._locations = MappingProxyType(dict(data.locations))
+            parts = dict.fromkeys([*data.parts, *(line.part for line in data.inventory)])
+            self._parts = tuple(parts)
+            self._known_parts = frozenset(parts)
+        inventory = self._stock.inventory()
+        by_part, by_location = self._stock.indexes(inventory)
+        copy = PlanningCopy(
+            locations=self._locations,
+            inventory=inventory,
+            by_part=by_part,
+            by_location=by_location,
+            columns=self._columns,
+        )
         return Replay(
             copy=copy,
             moves=self._moves.moves(),
-            current_locations=_CurrentLocations(copy, tuple(parts)),
+            current_locations=_CurrentLocations(copy, self._parts, self._known_parts),
             last=self._last,
         )
 

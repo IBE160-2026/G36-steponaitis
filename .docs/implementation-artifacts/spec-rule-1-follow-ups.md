@@ -1,0 +1,127 @@
+---
+title: 'Rule 1 follow-ups: column numbers, targeted locations, before/after measures, Apply all at the largest size'
+type: 'feature'
+created: '2026-12-05'
+status: 'done'
+route: 'dispatch'
+review_loop_iteration: 0
+baseline_commit: '4e8ae09ec83a88fa1688ca746e40907dd55edce0'
+context:
+  - '{project-root}/.docs/implementation-artifacts/spec-rule-1-packs-best-locations-from-column-1.md'
+  - '{project-root}/.docs/planning-artifacts/architecture/architecture-Project-2026-11-16/ARCHITECTURE-SPINE.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** The new rule 1 (FR-24) left four open points that Justas asked to have fixed together (2026-12-05): the reason "closer to column 1" shows no numbers; choosing an "Other location" for rule 1 silently outdates the recommendation that already goes there; the Before/after table shows nothing of what rule 1 now does; and Apply all on an import of the largest size takes 7.5 s.
+
+**Approach:** Show the columns in the reason, mark targeted locations in the "Other location" list, add two measures to Before/after, and let Apply all follow the stock step by step instead of rebuilding it after every step.
+
+## Boundaries & Constraints
+
+**Always:**
+- Column numbers shown to the planner are counted from 1 (the kernel's column + 1).
+- **Reason (FR-28).** A "closer to column 1" reason ends "· closer to column 1 (column 14 → 3)": the column of the from-location and of the location the part goes to (the applied move's to-location when applied, else the suggested one). Other reasons are unchanged.
+- **Other location (FR-31).** Each location in the list that is the suggested location of another open, unapplied recommendation of the latest run carries that recommendation's number, and its line says so ("· #212 goes here"), also in the option's accessible name. The allowed set, its order and what choosing a location does are unchanged, for every rule.
+- **Before/after (FR-37).** Two new measures per aisle and in total, before and after, with the current marks on both sides like the existing counts: the number of empty best locations, and the average column of the fast-moving parts whose current location is best (one decimal; a dash when there is none). The total average is over all such parts, not the mean of the aisle averages.
+- **Apply all.** Its result (state, events, order, outdated causes) is exactly what it is today. `replay` gives the same planning copy, moves and current locations as today for any step log.
+- The server computes all of it; the frontend only shows it (AD-3). No change to the stored plan state. `data/answer-key/` is not edited.
+
+**Never:**
+- No change to which moves rule 1, 2 or 3 recommend.
+- No column numbers drawn on the wall.
+- No promise of 1 s for Apply all at 25,000 locations: NFR-8 is stated for the demo data, where it already holds.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Closer reason | Fast part in best, kernel column 13 → 2 | purpose `closer_to_column_1`, from column 14, to column 3; text "… · closer to column 1 (column 14 → 3)" | N/A |
+| Other purposes | Into-best, fill and rule 2 reasons | No column numbers; text as today | N/A |
+| Targeted location | Other locations of #5; `A-2` is the open suggestion of #9, `A-3` of nobody | `A-2` carries 9, `A-3` nothing | N/A |
+| Target no longer open | #9 is applied or outdated | Its suggested location carries nothing | N/A |
+| Empty best | Aisle A: 3 empty best in the import, 1 after the moves | 3 → 1 in A; totals add up over the aisles | N/A |
+| Average column | Fast parts in best in A in columns 2 and 9 before; 1 and 2 after | 5.5 → 1.5 | N/A |
+| No fast part in best | An aisle with none on one side | A dash on that side | N/A |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `backend/swp/domain/recommendations.py` -- `ClassReason`, `_purpose`, `_class_reason`, `build_recommendations_view` (`closer` is computed there); `OtherLocationsView`, `build_other_locations_view`, `other_locations`; `apply_all` (calls `fold.replay()` and `revalidate` after every applied step), `_round_steps`.
+- `backend/swp/domain/planning.py` -- `PlanningCopy` (`columns.of(code)` is the 0-based column), `_copy_of`, `_index`, `_Stock`, `StepFold.replay`, `_CurrentLocations`, `LocationRef`, `best_counts`.
+- `backend/swp/domain/before_after.py` -- `Count`, `AisleBeforeAfter`, `BeforeAfterTotal`, `build_before_after`.
+- `frontend/lib/copy/index.ts` -- `reasonText`, `reasonSegments`, `purposeSuffix`, `otherLocationOptionMeta`, `otherLocationOptionName`.
+- `frontend/components/common/other-location.tsx` -- the listbox options. `frontend/modules/before-after/before-after-page.tsx` -- `COLUMNS`, `CountCell`, `beforeAfterRows`.
+- `frontend/lib/api/schema.ts` -- generated by `npm run gen:api`; `frontend/lib/api/plans.ts` re-exports the types.
+- Tests: `backend/tests/domain/test_fr24_rule_1_columns.py`, `test_other_location.py`, `test_before_after.py`, `test_replay.py`, `test_apply_all.py`; `backend/tests/app/test_nfr8_timing.py`, `tests/app/max_size.py` (`full_max_size_import`); `frontend/tests/copy.test.ts`, the before/after and other-location tests; `frontend/e2e/other-location.spec.ts`, `before-after` specs.
+- Measured 2026-12-05, largest import (25,000 locations, aisle F best, 400 recommendations): Apply all 7.5 s. The profile: `StepFold.replay` is over 80% of it (`_index` rebuilds both stock indexes from the whole inventory, `_Stock.inventory` and `dict.fromkeys` of the parts run again on every step); the rest is `apply_all` itself and `revalidate`.
+- PRD FR-28, FR-31, FR-37; `ARCHITECTURE-SPINE.md` AD-3 (views), AD-5 (replay); `EXPERIENCE.md` (Other location row, Before/after); `deferred-work.md` (the Apply all entry of the earlier spec).
+
+## Tasks & Acceptance
+
+**Execution:**
+- [x] `backend/swp/domain/recommendations.py` -- `ClassReason` gets the from and to column of a closer move (null otherwise); the other-locations view carries, per location, the number of the open recommendation that suggests it.
+- [x] `backend/swp/domain/before_after.py` -- the two new measures, per aisle and total.
+- [x] `backend/swp/domain/planning.py`, `recommendations.py` -- the fold keeps its stock indexes and part list up to date step by step, so a replay after one more step does not read the whole inventory again; trim what else the profile shows in `apply_all`.
+- [x] `backend/tests/` -- a test per matrix row; a test that the incremental fold equals a fresh replay (copy, moves, current locations) after every step of mixed step logs (moves into empty and occupied locations, move-backs, zero-stock rows); a timed Apply all on `full_max_size_import`.
+- [x] `frontend/lib/api/schema.ts`, `frontend/lib/copy/index.ts`, `frontend/components/common/other-location.tsx`, `frontend/modules/before-after/before-after-page.tsx` and their tests -- regenerate the schema; show the columns, the mark and the two measures.
+- [x] `frontend/e2e/` -- extend an existing spec each for the mark in the list and the new Before/after columns.
+- [x] PRD (FR-28, FR-31, FR-37), `ARCHITECTURE-SPINE.md`, `EXPERIENCE.md`, `deferred-work.md` -- state the new behaviour; mark the deferred Apply all entry resolved with the measured time.
+
+**Acceptance Criteria:**
+- Given the largest test import with a 400-recommendation run, when Apply all is timed over HTTP, then it takes under 3 s on a laptop (the CI factor of `test_nfr8_timing.py` applies), and the report states the measured time.
+- Given the sample data with the README marks, when the existing timed tests run, then they still pass.
+- Given the answer-key dataset, when its tests run, then every expected result is unchanged.
+
+## Implementation Notes
+
+- 2026-12-05: a build agent (Fable) built the backend and the backend tests, then stopped at a usage limit. The session (Opus) checked that work and built the rest: the expected-value updates, the strict fold test, the Before/after domain tests, the whole frontend, the e2e extensions and the documents.
+- Apply all of the 400-recommendation run on 25,000 locations (aisle F best), over HTTP on SQLite, three runs: 1.11 s, 1.13 s, 1.07 s (7.5 s before). The views of that plan after Apply all: summary 0.31 s, recommendations 0.31 s, before/after 0.45–0.50 s, locations 0.80–0.84 s. The task "trim what else the profile shows in `apply_all`": nothing further was changed there; after the fold change the replays no longer dominate the profile.
+- On the sample data with aisle A best, round 1 raises the empty best locations (43 → 128: rule 2 moves slow parts out of the best locations), so the e2e test reads the server's numbers instead of expecting a fall.
+- The fold test was checked against two deliberate bugs (iteration order, a key coming back to its old slot); both made it fail.
+
+## Spec Change Log
+
+- 2026-12-05 — Trigger: review findings (wire format of the average, closer columns after a manual move, test gaps). No change to the frozen block; the code and tests were patched (Review Triage Log). KEEP: the step-following fold, `targeted_by`, the two measures.
+
+## Review Triage Log
+
+Review pass 1 (2026-12-05): blind hunter (B), edge-case hunter (E), verification gap (V).
+
+| # | Finding | Verdict | Evidence and route |
+|---|---------|---------|--------------------|
+| 1 | V, E: a whole-number average is sent as "4", not "4.0" | medium | Reproduced: `Average(...).model_dump_json()` gave `{"before":"4",...}` (`Dec` drops trailing zeros). patch → `OneDecimal` in `before_after.py`; `test_fr37_average_column_keeps_its_one_decimal_on_the_wire`. |
+| 2 | E: an applied closer move later moved on by hand can read "column 9 → 12" | medium | True: the to-column came from the effective move's end. patch → no columns when that end is not in a lower column; `test_fr28_fr34_closer_reason_without_columns_after_a_manual_move_away`. |
+| 3 | B, E: the docs say a replay no longer reads the whole inventory | low | True: `inventory()` and the outer index copies still grow with the import. patch → `StepFold` docstring, `deferred-work.md` and AD-5 reworded. |
+| 4 | B: the deferred entry is "resolved" while 1.1 s is over NFR-8's 1 s | low | True as worded. patch → the entry and PRD A-21 now say NFR-8 is stated for the demo data and the largest size is held to 3 s. |
+| 5 | B: no test that choosing a "goes here" location outdates that recommendation | medium | True. patch → `test_fr29_fr31_choosing_a_location_that_goes_here_outdates_that_recommendation`. |
+| 6 | B: the kept-part test has a check that tests nothing | low | True (`kept.number == 1` is unrelated). patch → removed. |
+| 7 | B: the fold test never has several moves between two replays | medium | True. patch → random rhythm (1–5 steps) and a starting prefix; still fails on the two deliberate bugs. |
+| 8 | B: Before/after is not timed at the largest size | low | Measured 0.45–0.50 s after Apply all on 25,000 locations. Rejected. |
+| 9 | B: the max-size timing test is one sample and prints no time | low | The measured times are in Implementation Notes; at 1.1 s against 3 s one sample is enough. Rejected. |
+| 10 | B: the heading "Fast-moving, average column" does not say "in best locations" | low | True, but Justas approved that heading in the spec question. Rejected; listed in the session log. |
+| 11 | B: e2e helpers do not format numbers as the app does | low | True above 999. patch → `toLocaleString` in both specs. |
+| 12 | B: average formatting not in `lib/format`; `NO_AVERAGE` repeats `NO_RANGE` | low | The server sends the formatted decimal, the page only groups thousands with `formatNumber`; the two dashes mean different things. Rejected. |
+| 13 | B: a new copy of the e2e `command` helper | low | True (rule: shared code in common folders). patch → the new test uses `postCommand` from `support/plan-api`. The older copies are pre-existing. |
+| 14 | B: copy helpers accept a missing `targeted_by` | low | True. patch → typed with `OtherLocation`, strict null check. |
+| 15 | B: spec logs empty and every task ticked | low | patch → logs filled; the e2e gate is run on the final code. |
+| 16 | B: the e2e test rests on the empty-best count changing | low | True. patch → it checks the server's numbers in every row and the total, nothing about direction. |
+| 17 | E: inner index mappings are shared by snapshots without a read-only wrapper | low | No caller mutates `stock_of`/`contents_of` (typed `Mapping`); the inner dicts were plain before too. Rejected. |
+| 18 | E, V: the Vitest fixture "12.0" is a shape the server never sent | low | Fixed by #1: the server now sends "12.0". No change. |
+
+## Design Notes
+
+- The "goes here" number is looked up among the latest run's recommendations with status `open` that no step references; a kept part's open recommendation counts (its target is still taken from it).
+- The average column needs a non-integer on the wire: follow the project's existing decimal convention, and keep the formatting in `frontend/lib/format`.
+- A planning copy handed out by the fold must stay a snapshot: a later `add` must not change a copy returned earlier (tests compare copies across steps). Copy the outer indexes per replay and replace, never mutate, the inner mappings a step touches.
+
+## Verification
+
+**Commands:**
+- `npm run lint:py && uv run --directory backend --locked ruff format --check && npm run lint:imports` -- expected: clean
+- `npm test` -- expected: all pass
+- `npm run lint && npm run typecheck && npm run trace` -- expected: clean
+- `npm run e2e` -- expected: 0 failed, 0 flaky, 0 skipped in four browsers. The orchestrating session runs this gate, not the build agent, which starts no server on port 3000 or 8000 (`AGENTS.md`); the build agent adjusts the e2e specs from reading them.

@@ -10,6 +10,7 @@ the kernel.
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import Annotated, Literal, assert_never, get_args
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -482,13 +483,18 @@ RulePurpose = Literal["into_best", "closer_to_column_1", "fills_empty_best"]
 
 class ClassReason(BaseModel):
     """Rules 1 and 2: the part's class, its picks and the class threshold. `purpose` says
-    what a rule 1 move is for; None for rule 2."""
+    what a rule 1 move is for; None for rule 2. Only a `closer_to_column_1` move has
+    `from_column` and `to_column` (FR-28): the column of its from-location and of the
+    location the part goes to, counted from 1 as the planner counts them (the kernel's
+    column + 1)."""
 
     kind: Literal["class"] = "class"
     movement_class: MovementClass
     picks: int
     threshold: ClassThreshold
     purpose: RulePurpose | None
+    from_column: int | None
+    to_column: int | None
 
 
 class PickGroupReason(BaseModel):
@@ -625,17 +631,30 @@ def _purpose(
     return "into_best"
 
 
+@dataclass(frozen=True)
+class _Columns:
+    """A move out of a best location into a lower column: both columns, counted from 1, or
+    None when the part has since gone on to a location that is not in a lower column."""
+
+    from_column: int | None
+    to_column: int | None
+
+
 def _class_reason(
-    analysis: Analysis, rule: RecommendationRule, part: str, closer: bool
+    analysis: Analysis, rule: RecommendationRule, part: str, closer: _Columns | None
 ) -> ClassReason | None:
     facts = analysis.parts.get(part)
     if facts is None:
         return None
+    purpose = _purpose(rule, facts.movement_class, closer is not None)
+    shown = closer if purpose == "closer_to_column_1" else None
     return ClassReason(
         movement_class=facts.movement_class,
         picks=facts.picks,
         threshold=class_threshold(analysis.settings, facts.movement_class),
-        purpose=_purpose(rule, facts.movement_class, closer),
+        purpose=purpose,
+        from_column=shown.from_column if shown is not None else None,
+        to_column=shown.to_column if shown is not None else None,
     )
 
 
@@ -662,9 +681,9 @@ def _reason(
     part: str,
     partner: str | None,
     partner_aisle: str | None,
-    closer: bool,
+    closer: _Columns | None,
 ) -> ClassReason | PickGroupReason | None:
-    """The reason data of a row. `closer` is whether the move takes a part out of a best
+    """The reason data of a row. `closer` is set when the move takes a part out of a best
     location into a lower column; it decides the purpose of a rule 1 move."""
     if rule == "rule_3":
         return _pick_group_reason(analysis, part, partner, partner_aisle)
@@ -743,7 +762,7 @@ def _no_space_row(
         from_location=location,
         from_best=location is not None and is_best(replayed.copy, location, state.best_marks),
         # "No space" under rule 1 is always a fast-moving part on its way into a best location.
-        reason=_reason(analysis, entry.rule, entry.part, entry.partner, entry.aisle, False),
+        reason=_reason(analysis, entry.rule, entry.part, entry.partner, entry.aisle, None),
         cause=cause,
         kept_in_place=entry.part in state.keep_marks,
     )
@@ -770,6 +789,26 @@ def _kept_parts(
     return rows
 
 
+def _closer(
+    copy: PlanningCopy, rec: Recommendation, from_best: bool, applied: AppliedInfo | None
+) -> _Columns | None:
+    """The columns of `rec`'s move when it takes the part out of a best location (`from_best`)
+    into a lower column, else None. Whether it does is judged on the suggested location; the
+    to-column shown is the one the part goes to: the applied move's to-location when `rec`
+    is applied, else the suggested one."""
+    if not from_best:
+        return None
+    columns = copy.columns
+    from_column = columns.of(rec.from_location)
+    if not columns.of(rec.to_location) < from_column:
+        return None
+    goes_to = applied.to_location if applied is not None else rec.to_location
+    if not columns.of(goes_to) < from_column:
+        # Moved on by hand after it was applied (FR-34): no "closer" numbers to show.
+        return _Columns(from_column=None, to_column=None)
+    return _Columns(from_column=from_column + 1, to_column=columns.of(goes_to) + 1)
+
+
 def build_recommendations_view(
     data: ImportData, analysis: Analysis, state: PlanState, version: int
 ) -> RecommendationsView:
@@ -792,8 +831,7 @@ def build_recommendations_view(
         target_aisle = aisle_of(replayed.copy, rec.to_location)
         status, applied, outdated = _status(state, replayed, rec, target_aisle)
         from_best = is_best(replayed.copy, rec.from_location, state.best_marks)
-        columns = replayed.copy.columns
-        closer = from_best and columns.of(rec.to_location) < columns.of(rec.from_location)
+        closer = _closer(replayed.copy, rec, from_best, applied)
         rows.append(
             RecommendationRow(
                 id=rec.id,
@@ -832,23 +870,54 @@ def build_recommendations_view(
 # --- Other locations: GET /api/plans/{id}/recommendations/{rec_id}/other-locations (FR-31) ---
 
 
+class OtherLocation(LocationRef):
+    """A location of the allowed set. `targeted_by` is the number of the open recommendation
+    of the latest run that suggests this location (choosing it outdates that one), or None."""
+
+    targeted_by: int | None
+
+
 class OtherLocationsView(BaseModel):
     """FR-31's allowed set for one recommendation, in location-code order; empty when the
     recommendation is unknown or cannot be applied."""
 
     version: int
     recommendation_id: str
-    locations: list[LocationRef]
+    locations: list[OtherLocation]
+
+
+def _open_targets(state: PlanState) -> dict[str, int]:
+    """Suggested location -> recommendation number, for the latest run's recommendations with
+    stored status `open` that no step references. A kept part's open recommendation counts:
+    its target is still taken from it. A run suggests a location once (FR-27); should two
+    name one, the lowest number is kept."""
+    latest = latest_run(state)
+    if latest is None:
+        return {}
+    applied = {step.recommendation_id for step in state.steps}  # `applied_step`, for all
+    targets: dict[str, int] = {}
+    for rec in sorted(latest.recommendations, key=lambda rec: rec.number):
+        if rec.status == "open" and rec.id not in applied:
+            targets.setdefault(rec.to_location, rec.number)
+    return targets
 
 
 def build_other_locations_view(
     data: ImportData, analysis: Analysis, state: PlanState, version: int, recommendation_id: str
 ) -> OtherLocationsView:
-    """The allowed set of `other_locations` as wire references (FR-31, AD-3). Read-only."""
+    """The allowed set of `other_locations` as wire references, each with the number of the
+    other open recommendation that suggests it (FR-31, AD-3). Read-only."""
     replayed = replay(data, state.steps)
     codes = other_locations(data, analysis, state, recommendation_id, replayed)
+    targets = _open_targets(state) if codes else {}
     return OtherLocationsView(
         version=version,
         recommendation_id=recommendation_id,
-        locations=[location_ref(replayed.copy, code, state.best_marks) for code in codes],
+        locations=[
+            OtherLocation(
+                **location_ref(replayed.copy, code, state.best_marks).model_dump(),
+                targeted_by=targets.get(code),
+            )
+            for code in codes
+        ],
     )

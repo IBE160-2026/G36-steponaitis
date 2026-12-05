@@ -6,6 +6,7 @@ import { nextListboxIndex, typeaheadIndex } from "@/components/common/listbox";
 import type {
   KeptPartRow,
   LocationRef,
+  OtherLocation,
   NoSpaceRow,
   PlanSummary,
   RecommendationRow,
@@ -68,7 +69,7 @@ function rec(fields: Partial<RecommendationRow> = {}): RecommendationRow {
     status: "open",
     applied: null,
     outdated: null,
-    reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" },
+    reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best", from_column: null, to_column: null },
     ...fields,
   };
 }
@@ -456,9 +457,9 @@ describe("fr32 kept in place tab", () => {
 // Story 7.2 (FR-31, UX-DR36): Other location ▾. Vitest has no DOM: the popover's body and the
 // action's props are rendered or called directly, the keys are pure helpers.
 
-function loc(code: string, fields: Partial<LocationRef> = {}): LocationRef {
+function loc(code: string, fields: Partial<OtherLocation> = {}): OtherLocation {
   const [aisle, , level] = code.split("-");
-  return { code, aisle, level, section: null, position: null, is_best: aisle === "A", ...fields };
+  return { code, aisle, level, section: null, position: null, is_best: aisle === "A", targeted_by: null, ...fields };
 }
 
 const LOCATIONS = [loc("A-01-02-01"), loc("A-01-02-02"), loc("B-01-04-01")];
@@ -537,6 +538,17 @@ describe("fr31 other location", () => {
     expect(markup.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(markup).toMatch(/aria-selected="true"[^>]*aria-label="A-01-02-01,/);
     expect(markup).not.toContain("<input");
+  });
+
+  it("fr31_option_names_the_open_recommendation_that_already_goes_there", () => {
+    const locations = [loc("A-01-02-01", { targeted_by: 212 }), loc("A-01-02-02")];
+    const markup = renderToStaticMarkup(
+      <OtherLocationList rule="rule_1" locations={locations} highlighted={undefined} onHighlight={() => {}} onApply={() => {}} />,
+    );
+    expect(markup).toContain('aria-label="A-01-02-01, Aisle A · Level 02 · #212 goes here, BEST"');
+    expect(text(markup)).toContain("A-01-02-01 Aisle A · Level 02 · #212 goes here BEST");
+    expect(markup).toContain('aria-label="A-01-02-02, Aisle A · Level 02, BEST"');
+    expect(markup.match(/goes here/g)).toHaveLength(2); // the visible line and the accessible name
   });
 
   it("fr31_highlight_follows_the_state_and_loading_and_empty_texts", () => {

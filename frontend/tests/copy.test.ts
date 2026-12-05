@@ -15,6 +15,7 @@ import {
   otherLocationBestText,
   otherLocationOptionMeta,
   otherLocationOptionName,
+  targetedByText,
   keptToast,
   MARKS_CHANGED,
   marksChangedText,
@@ -48,12 +49,12 @@ describe("fr28 reasons", () => {
   it("fr28_class_reason", () => {
     const fast = { kind: "class", movement_class: "fast", picks: 61, threshold: { min_picks: 24, max_picks: null } } as const;
     // A fast-moving part on its way into a best location reads as before; so does rule 2 (no purpose).
-    expect(reasonText({ ...fast, purpose: "into_best" })).toBe("Fast-moving: 61 picks in the period (24 or more)");
+    expect(reasonText({ ...fast, purpose: "into_best", from_column: null, to_column: null })).toBe("Fast-moving: 61 picks in the period (24 or more)");
     expect(
-      reasonText({ kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null }),
+      reasonText({ kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null, from_column: null, to_column: null }),
     ).toBe("Dead stock: 0 picks in the period (0)");
     expect(
-      reasonText({ kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null }),
+      reasonText({ kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null, from_column: null, to_column: null }),
     ).toBe("Slow-moving: 1 pick in the period (1–5)");
   });
 
@@ -65,8 +66,10 @@ describe("fr28 reasons", () => {
         picks: 61,
         threshold: { min_picks: 24, max_picks: null },
         purpose: "closer_to_column_1",
+        from_column: 14,
+        to_column: 3,
       }),
-    ).toBe("Fast-moving: 61 picks in the period (24 or more) · closer to column 1");
+    ).toBe("Fast-moving: 61 picks in the period (24 or more) · closer to column 1 (column 14 → 3)");
     expect(
       reasonText({
         kind: "class",
@@ -74,6 +77,8 @@ describe("fr28 reasons", () => {
         picks: 12,
         threshold: { min_picks: 6, max_picks: 23 },
         purpose: "fills_empty_best",
+        from_column: null,
+        to_column: null,
       }),
     ).toBe("Medium-moving: 12 picks in the period (6–23) · fills an empty best location");
   });
@@ -141,9 +146,9 @@ describe("fr29 outdated causes and the marks toast", () => {
 
 describe("fr28 reason segments", () => {
   const reasons: RecommendationReason[] = [
-    { kind: "class", movement_class: "fast", picks: 1_061, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" },
-    { kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null },
-    { kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null },
+    { kind: "class", movement_class: "fast", picks: 1_061, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best", from_column: null, to_column: null },
+    { kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null, from_column: null, to_column: null },
+    { kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null, from_column: null, to_column: null },
     { kind: "pick_group", partner: "2007060", partner_aisle: "D", shared_jobs: 1, min_shared_jobs: 5 },
     { kind: "pick_group", partner: "2007060", partner_aisle: null, shared_jobs: 12, min_shared_jobs: 5 },
     {
@@ -152,8 +157,10 @@ describe("fr28 reason segments", () => {
       picks: 30,
       threshold: { min_picks: 24, max_picks: null },
       purpose: "closer_to_column_1",
+      from_column: 1_204,
+      to_column: 3,
     },
-    { kind: "class", movement_class: "medium", picks: 9, threshold: { min_picks: 6, max_picks: 23 }, purpose: "fills_empty_best" },
+    { kind: "class", movement_class: "medium", picks: 9, threshold: { min_picks: 6, max_picks: 23 }, purpose: "fills_empty_best", from_column: null, to_column: null },
   ];
 
   it("fr28_reason_segments_join_to_the_reason_text", () => {
@@ -170,8 +177,8 @@ describe("fr28 reason segments", () => {
     expect(strong(reasons[0])).toEqual(["1,061", "24"]);
     expect(strong(reasons[2])).toEqual(["1", "1–5"]);
     expect(strong(reasons[3])).toEqual(["1", "5"]);
-    // The purpose of a rule 1 move is plain text: only the numbers are bold.
-    expect(strong(reasons[5])).toEqual(["30", "24"]);
+    // The purpose of a rule 1 move is plain text: only the numbers, the columns too, are bold.
+    expect(strong(reasons[5])).toEqual(["30", "24", "1,204", "3"]);
     expect(strong(reasons[6])).toEqual(["9", "6–23"]);
   });
 });
@@ -227,7 +234,12 @@ describe("fr31 other location copy", () => {
     expect(LOADING_LOCATIONS).toBe("Loading locations…");
     expect(noOtherLocationText("rule_1")).toBe("No other location fits rule 1 right now.");
     expect(noOtherLocationText("rule_3")).toBe("No other location fits rule 3 right now.");
-    expect(otherLocationOptionMeta({ aisle: "A", level: "1" })).toBe("Aisle A · Level 1");
+    expect(otherLocationOptionMeta({ aisle: "A", level: "1", targeted_by: null })).toBe("Aisle A · Level 1");
+    // Another open recommendation already goes there: choosing it outdates that one (FR-31).
+    expect(otherLocationOptionMeta({ aisle: "A", level: "1", targeted_by: 1_212 })).toBe(
+      "Aisle A · Level 1 · #1,212 goes here",
+    );
+    expect(targetedByText(5)).toBe("#5 goes here");
     expect(otherLocationBestText(true)).toBe("BEST");
     expect(otherLocationBestText(false)).toBe("not best");
     expect(
@@ -238,8 +250,20 @@ describe("fr31 other location copy", () => {
         section: "1",
         position: "4",
         is_best: true,
+        targeted_by: null,
       }),
     ).toBe("A-01-01-04, Aisle A · Level 1, BEST");
+    expect(
+      otherLocationOptionName({
+        code: "A-01-01-04",
+        aisle: "A",
+        level: "1",
+        section: "1",
+        position: "4",
+        is_best: true,
+        targeted_by: 212,
+      }),
+    ).toBe("A-01-01-04, Aisle A · Level 1 · #212 goes here, BEST");
   });
 
   it("fr31_applied_toast_names_the_chosen_location", () => {

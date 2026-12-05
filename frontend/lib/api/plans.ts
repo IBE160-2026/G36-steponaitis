@@ -57,6 +57,8 @@ export type TargetPart = components["schemas"]["TargetPart"];
 export type BeforeAfterView = components["schemas"]["BeforeAfterView"];
 export type AisleBeforeAfter = components["schemas"]["AisleBeforeAfter"];
 export type BeforeAfterCount = components["schemas"]["Count"];
+/** An average on each side, a decimal string with one decimal, or null when there is nothing to average. */
+export type BeforeAfterAverage = components["schemas"]["Average"];
 /** The latest run's recommendations and "no space" entries (FR-28, FR-29), in server order. */
 export type RecommendationsView = components["schemas"]["RecommendationsView"];
 export type RunMeta = components["schemas"]["RunMeta"];
@@ -80,6 +82,8 @@ export type ApplyAllDoneEvent = components["schemas"]["ApplyAllDone"];
 export type ApplyAllSkipped = components["schemas"]["ApplyAllSkipped"];
 /** FR-31's allowed set for one recommendation, in location-code order; empty when it cannot be applied. */
 export type OtherLocationsView = components["schemas"]["OtherLocationsView"];
+/** A location of the allowed set, with the number of the open recommendation that already goes there (or null). */
+export type OtherLocation = components["schemas"]["OtherLocation"];
 /** The last step and what undoing it would do (AD-5): `reverts_move`, `splits_combined_move` or `restores_removed_move`. */
 export type UndoPreview = components["schemas"]["UndoPreview"];
 /** `step_undone{undone}`: the last step was undone; `undone` is the undo preview it had (FR-35). */

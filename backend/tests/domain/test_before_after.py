@@ -1,5 +1,6 @@
 """FR-37: before/after counts per aisle and in total (domain only, answer key)."""
 
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from swp.domain.planning import (
 )
 from swp.domain.state import AisleMark, BestMark, PlanState, Rule, Step
 from tests.domain.answer_key import answer_key_import, expected
+from tests.domain.test_fr24_rule_1_columns import _plan
 from tests.domain.test_pick_groups_view import _analysis
 
 RULES: dict[str, Rule] = {"1": "rule_1", "2": "rule_2", "3": "rule_3", "Manual": "manual"}
@@ -241,3 +243,75 @@ def test_fr37_view_has_moves_and_version(data: ImportData, analysis: Analysis) -
     for row in back.aisles:
         assert row.moved_in == [] and row.moved_out == []
         assert row.occupied.before == row.occupied.after
+
+
+# --- What rule 1 does (FR-24): empty best locations and the fast parts' average column ---
+
+
+def _rule_1_plan() -> tuple[ImportData, Analysis, list[BestMark], PlanningCopy]:
+    """Best aisles A (10 columns) and B (1 column), and aisle Z. Before: fast F in column 2
+    and G in column 9 of A, H in column 1 of B; A-1, A-3 and A-4 empty. After: G moves to
+    A-1, and the medium parts M and N from Z into A-3 and A-4."""
+    data, analysis = _plan(
+        {"A": 10, "B": 1, "Z": 2},
+        {
+            "F": ("A-2", 30),
+            "G": ("A-9", 25),
+            "H": ("B-1", 40),
+            "M": ("Z-1", 10),
+            "N": ("Z-2", 9),
+        },
+        empty={"A-1", "A-3", "A-4"},
+        fill="AB",
+    )
+    after = _after(data, _manual([("G", "A-9", "A-1"), ("M", "Z-1", "A-3"), ("N", "Z-2", "A-4")]))
+    return data, analysis, [AisleMark(aisle="A"), AisleMark(aisle="B")], after
+
+
+def test_fr24_fr37_empty_best_locations_before_and_after() -> None:
+    data, analysis, marks, after = _rule_1_plan()
+
+    result = build_before_after(data, after, analysis, marks)
+
+    assert _row(result, "A").empty_best == Count(before=3, after=1)  # A-9 is left empty
+    assert _row(result, "B").empty_best == Count(before=0, after=0)
+    assert _row(result, "Z").empty_best == Count(before=0, after=0)  # Z is not best
+    assert result.total.empty_best == Count(before=3, after=1)
+
+
+def test_fr24_fr37_average_column_of_the_fast_parts_in_best_locations() -> None:
+    data, analysis, marks, after = _rule_1_plan()
+
+    result = build_before_after(data, after, analysis, marks)
+
+    a = _row(result, "A").fast_best_column
+    assert (a.before, a.after) == (Decimal("5.5"), Decimal("1.5"))  # columns 2, 9 -> 2, 1
+    b = _row(result, "B").fast_best_column
+    assert (b.before, b.after) == (Decimal("1.0"), Decimal("1.0"))
+    # Over every such part: (2 + 9 + 1) / 3 and (2 + 1 + 1) / 3, not the mean of the aisles'.
+    total = result.total.fast_best_column
+    assert (total.before, total.after) == (Decimal("4.0"), Decimal("1.3"))
+
+
+def test_fr24_fr37_aisle_without_a_fast_part_in_a_best_location_has_no_average() -> None:
+    data, analysis, marks, after = _rule_1_plan()
+
+    result = build_before_after(data, after, analysis, marks)
+
+    z = _row(result, "Z").fast_best_column
+    assert (z.before, z.after) == (None, None)
+    # A fast part leaving the best locations leaves its aisle without an average.
+    gone = _after(data, _manual([("H", "B-1", "Z-1"), ("M", "Z-1", "A-1")]))
+    b = _row(build_before_after(data, gone, analysis, marks), "B").fast_best_column
+    assert (b.before, b.after) == (Decimal("1.0"), None)
+
+
+def test_fr37_average_column_keeps_its_one_decimal_on_the_wire() -> None:
+    # A whole-number average is sent as "4.0", never "4" (FR-37: one decimal).
+    data, analysis, marks, after = _rule_1_plan()
+
+    total = build_before_after(data, after, analysis, marks).total.fast_best_column
+
+    assert total.model_dump(mode="json") == {"before": "4.0", "after": "1.3"}
+    b = _row(build_before_after(data, after, analysis, marks), "B").fast_best_column
+    assert b.model_dump(mode="json") == {"before": "1.0", "after": "1.0"}

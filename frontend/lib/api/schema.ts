@@ -542,6 +542,8 @@ export interface components {
             /** Aisle */
             aisle: string;
             empty: components["schemas"]["Count"];
+            empty_best: components["schemas"]["Count"];
+            fast_best_column: components["schemas"]["Average"];
             fast_in_best: components["schemas"]["Count"];
             /** Moved In */
             moved_in: string[];
@@ -770,9 +772,22 @@ export interface components {
              */
             type: "apply";
         };
+        /**
+         * Average
+         * @description An average rounded to one decimal (half up) on each side; None when there is nothing
+         *     to take the average of.
+         */
+        Average: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+        };
         /** BeforeAfterTotal */
         BeforeAfterTotal: {
             empty: components["schemas"]["Count"];
+            empty_best: components["schemas"]["Count"];
+            fast_best_column: components["schemas"]["Average"];
             fast_in_best: components["schemas"]["Count"];
             occupied: components["schemas"]["Count"];
             pick_groups_together: components["schemas"]["Count"];
@@ -971,9 +986,14 @@ export interface components {
         /**
          * ClassReason
          * @description Rules 1 and 2: the part's class, its picks and the class threshold. `purpose` says
-         *     what a rule 1 move is for; None for rule 2.
+         *     what a rule 1 move is for; None for rule 2. Only a `closer_to_column_1` move has
+         *     `from_column` and `to_column` (FR-28): the column of its from-location and of the
+         *     location the part goes to, counted from 1 as the planner counts them (the kernel's
+         *     column + 1).
          */
         ClassReason: {
+            /** From Column */
+            from_column: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -989,6 +1009,8 @@ export interface components {
             /** Purpose */
             purpose: ("into_best" | "closer_to_column_1" | "fills_empty_best") | null;
             threshold: components["schemas"]["ClassThreshold"];
+            /** To Column */
+            to_column: number | null;
         };
         /**
          * ClassThreshold
@@ -1656,13 +1678,34 @@ export interface components {
             occupied_percent: string;
         };
         /**
+         * OtherLocation
+         * @description A location of the allowed set. `targeted_by` is the number of the open recommendation
+         *     of the latest run that suggests this location (choosing it outdates that one), or None.
+         */
+        OtherLocation: {
+            /** Aisle */
+            aisle: string;
+            /** Code */
+            code: string;
+            /** Is Best */
+            is_best: boolean;
+            /** Level */
+            level: string;
+            /** Position */
+            position: string | null;
+            /** Section */
+            section: string | null;
+            /** Targeted By */
+            targeted_by: number | null;
+        };
+        /**
          * OtherLocationsView
          * @description FR-31's allowed set for one recommendation, in location-code order; empty when the
          *     recommendation is unknown or cannot be applied.
          */
         OtherLocationsView: {
             /** Locations */
-            locations: components["schemas"]["LocationRef"][];
+            locations: components["schemas"]["OtherLocation"][];
             /** Recommendation Id */
             recommendation_id: string;
             /** Version */

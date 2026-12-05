@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
 import { Listbox } from "@/components/common/listbox";
-import { type LocationRef, type RecommendationRow, usePlanOtherLocations } from "@/lib/api/plans";
+import { type OtherLocation, type RecommendationRow, usePlanOtherLocations } from "@/lib/api/plans";
 import {
   LOADING_LOCATIONS,
   LOCATIONS_LOAD_FAILED,
@@ -39,12 +39,12 @@ export type OtherLocationActionProps = {
 
 export type OtherLocationMenuProps = OtherLocationActionProps & {
   /** The server's allowed set; undefined while it loads. */
-  locations: readonly LocationRef[] | undefined;
+  locations: readonly OtherLocation[] | undefined;
   /** The set could not be loaded. */
   failed?: boolean;
 };
 
-function OptionContent({ location }: { location: LocationRef }) {
+function OptionContent({ location }: { location: OtherLocation }) {
   return (
     <span aria-hidden="true" className="flex w-full min-w-0 items-center justify-between gap-3">
       <span className="flex min-w-0 flex-col">
@@ -65,7 +65,7 @@ function OptionContent({ location }: { location: LocationRef }) {
 export type OtherLocationListProps = {
   rule: RecommendationRow["rule"];
   /** The server's allowed set; undefined while it loads. */
-  locations: readonly LocationRef[] | undefined;
+  locations: readonly OtherLocation[] | undefined;
   /** The set could not be loaded (shown instead of the loading text). */
   failed?: boolean;
   /** The highlighted code; an unknown or missing one highlights the first location. */

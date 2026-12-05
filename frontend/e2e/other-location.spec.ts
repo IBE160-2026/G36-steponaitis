@@ -20,7 +20,13 @@ type Row = {
   status: string;
 };
 type View = { recommendations: Row[] };
-type Ref = { code: string; aisle: string; level: string; is_best: boolean };
+type Ref = { code: string; aisle: string; level: string; is_best: boolean; targeted_by: number | null };
+
+/** An option's accessible name, as the server's reference gives it (FR-31). */
+function optionName(ref: Ref): string {
+  const goes = ref.targeted_by === null ? "" : ` · #${ref.targeted_by.toLocaleString("en-US")} goes here`;
+  return `${ref.code}, Aisle ${ref.aisle} · Level ${ref.level}${goes}, ${ref.is_best ? "BEST" : "not best"}`;
+}
 type OtherLocations = { recommendation_id: string; locations: Ref[] };
 
 async function command(request: APIRequestContext, planId: string, body: Record<string, unknown>) {
@@ -66,11 +72,16 @@ test("uj1 applies a recommendation with another location", async ({ page, reques
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   const options = locations.getByRole("option");
   await expect(options).toHaveCount(others.locations.length);
-  await expect(options.first()).toHaveAccessibleName(
-    `${others.locations[0].code}, Aisle ${others.locations[0].aisle} · Level ${others.locations[0].level}, ${
-      others.locations[0].is_best ? "BEST" : "not best"
-    }`,
-  );
+  await expect(options.first()).toHaveAccessibleName(optionName(others.locations[0]));
+  // A location another open recommendation already goes to names it (choosing it outdates that
+  // one): rule 1 fills every empty best location (FR-24), so the sample run has such locations.
+  const targeted = others.locations.find((ref) => ref.targeted_by !== null);
+  expect(targeted, "an other location that another open recommendation goes to").toBeDefined();
+  const going = ran.recommendations.find((row) => row.number === targeted!.targeted_by)!;
+  expect([going.to_location, going.status]).toEqual([targeted!.code, "open"]);
+  const targetedOption = locations.getByRole("option", { name: optionName(targeted!) });
+  await expect(targetedOption).toHaveCount(1);
+  await expect(targetedOption).toContainText(`#${targeted!.targeted_by!.toLocaleString("en-US")} goes here`);
   await expect(main.locator("input")).toHaveCount(0);
 
   // Esc closes and returns focus to the trigger; nothing is sent.
