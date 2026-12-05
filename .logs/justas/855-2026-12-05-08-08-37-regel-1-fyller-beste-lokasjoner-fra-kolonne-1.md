@@ -95,6 +95,7 @@ Verifisert på den endelige koden:
 De fire åpne punktene fra forrige økt er løst, og punktet om at Justas skulle se resultatet i appen er bekreftet (se `issues.md`).
 
 Etter push feilet CI-kjøring 47501957044 i frontend-jobben: kommentaren til `Average` i den genererte `frontend/lib/api/schema.ts` var ikke generert på nytt etter at jeg endret docstringen. Bare kommentaren var forskjellig. Rettet i `70ff1b6`; de andre tre jobbene (også Postgres 17 og e2e) var grønne.
+CI-kjøring 47502969631 etter rettingen er grønn i alle fire jobber; punktet om Postgres under er løst.
 
 ### Åpne punkter
 - Testene mot Postgres er ikke kjørt for `2650123` (lokalt kjøres SQLite); se etter at CI blir grønn etter push.
