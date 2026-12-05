@@ -75,7 +75,7 @@ Flytte How it works på forsiden ut i et eget vindu: knappen øverst på siden s
 - Tester: `frontend/tests/front-page.test.tsx` (header uten lenker, guiden ikke på siden før dialogen åpnes, guidens innhold) og ny e2e `nfr5 uj5 How it works opens the guide in a dialog over the front page` i `frontend/e2e/front-page.spec.ts` (åpne, innhold, passer i vinduet ved 1280×500 og scroller, Escape gir fokus tilbake, Close, ingen sideveis scroll ved 320 px).
 - Verifisert: lint, typecheck, `npm run test:web` (938 grønne), `npm run trace`, og uj5-e2e (front-page + user-journeys) grønn i chromium, firefox, msedge og webkit (20/20). Skjermbilder av dialogen ved 1280 og 390 px sett over.
 - DESIGN.md og EXPERIENCE.md beskriver nå headeren med How it works-knapp som åpner dialog, og Log in bare i heroen (brukerbeslutning 2026-12-05).
-- Commit `8ad5b6a`.
+- Commit `8ad5b6a`, pushet til `origin/main` på brukerens beskjed.
 
 ### Åpne punkter
 Ingen.
