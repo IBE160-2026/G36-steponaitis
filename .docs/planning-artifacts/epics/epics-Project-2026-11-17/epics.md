@@ -245,7 +245,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 
 - UX-DR19 `[M1]`: New Plan screen: name field, three file tiles (Locations, Inventory, Transactions) or (M2) "Or reuse the import of a saved plan"; browser pre-check of total size ("These files are 5.2 MB together. One New Plan can upload at most 4 MB.", submit disabled); two-stage progress ("Uploading 3 files · 1.2 of 2.8 MB" with Cancel, then "Checking files and computing classes and pick groups…" with no Cancel); success opens the overview with the toast "<name> created. Data as of <date>."
 - UX-DR20 `[M1]`: Import error panel (pale red, red border, warning triangle, bold "Import stopped: nothing was saved."), per-file lines "file · row N · column X: “value” …", up to 20 per file then "and N more in this file"; failing tile outlined red with the triangle, passed tiles show a check and stay selected; `role="alert"` linked to the failing tile. Exact copy for missing column, invalid value, unknown location, unreadable file, two warehouses, too many rows.
-- UX-DR21 `[M1]`: Plan overview: data-as-of and upload dates, period, settings, counts per movement class, best and empty-best counts, parts kept in place.
+- UX-DR21 `[M1]`: Plan overview: data-as-of and upload dates, period, settings, counts per movement class, best and empty-best counts, parts kept in place. Laid out as design B (user decision 2026-12-05): figure cards, then a Settings panel with **Edit settings** / **View settings** on its heading line and each movement class beside its rule, part count and share.
 - UX-DR22 `[M1]`: Read-only Settings view (analysis settings the plan was computed with; "changed in the config file, not in the app"); no colour settings there.
 - UX-DR23 `[M1]`: Parts ranked roster: rank, miniature bin swatch, part number + description, why-line (class, picks, most relevant fact), right-hand columns for total stock, other locations, pick-group count, kept in place; ties in part-number order; class filter glyph chips; user-picked sorts follow AD-14.
 - UX-DR24 `[M1]`: Part panel (400px side panel): number, description, class with glyph, picks and threshold, total stock, current and other locations (as chips), pick groups (partner, shared jobs, aisle), keep-in-place toggle (M2), Manual move…, Undo last move; focus moves to its heading on open, `Esc` returns focus to the opener. A part with no stock shows "No current location (no stock above zero)" and Manual move… disabled with that reason.
@@ -685,6 +685,7 @@ So that I can see what the plan is built on before I change anything.
 **Given** the overview route `/plans/{id}/overview`
 **When** it renders
 **Then** it shows the data-as-of date, the upload date (the local date of `uploaded_at`), the period start and end, the settings, and the counts per movement class (zero until Epic 2 fills them) (FR-7, FR-18, UX-DR21)
+**And** since the user decision of 2026-12-05 (design B) the settings sit in one panel whose heading line carries the link to Settings ("Edit settings", or "View settings" once the settings are locked), and each class row shows its rule from the settings, its part count and its share of all parts.
 **And** while loading it shows "Opening <name>…" as text, with no spinner.
 
 **Given** an open plan

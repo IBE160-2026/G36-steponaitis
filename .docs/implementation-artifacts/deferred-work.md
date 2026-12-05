@@ -52,3 +52,4 @@
 - source_spec: `.docs/implementation-artifacts/spec-overview-classes-with-their-rules.md`
   summary: Update UX-DR21/22, EXPERIENCE.md's Plan overview row and the Story 1.9 acceptance text in epics.md to describe the design-B Overview (figures, Settings panel with Edit/View settings on the heading line, classes beside their rules).
   evidence: The planning docs still list the old fact list and the Settings link under it; the user picked design B on 2026-12-05.
+  resolved: 2026-12-05 — UX-DR21 and the Story 1.9 overview criterion in `epics.md`, the Plan overview and Settings rows in `EXPERIENCE.md`, and a Plan overview component entry in `DESIGN.md` now describe design B and link `mockups/overview-b.html`.
