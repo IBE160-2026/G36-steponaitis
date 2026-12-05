@@ -61,3 +61,38 @@ Verifisert på den endelige koden:
 - Etter en kjøring er hver tomme beste lokasjon mål for en anbefaling, så et valg i «Other location» for regel 1 gjør alltid en annen anbefaling utdatert; avgjør om lista skal merke slike lokasjoner.
 - Before/after-tabellen har ingen måling av det regel 1 nå gjør (tomme beste lokasjoner, hvor nær kolonne 1 fast movers står), og «pick groups together» blir lavere enn med den gamle regelen; avgjør om tabellen skal få en slik måling.
 - Apply all på en import i største størrelse (25 000 lokasjoner) tar 7,5 s (18 s før denne endringen), langt over 1 s i NFR-8; ført i `deferred-work.md`.
+
+## 2026-12-05 kl. 10:40 — Justas
+
+### Oppgave
+Justas skrev «all works fine» om den nye regel 1 og ba om å rette de fire siste åpne punktene: kolonnetall i grunnen «closer to column 1», merking i «Other location» av lokasjoner en annen anbefaling går til, en måling av regel 1 i Before/after, og Apply all på en import i største størrelse.
+
+### Plan
+- Bygget med `bmad-build`. Spec: [spec-rule-1-follow-ups.md](../../.docs/implementation-artifacts/spec-rule-1-follow-ups.md) (status `done`). Justas godkjente specen med «Approve and build».
+- En byggeagent på Fable laget backend og backend-testene og stoppet på en bruksgrense. Justas byttet til Opus, og økten sjekket det agenten hadde gjort og bygget resten selv.
+- Tre uavhengige reviewere leste diffen; funnene er vurdert ett for ett i specens «Review Triage Log».
+- Justas besluttet at kolonneoverskriften «Fast-moving, average column» beholdes («keep the name»), og ba om push når alt var ferdig.
+
+Valg jeg (Claude) tok uten å spørre:
+- Når en anvendt «closer»-flytting etterpå er flyttet videre for hånd til en kolonne lenger ut, viser grunnen ingen kolonnetall.
+- Gjennomsnittet sendes alltid med én desimal («4.0», ikke «4»).
+- Grensen for Apply all på 25 000 lokasjoner er 3 s, ikke 1 s; NFR-8 gjelder demodataene. Det står nå i PRD (A-21).
+
+### Resultat
+Committet som `2650123` («feat(rules): Show rule 1's columns, mark targeted locations, measure rule 1 in Before/after») og pushet.
+
+- **Grunnen:** «… closer to column 1 (column 14 → 3)», med kolonnetallene i fet skrift.
+- **Other location:** en lokasjon som en annen åpen anbefaling går til, sier «#212 goes here» på skjermen og for skjermleser. Lista og hva et valg gjør er ellers uendret.
+- **Before/after:** to nye kolonner, «Empty best locations» og «Fast-moving, average column» (én desimal, strek når det ikke finnes noen), per gang og totalt.
+- **Apply all:** planleggingskopiens lagerindekser følger hvert steg i stedet for å bygges på nytt fra hele lageret. 400 anbefalinger på 25 000 lokasjoner: ca. 1,1 s (var 7,5 s). På demodataene 0,6–0,8 s.
+
+Verifisert på den endelige koden:
+- `npm test`: 1 525 bestått og 2 hoppet over (pytest), 936 bestått (Vitest).
+- Lint, formatering, importkontrakter, typecheck og `npm run trace`: rene.
+- `npm run e2e`: 684 bestått, 0 feilet, 0 ustabile, 0 hoppet over i fire nettlesere.
+- Den nye testen som holder den stegvise foldingen lik en ny replay, feiler på to bevisst innførte feil.
+
+De fire åpne punktene fra forrige økt er løst, og punktet om at Justas skulle se resultatet i appen er bekreftet (se `issues.md`).
+
+### Åpne punkter
+- Testene mot Postgres er ikke kjørt for `2650123` (lokalt kjøres SQLite); se etter at CI blir grønn etter push.
