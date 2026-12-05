@@ -28,4 +28,33 @@ Lenken «How it works» på forsiden skulle lande på en kort oppsummering av ap
 - Setningen «Two rounds are usually what you need» blir stående etter at Justas bekreftet den («keep it»).
 
 ### Åpne punkter
-- Webkit feilet én gang i `plan-overview.spec.ts:530`: klikket på «All saved plans» i plate-menyen navigerte ikke, men testen gikk grønt ved ny kjøring. Følg med om den blir flaky.
+- Webkit feilet én gang i `plan-overview.spec.ts:530`: klikket på «All saved plans» i plate-menyen navigerte ikke, men testen gikk grønt ved ny kjøring. Følg med om den blir flaky. (løst samme dag, se seksjonen kl. 18:42)
+
+## 2026-12-05 kl. 18:42 — Justas
+
+### Oppgave
+Løse det siste åpne punktet: webkit-feilen i `plan-overview.spec.ts:530`, der klikket på «All saved plans» i plate-menyen ikke navigerte.
+
+### Plan
+- Les feilen og koden. `toolbar.tsx` viste plata så snart plansammendraget var lastet, mens menyens nylige planer kommer fra lista over lagrede planer (`usePlans`), som lastes for seg.
+- Hypotese: lista kom mens menyen var åpen, og opptil fem planer pluss en skillelinje dyttet «All saved plans» ned under pekeren. Klikket traff da en annen plan, og URL-en ble `/plans/<annen id>/overview`.
+- Bevis hypotesen med en e2e-test som holder lista tilbake, og kjør testen mot både gammel og ny kode.
+
+### Resultat
+- Commit `5f2e593` (fix): to deler.
+  - `toolbar.tsx`: plata vises først når lista har svart (eller feilet). Til da holder plassholderen fra Story 12.5 plassen, så ingenting flytter seg.
+  - `plan-plate.tsx`: den åpne menyen beholder elementene den åpnet med når lista hentes på nytt, for eksempel når vinduet får fokus igjen. Endringen vises neste gang menyen åpnes.
+- Ny e2e-test «uj1 ux_dr5 the plate menu never changes under the pointer while it is open». Den holder lista tilbake, sjekker at plata venter, og tvinger fram en ny henting (`visibilitychange`) mens menyen er åpen.
+  - En tidligere versjon av testen feilet mot gammel kode i chromium og webkit: den åpne menyen vokste fra 2 til 4–5 elementer.
+  - `tests/commands.test.tsx` legger nå inn en tom liste (`PLANS_KEY`), fordi plata venter på den.
+- Første versjon (bare frys av den åpne menyen) fikk `reuse-import.spec.ts` «plate menu reuses …» til å feile i webkit, fordi testen ventet på at nylige planer skulle dukke opp i en åpen meny. Derfor venter plata nå på lista.
+- Commit `9ec4ba1` (test): `category-moves.spec.ts` feilet én gang i firefox fordi toasten lukket seg etter sine 10 s før testen klikket Undo; sjekkene i mellom tok over 10 s under last. Testen holder nå pekeren på toasten (UX-DR14).
+- Én kjøring stoppet opp i firefox: tester «varte» i 22 min mot en grense på 3 min, og firefox startet ikke. Mest sannsynlig sov maskinen. En ny firefox-kjøring av spec-en ga 20 av 20.
+- Verifisert:
+  - Lint, typecheck og 937 enhetstester er grønne.
+  - Plate-menytestene gikk 10 ganger i fire nettlesere, 120 passed.
+  - Full e2e-gate i fire nettlesere: 688 passed, 0 failed/flaky/skipped.
+- Det åpne punktet om webkit-feilen er lukket i `issues.md`.
+
+### Åpne punkter
+Ingen.
