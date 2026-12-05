@@ -24,6 +24,8 @@ Lenken «How it works» på forsiden skulle lande på en kort oppsummering av ap
   - En ny full webkit-kjøring ga 171 passed, 0 failed/flaky/skipped. Chromium, firefox og msedge var grønne i første kjøring.
 - `prettier --write` ble kjørt ved en feil og reformaterte hele filer, fordi prosjektet ikke har prettier-konfig. Filene ble satt tilbake (kopi i scratchpad) og endringene lagt inn på nytt for hånd. Commiten inneholder bare de faktiske endringene.
 
+- Commiten og loggen er pushet til `main`.
+- Setningen «Two rounds are usually what you need» blir stående etter at Justas bekreftet den («keep it»).
+
 ### Åpne punkter
-- Setningen «Two rounds are usually what you need» under «How many rounds» er en påstand i teksten. Verken PRD-en eller appen sier hvor mange runder som trengs; PRD-en sier bare at runde 2 bruker lokasjoner runde 1 frigjorde. Bekreft den eller fjern den fra `ROUNDS_TEXT` i `copy.ts`.
 - Webkit feilet én gang i `plan-overview.spec.ts:530`: klikket på «All saved plans» i plate-menyen navigerte ikke, men testen gikk grønt ved ny kjøring. Følg med om den blir flaky.
