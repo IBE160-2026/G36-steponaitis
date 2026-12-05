@@ -1476,6 +1476,22 @@ export function labelsCountLine(count: number): string {
   return plural(count, "label", "labels");
 }
 
+/** What the Labels page's search found: a part number or a location code, exactly as the server gave it. */
+export type LabelTarget = { kind: "part" | "location"; value: string };
+
+/** "Part 70455: 2 labels in aisle A." (on screen, never printed). */
+export function labelsFoundLine(target: LabelTarget, count: number, aisle: string): string {
+  const what = target.kind === "part" ? "Part" : "Location";
+  return `${what} ${target.value}: ${plural(count, "label", "labels")} in aisle ${aisle}.`;
+}
+
+/** Why a search result has no label: an unstocked part, or a location that holds no part. */
+export function noLabelLine(target: LabelTarget): string {
+  return target.kind === "part"
+    ? `Part ${target.value} has no label: it is not stocked in any location.`
+    : `Location ${target.value} has no label: no part is stocked there.`;
+}
+
 // Settings (FR-18, decided 2026-12-03): the class limits and the pick-group minimum are changed on
 // the plan's Settings page while the plan has no run and no move; the period is not. The two order
 // sentences are the server's (`validation_failed`), word for word, so the page and the server say

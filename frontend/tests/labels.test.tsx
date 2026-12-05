@@ -14,13 +14,21 @@ import {
   LABELS_LOAD_FAILED,
   LABELS_PRINT_BUSY,
   labelsCountLine,
+  labelsFoundLine,
   labelsHeading,
   NO_LABELS_TO_PRINT,
+  noLabelLine,
 } from "@/lib/copy";
 import { createPrintFlow } from "@/lib/print";
 import { parseLabelType, planLabelsHref } from "@/lib/view-state/urls";
 import { LABEL_TYPE_CHOICES, LabelTypeMenu } from "@/modules/labels/label-type-menu";
-import { chooseAisle, labelCodePt, LabelsLoadFailed, LabelsView } from "@/modules/labels/labels-page";
+import {
+  aisleWithLabelOf,
+  chooseAisle,
+  labelCodePt,
+  LabelsLoadFailed,
+  LabelsView,
+} from "@/modules/labels/labels-page";
 
 // Story 14.1: the location labels print view (FR-48, NFR-9). A label is one (location, part): the
 // location code in large text and, on the same line, a QR code of the part number (decided
@@ -417,5 +425,55 @@ describe("fr48 location labels", () => {
     expect(markup).toContain('role="alert"');
     expect(markup).toContain("This import no longer exists.");
     expect(markup).not.toContain("data-paper");
+  });
+});
+
+// The Labels page's search field (FR-15 as on Parts): a chosen part or location shows the first
+// server aisle with a label of it, outlines those labels and says how many; no label says why.
+describe("fr15 fr48 labels search", () => {
+  function found(markup: string): string[] {
+    return [...markup.matchAll(/data-label="([^"]*)" data-label-part="([^"]*)" data-label-found="true"/g)].map(
+      (match) => `${match[1]} ${match[2]}`,
+    );
+  }
+
+  it("fr15_fr48_search_field_sits_in_the_toolbar_which_never_prints", () => {
+    const markup = html({ search: <input data-test-search="" /> });
+    const toolbar = markup.slice(markup.indexOf("data-labels-toolbar"), markup.indexOf("data-paper"));
+    expect(toolbar).toContain("data-test-search");
+    expect(markup).toMatch(/data-labels-toolbar[^>]*print:hidden/);
+  });
+
+  it("fr15_fr48_a_found_location_outlines_its_labels_and_says_how_many", () => {
+    const markup = html({ found: { target: { kind: "location", value: "A-01-01-10" } } });
+    expect(found(markup)).toEqual(["A-01-01-10 P1", "A-01-01-10 P2"]);
+    expect(markup).toMatch(/data-labels-found[^>]*>Location A-01-01-10: 2 labels in aisle A\.</);
+    // The outline is screen only.
+    expect(markup).toMatch(/data-label-found="true" class="[^"]*print:outline-none/);
+  });
+
+  it("fr15_fr48_a_found_part_matches_its_number_exactly", () => {
+    // "B-01-01-01" is a part number in aisle A and a location code in aisle B (AD-3: never parsed).
+    const markup = html({ found: { target: { kind: "part", value: "B-01-01-01" } }, type: "part" });
+    expect(found(markup)).toEqual(["A-01-01-02 B-01-01-01"]);
+    expect(labelsFoundLine({ kind: "part", value: "B-01-01-01" }, 1, "A")).toBe("Part B-01-01-01: 1 label in aisle A.");
+    expect(aisleWithLabelOf(LABELS.aisles, { kind: "location", value: "B-01-01-01" })?.aisle).toBe("B");
+    expect(aisleWithLabelOf(LABELS.aisles, { kind: "part", value: "Q2" })?.aisle).toBe("B");
+  });
+
+  it("fr15_fr48_a_result_without_a_label_says_why", () => {
+    const part = { kind: "part", value: "NOPE" } as const;
+    const location = { kind: "location", value: "A-99" } as const;
+    expect(aisleWithLabelOf(LABELS.aisles, part)).toBeUndefined();
+    expect(html({ found: { target: part } })).toContain(`>${noLabelLine(part)}<`);
+    expect(noLabelLine(part)).toBe("Part NOPE has no label: it is not stocked in any location.");
+    expect(noLabelLine(location)).toBe("Location A-99 has no label: no part is stocked there.");
+    expect(found(html({ found: { target: part } }))).toEqual([]);
+  });
+
+  it("fr15_fr48_a_label_in_another_aisle_is_not_called_missing", () => {
+    // While the page moves to aisle B, aisle A says nothing rather than "no label".
+    const markup = html({ found: { target: { kind: "part", value: "Q1" } } });
+    expect(markup).toMatch(/data-labels-found[^>]*><\/p>/);
   });
 });

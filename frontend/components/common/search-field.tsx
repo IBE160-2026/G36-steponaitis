@@ -3,7 +3,8 @@
 // SearchField (FR-15, UX-DR8, UX-DR11): one field that finds parts and locations through
 // GET /api/plans/{id}/search?q=. The server matches and orders the results (AD-3, AD-14); this
 // field never filters them. Parts and locations are listed apart; a part opens the part panel, a
-// location opens the Locations table at its aisle with the row focused. `Ctrl+/` (`⌘/`) focuses the
+// location opens the Locations table at its aisle with the row focused, unless the page passes
+// `onChooseLocation` (the Labels page shows the location's label instead). `Ctrl+/` (`⌘/`) focuses the
 // field from anywhere on the page; a plain `/` never does. `Esc` clears the field, then blurs it.
 // Typing is debounced (SEARCH_DEBOUNCE_MS), so a burst of keystrokes sends one request. A late
 // response to an older query cannot replace a newer one: each query is its own React Query entry
@@ -17,7 +18,7 @@ import { Icon } from "@/components/common/icons";
 import { Input } from "@/components/common/input";
 import { locationChipHref } from "@/components/common/location-chip";
 import { PlanLoadError, showsLoadError } from "@/components/common/plan-status";
-import { type SearchView, usePlanSearch } from "@/lib/api/plans";
+import { type LocationRef, type SearchView, usePlanSearch } from "@/lib/api/plans";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -106,17 +107,29 @@ function ResultGroup({
 
 const RESULT_ROW = "flex w-full items-baseline gap-2 rounded-sm px-2 py-1 text-left hover:bg-ground";
 
+function LocationResult({ location }: { location: LocationRef }) {
+  return (
+    <>
+      <span className="type-code-table text-ink">{location.code}</span>
+      <span className="type-meta text-ink-secondary">Aisle {location.aisle}</span>
+    </>
+  );
+}
+
 /** The grouped results of one search (no data fetching). */
 export function SearchResults({
   planId,
   view,
   onOpenPart,
   onChoose,
+  onChooseLocation,
 }: {
   planId: string;
   view: SearchView;
   onOpenPart: (part: string) => void;
   onChoose?: () => void;
+  /** Replaces the link to the Locations table: a location result becomes a button calling this. */
+  onChooseLocation?: (location: LocationRef) => void;
 }) {
   if (view.part_count === 0 && view.location_count === 0) {
     return (
@@ -141,15 +154,25 @@ export function SearchResults({
       <ResultGroup title="Locations" shown={view.locations.length} count={view.location_count} empty="No locations">
         {view.locations.map(({ location }) => (
           <li key={location.code}>
-            <Link
-              href={locationChipHref(planId, location)}
-              data-search-location={location.code}
-              onClick={onChoose}
-              className={RESULT_ROW}
-            >
-              <span className="type-code-table text-ink">{location.code}</span>
-              <span className="type-meta text-ink-secondary">Aisle {location.aisle}</span>
-            </Link>
+            {onChooseLocation ? (
+              <button
+                type="button"
+                data-search-location={location.code}
+                onClick={() => onChooseLocation(location)}
+                className={RESULT_ROW}
+              >
+                <LocationResult location={location} />
+              </button>
+            ) : (
+              <Link
+                href={locationChipHref(planId, location)}
+                data-search-location={location.code}
+                onClick={onChoose}
+                className={RESULT_ROW}
+              >
+                <LocationResult location={location} />
+              </Link>
+            )}
           </li>
         ))}
       </ResultGroup>
@@ -160,11 +183,14 @@ export function SearchResults({
 export function SearchField({
   planId,
   onOpenPart,
+  onChooseLocation,
   className,
 }: {
   planId: string;
   /** Opens the part panel; the search input is the opener focus returns to. */
   onOpenPart: (part: string, opener: HTMLElement | null) => void;
+  /** Instead of linking to the Locations table, a location result calls this. */
+  onChooseLocation?: (location: LocationRef) => void;
   className?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -231,6 +257,13 @@ export function SearchField({
                 onOpenPart(part, input.current);
               }}
               onChoose={() => setOpen(false)}
+              onChooseLocation={
+                onChooseLocation &&
+                ((location) => {
+                  setOpen(false);
+                  onChooseLocation(location);
+                })
+              }
             />
           ) : showsLoadError(search.error) ? (
             <PlanLoadError message={search.error.message} />

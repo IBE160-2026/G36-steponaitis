@@ -17,12 +17,17 @@
 // (its error shows above the stale paper, and nothing prints) and on an aisle without labels. In print media only the paper prints: the toolbar and the error are `print:hidden`, the
 // paper drops its gutter and shadow, and each row of 3 labels avoids a page break; `@page` is in
 // globals.css.
+// The toolbar's search field (FR-15, as on Parts) finds a part or a location: a result shows the
+// first aisle, in server order, that has a label of it, outlines those labels and scrolls to the
+// first. Labels are matched by exact part number or location code, never parsed (AD-3). A part
+// that is not stocked, or a location that holds no part, has no label, and the page says so.
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/common/button";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
+import { SearchField } from "@/components/common/search-field";
 import { type AisleLabels, type Label, type LabelsView as LabelsData, usePlanLabels } from "@/lib/api/plans";
 import {
   LABELS_AFTER_MOVES,
@@ -31,11 +36,15 @@ import {
   LABELS_LOAD_FAILED,
   LABELS_PRINT_BUSY,
   labelsCountLine,
+  labelsFoundLine,
   labelsHeading,
+  type LabelTarget,
   NO_LABELS_TO_PRINT,
+  noLabelLine,
   PRINT_LABEL,
 } from "@/lib/copy";
 import { usePrintAfterRender } from "@/lib/print";
+import { cn } from "@/lib/utils";
 import { type LabelType, parseLabelType, parseLocationParams, planLabelsHref } from "@/lib/view-state/urls";
 import { LabelTypeMenu } from "@/modules/labels/label-type-menu";
 import { QrCode } from "@/modules/labels/qr-code";
@@ -71,6 +80,19 @@ export function chooseAisle(aisles: readonly AisleLabels[], requested: string | 
   return aisles.find((aisle) => aisle.aisle === requested) ?? aisles[0];
 }
 
+/** True when `label` is a label of the searched part or location (exact match, AD-3). */
+export function isLabelOf(label: Label, target: LabelTarget): boolean {
+  return target.kind === "part" ? label.part === target.value : label.location.code === target.value;
+}
+
+/** The first aisle, in server order, with a label of `target`; undefined when it has no label. */
+export function aisleWithLabelOf(aisles: readonly AisleLabels[], target: LabelTarget): AisleLabels | undefined {
+  return aisles.find((aisle) => aisle.labels.some((label) => isLabelOf(label, target)));
+}
+
+/** A search result chosen on the Labels page; a new object each time, so choosing again scrolls again. */
+export type FoundLabel = { target: LabelTarget };
+
 /** A label's React key: a (location, part) pair is one label. */
 function labelKey(label: Label): string {
   return JSON.stringify([label.location.code, label.part]);
@@ -85,6 +107,9 @@ function rows<T>(items: readonly T[]): T[][] {
   return result;
 }
 
+/** A found label on screen: outlined and tinted; neither prints. */
+const FOUND = "bg-selected-tint outline-3 outline-offset-2 outline-accent print:bg-transparent print:outline-none";
+
 /**
  * A location label: one line with the 20pt code, then the 22mm QR code (decided 2026-12-02). 26mm
  * is the QR code with 2mm above and below. The part number is not printed as text: only the QR
@@ -93,13 +118,14 @@ function rows<T>(items: readonly T[]): T[][] {
  * one too wide even then ends with an ellipsis instead of running under the QR code, in a line box
  * tall enough for `truncate` not to cut descenders.
  */
-function LocationLabel({ label }: { label: Label }) {
+function LocationLabel({ label, found }: { label: Label; found: boolean }) {
   const pt = labelCodePt(label.location.code);
   return (
     <div
       data-label={label.location.code}
       data-label-part={label.part}
-      className="flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]"
+      data-label-found={found || undefined}
+      className={cn("flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]", found && FOUND)}
     >
       <span
         data-label-code
@@ -119,12 +145,16 @@ function LocationLabel({ label }: { label: Label }) {
  * code of the part number at the bottom. 42mm holds the three with 1.5mm above and below. A part
  * without a description gets no description line. The location is not printed.
  */
-function PartLabel({ label }: { label: Label }) {
+function PartLabel({ label, found }: { label: Label; found: boolean }) {
   return (
     <div
       data-label={label.location.code}
       data-label-part={label.part}
-      className="flex h-[42mm] flex-col items-center overflow-hidden border border-print-ink px-[2mm] py-[1.5mm] text-center"
+      data-label-found={found || undefined}
+      className={cn(
+        "flex h-[42mm] flex-col items-center overflow-hidden border border-print-ink px-[2mm] py-[1.5mm] text-center",
+        found && FOUND,
+      )}
     >
       {label.description ? (
         <span data-label-description className="line-clamp-2 w-full shrink-0 font-code text-[13pt] leading-[1.15] font-bold">
@@ -142,6 +172,16 @@ function PartLabel({ label }: { label: Label }) {
   );
 }
 
+/** Scrolls the first found label into view once it is on the paper, and again for each new choice. */
+function ScrollToFound({ found, aisle }: { found: FoundLabel; aisle: string }) {
+  useEffect(() => {
+    document
+      .querySelector("[data-paper] [data-label-found]")
+      ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [found, aisle]);
+  return null;
+}
+
 export type LabelsViewProps = {
   labels: LabelsData;
   /** The aisle on the paper; one of `labels.aisles`. */
@@ -156,6 +196,10 @@ export type LabelsViewProps = {
   fetching?: boolean;
   /** The error of the latest fetch (a failed refetch of labels still shown): shown above the paper. */
   error?: Error | null;
+  /** The toolbar's search field. */
+  search?: ReactNode;
+  /** The part or location last chosen in the search: its labels in this aisle are outlined. */
+  found?: FoundLabel | null;
 };
 
 /** The print view: toolbar (Print, Label type, aisle picker, heading, count), any fetch error, then the paper. */
@@ -168,8 +212,20 @@ export function LabelsView({
   onPrint,
   fetching = false,
   error = null,
+  search,
+  found = null,
 }: LabelsViewProps) {
   const failed = showsLoadError(error);
+  const target = found?.target;
+  const foundCount = target ? aisle.labels.filter((label) => isLabelOf(label, target)).length : 0;
+  const foundLine = !target
+    ? null
+    : foundCount > 0
+      ? labelsFoundLine(target, foundCount, aisle.aisle)
+      : aisleWithLabelOf(labels.aisles, target)
+        ? null // On its way to the aisle that has the label.
+        : noLabelLine(target);
+
   const disabledReason = fetching
     ? LABELS_PRINT_BUSY
     : failed
@@ -203,6 +259,7 @@ export function LabelsView({
               ))}
             </select>
           </div>
+          {search ? <div className="flex w-full justify-end sm:ml-auto sm:w-auto sm:min-w-[280px] sm:flex-1">{search}</div> : null}
         </div>
         <div className="flex flex-col gap-1">
           <h1 className="type-page-title">{labelsHeading(aisle.aisle, type)}</h1>
@@ -217,6 +274,10 @@ export function LabelsView({
           <p data-labels-note className="type-body text-ink-secondary">
             {LABELS_AFTER_MOVES}
           </p>
+          <p data-labels-found role="status" className="type-body text-ink empty:hidden">
+            {foundLine}
+          </p>
+          {found && foundCount > 0 ? <ScrollToFound found={found} aisle={aisle.aisle} /> : null}
         </div>
       </div>
       {failed ? (
@@ -231,13 +292,14 @@ export function LabelsView({
       >
         {rows(aisle.labels).map((row) => (
           <div key={labelKey(row[0])} data-label-row className="grid break-inside-avoid grid-cols-3 gap-[2mm]">
-            {row.map((label) =>
-              type === "part" ? (
-                <PartLabel key={labelKey(label)} label={label} />
+            {row.map((label) => {
+              const isFound = target !== undefined && isLabelOf(label, target);
+              return type === "part" ? (
+                <PartLabel key={labelKey(label)} label={label} found={isFound} />
               ) : (
-                <LocationLabel key={labelKey(label)} label={label} />
-              ),
-            )}
+                <LocationLabel key={labelKey(label)} label={label} found={isFound} />
+              );
+            })}
           </div>
         ))}
       </div>
@@ -260,6 +322,7 @@ export function LabelsPage({ planId }: { planId: string }) {
   const { aisle: requested } = parseLocationParams(searchParams);
   const type = parseLabelType(searchParams);
   const labels = usePlanLabels(planId);
+  const [found, setFound] = useState<FoundLabel | null>(null);
   const { busy, print } = usePrintAfterRender(labels.refetch, labels.data ? labels.dataUpdatedAt : 0, LABELS_LOAD_FAILED);
   const aisle = labels.data ? chooseAisle(labels.data.aisles, requested) : undefined;
   const replaceWith = aisle !== undefined && aisle.aisle !== requested ? aisle.aisle : undefined;
@@ -278,11 +341,28 @@ export function LabelsPage({ planId }: { planId: string }) {
   }
   // An import always has locations; an answer without aisles is a failed load, not an empty paper.
   if (aisle === undefined) return <LabelsLoadFailed error={new Error(LABELS_LOAD_FAILED)} />;
+  const aisles = labels.data.aisles;
+  function show(target: LabelTarget) {
+    setFound({ target });
+    const next = aisleWithLabelOf(aisles, target);
+    if (next && next.aisle !== aisle?.aisle) router.replace(planLabelsHref(planId, next.aisle, type), { scroll: false });
+  }
   return (
     <LabelsView
       labels={labels.data}
       aisle={aisle}
-      onAisleChange={(next) => router.replace(planLabelsHref(planId, next, type), { scroll: false })}
+      search={
+        <SearchField
+          planId={planId}
+          onOpenPart={(part) => show({ kind: "part", value: part })}
+          onChooseLocation={(location) => show({ kind: "location", value: location.code })}
+        />
+      }
+      found={found}
+      onAisleChange={(next) => {
+        setFound(null);
+        router.replace(planLabelsHref(planId, next, type), { scroll: false });
+      }}
       type={type}
       onTypeChange={(next) => router.replace(planLabelsHref(planId, aisle.aisle, next), { scroll: false })}
       onPrint={() => void print()}

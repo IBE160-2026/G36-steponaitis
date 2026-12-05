@@ -66,6 +66,22 @@ describe("fr15 search results", () => {
     expect(plain).not.toContain(" of ");
   });
 
+  it("fr15_a_page_can_take_location_results_instead_of_linking_to_locations", () => {
+    const view: SearchView = {
+      version: 1,
+      query: "a-01",
+      parts: [],
+      part_count: 0,
+      locations: [{ location: ref("A-01-01-02", "A") }],
+      location_count: 1,
+    };
+    const markup = renderToStaticMarkup(
+      <SearchResults planId="p1" view={view} onOpenPart={noop} onChooseLocation={noop} />,
+    );
+    expect(markup).toMatch(/<button type="button" data-search-location="A-01-01-02"/);
+    expect(markup).not.toContain("href=");
+  });
+
   it("fr15_capped_lists_show_shown_of_count", () => {
     expect(cappedLine(20, 1545)).toBe("20 of 1,545");
     expect(cappedLine(3, 3)).toBeNull();

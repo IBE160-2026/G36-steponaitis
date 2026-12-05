@@ -476,3 +476,49 @@ test("uj2 fr48 ad17 print does not print when the labels cannot be fetched again
   await expect(print).toHaveAttribute("aria-disabled", "true");
   expect(await recordedPrints(page)).toEqual([]);
 });
+
+test("uj2 fr15 fr48 the labels search finds a part or a location and shows its label", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Labels search ${randomUUID().slice(0, 8)}`)).id;
+  const labels = await labelsOf(request, planId);
+  const stocked = labels.aisles.filter((aisle) => aisle.labels.length > 0);
+  expect(stocked.length).toBeGreaterThan(1);
+  const [first, other] = [stocked[0], stocked[stocked.length - 1]];
+  // A part from the last stocked aisle, at the end of it so the page must scroll to it.
+  const wanted = other.labels[other.labels.length - 1];
+  const firstAisleOf = (part: string) => labels.aisles.find((aisle) => aisle.labels.some((l) => l.part === part));
+  const partAisle = firstAisleOf(wanted.part)!;
+
+  await page.goto(`/plans/${planId}/labels?aisle=${first.aisle}`);
+  const main = page.getByRole("main");
+  const field = main.getByRole("searchbox", { name: "Search parts and locations" });
+  await expect(main.locator("[data-label]").first()).toBeVisible();
+
+  // A part: the page moves to the first aisle with its label, outlines it and scrolls to it.
+  await field.fill(wanted.part);
+  const results = main.getByRole("region", { name: "Search results" });
+  await results.locator(`[data-search-part="${wanted.part}"]`).click();
+  await expect(results).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=${encodeURIComponent(partAisle.aisle)}$`));
+  const partCards = main.locator(`[data-label-found][data-label-part="${wanted.part}"]`);
+  await expect(partCards.first()).toBeInViewport();
+  const partCount = partAisle.labels.filter((label) => label.part === wanted.part).length;
+  await expect(main.locator("[data-label-found]")).toHaveCount(partCount);
+  await expect(main.getByRole("status").filter({ hasText: `Part ${wanted.part}:` })).toHaveText(
+    `Part ${wanted.part}: ${partCount} ${partCount === 1 ? "label" : "labels"} in aisle ${partAisle.aisle}.`,
+  );
+
+  // A location: the search stays on Labels (it does not open the Locations table).
+  const code = first.labels[0].location.code;
+  await field.fill(code);
+  await results.locator(`[data-search-location="${code}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=${encodeURIComponent(first.aisle)}$`));
+  const codeCount = first.labels.filter((label) => label.location.code === code).length;
+  await expect(main.locator(`[data-label-found][data-label="${code}"]`)).toHaveCount(codeCount);
+  await expect(main.locator("[data-label-found]").first()).toBeInViewport();
+
+  // Choosing another aisle clears the outline.
+  await main.getByLabel("Aisle", { exact: true }).selectOption(other.aisle);
+  await expect(main.locator("[data-label-found]")).toHaveCount(0);
+});
