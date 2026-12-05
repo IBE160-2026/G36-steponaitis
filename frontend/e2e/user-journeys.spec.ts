@@ -661,7 +661,7 @@ test.describe("user journeys from a logged-out browser", () => {
     await page.goto("/");
     await expect(main.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
     const panels = page
-      .locator("#how-it-works")
+      .locator("#one-part")
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { level: 3 }) });
     await expect(panels.getByRole("heading", { level: 3 })).toHaveText(PANELS);

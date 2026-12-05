@@ -30,7 +30,71 @@ export const REASON_CARD = {
   target: `→ ${DEMO_TO}, best location`,
 } as const;
 
+// How it works: what the app is and how to use it, then the three rules and how many rounds to run.
+// The section the header's How it works link jumps to; the four flow panels follow it.
+
+export const GUIDE_TITLE = "How it works";
+export const GUIDE_INTRO =
+  "Smart Warehouse Planner turns your warehouse exports into a plan of part moves. Each move shows the rule and the numbers behind it, and nothing changes until you apply it.";
+
+export type GuideStep = { label: string; text: string };
+
+export const GUIDE_STEPS: readonly GuideStep[] = [
+  {
+    label: "Upload",
+    text: "Start a new plan with your Locations, Inventory and Transactions files. Every part is sorted by its picks in the last 12 months: fast (24 or more), medium, slow or dead stock.",
+  },
+  {
+    label: "Tune",
+    text: "In Settings, adjust the class limits and the pick-group minimum before your first run. The change applies to this plan only.",
+  },
+  {
+    label: "Explore",
+    text: "Pick groups lists parts that are often picked on the same jobs and shows whether they share an aisle. In Categories, you give each aisle its categories, and keyword rules sort parts by their description. Category check then finds parts in the wrong aisle.",
+  },
+  {
+    label: "Decide",
+    text: "Mark your best locations and run recommendations. Apply each move or keep the part in place, and see the effect aisle by aisle in Before/after.",
+  },
+  {
+    label: "Print",
+    text: "Print the move list, with one walk per round and a tick box per line. Print location or part labels for each aisle, each with a QR code of the part number.",
+  },
+];
+
+export const RULES_TITLE = "The three rules";
+
+export type GuideRule = { number: 1 | 2 | 3; name: string; text: string };
+
+export const GUIDE_RULES: readonly [GuideRule, GuideRule, GuideRule] = [
+  {
+    number: 1,
+    name: "Fill the best locations",
+    text: "Empty best locations are filled from column 1, the closest, outwards. Fast-moving parts go first, and medium-moving parts fill what is left.",
+  },
+  {
+    number: 2,
+    name: "Clear the best locations",
+    text: "Slow-moving and dead-stock parts are moved out of best locations, to make room for parts that are picked more.",
+  },
+  {
+    number: 3,
+    name: "Keep pick groups together",
+    text: "A part is moved into the aisle of a partner it is often picked with, so one walk collects both.",
+  },
+];
+
+export const RULES_NOTE = "Parts only move into empty locations. You can always keep a part in place or move it yourself.";
+
+export const ROUNDS_TITLE = "How many rounds";
+export const ROUNDS_TEXT: readonly string[] = [
+  "Each run of the rules is a new round, and each round is one walk on the move list.",
+  "Two rounds are usually what you need. Round 1 does most of the moves. Round 2 fills the best locations that round 1 cleared, and settles the pick groups that had to wait.",
+  "Keep running rounds until one finds nothing more to suggest. The app tells you when that happens.",
+];
+
 export const FLOW_TITLE = "One part, start to finish";
+export const FLOW_ID = "one-part";
 
 export type FlowPanel = { title: string; subtitle: string };
 

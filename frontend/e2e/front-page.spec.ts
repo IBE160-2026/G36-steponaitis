@@ -42,7 +42,17 @@ test.describe("uj5 the demo front page", () => {
     await expect(main.getByRole("img", { name: /A shelf wall in aisle G, section 14/ })).toBeVisible();
     await expect(main.getByText("RULE 1 · MOVE 1")).toBeVisible();
 
-    const flow = page.locator("#how-it-works");
+    // How it works: the five steps, the three rules and how many rounds, with no control in it.
+    const guide = page.locator("#how-it-works");
+    await expect(guide.getByRole("heading", { level: 2, name: "How it works" })).toBeVisible();
+    await expect(guide.getByRole("heading", { level: 3 })).toHaveText(["The three rules", "How many rounds"]);
+    await expect(guide.locator("[data-guide-step]")).toHaveCount(5);
+    await expect(guide.locator("[data-guide-rule]")).toHaveCount(3);
+    await expect(guide.getByText("Two rounds are usually what you need.", { exact: false })).toBeVisible();
+    await expect(guide.getByRole("button")).toHaveCount(0);
+    await expect(guide.getByRole("link")).toHaveCount(0);
+
+    const flow = page.locator("#one-part");
     await expect(flow.getByRole("heading", { level: 2, name: "One part, start to finish" })).toBeVisible();
     const items = flow.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) });
     await expect(items).toHaveCount(4);
@@ -54,10 +64,10 @@ test.describe("uj5 the demo front page", () => {
     await expect(flow.getByRole("link")).toHaveCount(0);
 
     await page.setViewportSize({ width: 1280, height: 500 });
-    await expect(flow.getByRole("heading", { level: 2 })).not.toBeInViewport();
+    await expect(guide.getByRole("heading", { level: 2 })).not.toBeInViewport();
     await banner.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/#how-it-works$/);
-    await expect(flow.getByRole("heading", { level: 2 })).toBeInViewport();
+    await expect(guide.getByRole("heading", { level: 2 })).toBeInViewport();
 
     // Nothing scrolls sideways at 320px wide.
     await page.setViewportSize({ width: 320, height: 800 });

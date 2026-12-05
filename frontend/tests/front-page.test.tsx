@@ -7,7 +7,17 @@ import { AppShell } from "@/components/common/app-shell";
 import { CommandsProvider } from "@/lib/commands";
 import type { Session } from "@/lib/api/session";
 import { FRONT_PAGE_HREF, isFrontPagePath, LOGIN_HREF, SAVED_PLANS_HREF, SIGNUP_HREF } from "@/lib/view-state/urls";
-import { CLASS_CODES, FLOW_PANELS } from "@/modules/front-page/copy";
+import {
+  CLASS_CODES,
+  FLOW_PANELS,
+  GUIDE_INTRO,
+  GUIDE_RULES,
+  GUIDE_STEPS,
+  ROUNDS_TEXT,
+  ROUNDS_TITLE,
+  RULES_NOTE,
+  RULES_TITLE,
+} from "@/modules/front-page/copy";
 import { FrontPage } from "@/modules/front-page/front-page";
 import { homeDecision, HomePage } from "@/modules/front-page/home-page";
 
@@ -134,8 +144,39 @@ describe("nfr5 the demo front page", () => {
     }
   });
 
+  it("nfr5_how_it_works_explains_the_steps_the_three_rules_and_the_rounds_above_the_panels", () => {
+    const start = markup.indexOf('id="how-it-works"');
+    const end = markup.indexOf('id="one-part"');
+    expect(start).toBeGreaterThan(markup.indexOf("front-page-headline"));
+    expect(end).toBeGreaterThan(start);
+    const guide = markup.slice(start, end);
+    expect(guide).toContain('tabindex="-1"');
+    expect(guide).toMatch(/<h2[^>]*>How it works<\/h2>/);
+    expect([...guide.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((match) => match[1])).toEqual([
+      RULES_TITLE,
+      ROUNDS_TITLE,
+    ]);
+    const words = text(guide);
+    expect(words).toContain(GUIDE_INTRO);
+    expect(GUIDE_STEPS.map((step) => step.label)).toEqual(["Upload", "Tune", "Explore", "Decide", "Print"]);
+    for (const [index, step] of GUIDE_STEPS.entries()) {
+      expect(guide).toContain(`data-guide-step="${index + 1}"`);
+      expect(words).toContain(step.label);
+      expect(words).toContain(step.text);
+    }
+    for (const rule of GUIDE_RULES) {
+      expect(guide).toContain(`data-guide-rule="${rule.number}"`);
+      expect(words).toContain(rule.name);
+      expect(words).toContain(rule.text);
+    }
+    expect(words).toContain(RULES_NOTE);
+    for (const paragraph of ROUNDS_TEXT) expect(words).toContain(paragraph);
+    // A static picture: nothing in it is a control.
+    expect(guide).not.toMatch(/<(button|a|input|select)\b/);
+  });
+
   it("nfr5_four_numbered_panels_in_order_with_static_illustrations", () => {
-    const flow = markup.slice(markup.indexOf('id="how-it-works"'));
+    const flow = markup.slice(markup.indexOf('id="one-part"'));
     expect(flow).toMatch(/<h2[^>]*>One part, start to finish<\/h2>/);
     expect(flow).toContain("<ol");
     const titles = [...flow.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((match) => match[1]);

@@ -1,7 +1,8 @@
 // The demo front page (Story 9.6, FR-50, NFR-5, UX-DR54): what a visitor without a session sees on
 // the public deployment. Its own graphite header (logo, name, How it works, an outlined Log in),
 // the hero with Log in, Create account and the Demo version slot beside the bin wall and its
-// reason card, then "One part, start to finish": four panels hung from a graphite rail. Everything
+// reason card, then How it works (how-it-works.tsx: the steps, the three rules and how many rounds,
+// where the header link lands), then "One part, start to finish": four panels hung from a graphite rail. Everything
 // below the actions is a static picture; nothing in the panels is a control. The page owns its
 // skip link, header and `<main>`, because the app shell renders bare on `/`. Demo version comes in
 // as a slot (app/page.tsx), so this module never imports modules/auth.
@@ -17,6 +18,7 @@ import { Bin } from "@/components/common/wall";
 import { LOGIN_HREF, SIGNUP_HREF } from "@/lib/view-state/urls";
 
 import { BIN_HEIGHT, BIN_WIDTH, BinWall } from "./bin-wall";
+import { HowItWorks } from "./how-it-works";
 import {
   BEST_TAG,
   CLASSIFIED_CAPTION,
@@ -31,6 +33,7 @@ import {
   DEMO_TO,
   EXPORT_HEADERS,
   EXPORT_ROWS,
+  FLOW_ID,
   FLOW_PANELS,
   FLOW_TITLE,
   HEADLINE,
@@ -236,12 +239,11 @@ const PANEL_BODIES: readonly ReactNode[] = [
   <PrintedMoveList key="move-list" />,
 ];
 
-function HowItWorks() {
+function FlowPanels() {
   return (
     <section
-      id={HOW_IT_WORKS_ID}
+      id={FLOW_ID}
       aria-labelledby="front-page-flow-title"
-      tabIndex={-1}
       className="mx-auto flex w-full max-w-[1392px] flex-col gap-6 px-page-gutter pt-6 pb-16"
     >
       <h2 id="front-page-flow-title" className="type-section-title text-ink">
@@ -288,6 +290,7 @@ export function FrontPage({ demoAction }: { demoAction?: ReactNode }) {
       <main id="content" tabIndex={-1}>
         <Hero demoAction={demoAction} />
         <HowItWorks />
+        <FlowPanels />
       </main>
     </>
   );
