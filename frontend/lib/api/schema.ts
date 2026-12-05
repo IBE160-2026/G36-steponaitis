@@ -774,8 +774,8 @@ export interface components {
         };
         /**
          * Average
-         * @description An average rounded to one decimal (half up) on each side; None when there is nothing
-         *     to take the average of.
+         * @description An average rounded to one decimal (half up) on each side, sent with that one decimal
+         *     ("4.0"); None when there is nothing to take the average of.
          */
         Average: {
             /** After */
