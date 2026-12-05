@@ -176,11 +176,15 @@ test.describe("uj1 category moves", () => {
     // Apply one with the keyboard: the move is saved, the row says Applied, the focus goes to Cancel.
     await rowButton(page, "Apply", one.part).focus();
     await page.keyboard.press("Enter");
+    const moved = `Moved ${one.part} ${one.from_location.code} → ${one.to_location.code} (Manual, round 0)`;
+    const toast = toasts(page).getByText(moved, { exact: true });
+    await expect(toast).toBeVisible();
+    // The pointer rests on the toast, which keeps it (UX-DR14) for the Undo below: the checks in
+    // between took over its 10 s in a busy Firefox, and the toast closed first.
+    await toast.hover();
     await expectStatus(page, one.part, "applied");
     await expect(row).toContainText("Applied");
     await expect(rowButton(page, "Cancel", one.part)).toBeFocused();
-    const moved = `Moved ${one.part} ${one.from_location.code} → ${one.to_location.code} (Manual, round 0)`;
-    await expect(toasts(page).getByText(moved, { exact: true })).toBeVisible();
     expect((await partDetail(request, planId, one.part)).current_location?.code).toBe(one.to_location.code);
     await expect(countLine(page)).toContainText("· 1 applied · 0 skipped ·");
 
