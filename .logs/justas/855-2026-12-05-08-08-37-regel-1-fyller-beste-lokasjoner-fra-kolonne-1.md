@@ -62,7 +62,7 @@ Verifisert på den endelige koden:
 - Before/after-tabellen har ingen måling av det regel 1 nå gjør (tomme beste lokasjoner, hvor nær kolonne 1 fast movers står), og «pick groups together» blir lavere enn med den gamle regelen; avgjør om tabellen skal få en slik måling.
 - Apply all på en import i største størrelse (25 000 lokasjoner) tar 7,5 s (18 s før denne endringen), langt over 1 s i NFR-8; ført i `deferred-work.md`.
 
-## 2026-12-05 kl. 10:40 — Justas
+## 2026-12-05 kl. 10:00 — Justas
 
 ### Oppgave
 Justas skrev «all works fine» om den nye regel 1 og ba om å rette de fire siste åpne punktene: kolonnetall i grunnen «closer to column 1», merking i «Other location» av lokasjoner en annen anbefaling går til, en måling av regel 1 i Before/after, og Apply all på en import i største størrelse.
@@ -93,6 +93,8 @@ Verifisert på den endelige koden:
 - Den nye testen som holder den stegvise foldingen lik en ny replay, feiler på to bevisst innførte feil.
 
 De fire åpne punktene fra forrige økt er løst, og punktet om at Justas skulle se resultatet i appen er bekreftet (se `issues.md`).
+
+Etter push feilet CI-kjøring 47501957044 i frontend-jobben: kommentaren til `Average` i den genererte `frontend/lib/api/schema.ts` var ikke generert på nytt etter at jeg endret docstringen. Bare kommentaren var forskjellig. Rettet i `70ff1b6`; de andre tre jobbene (også Postgres 17 og e2e) var grønne.
 
 ### Åpne punkter
 - Testene mot Postgres er ikke kjørt for `2650123` (lokalt kjøres SQLite); se etter at CI blir grønn etter push.
