@@ -13,6 +13,7 @@ Justas bekreftet at en person utenfor gruppen har lest README, fulgt den fra en 
 ### Resultat
 - `README.md`: linjen «Still to do before submission (SM-2) …» er byttet ut med «SM-2 done (2026-12-05): someone outside the group followed this README from a clean checkout and ran the demo flow without errors.» Commit `95fddce`.
 - `issues.md`: punktet fra [12-5-milestone-2-gate](896-2026-11-23-22-05-20-12-5-milestone-2-gate.md) om at noen andre må kjøre README-flyten (SM-2) er lukket.
+- Pushet til `origin/main` (`4551bf7..94b0d7d`) på brukerens beskjed.
 - Ingen story står i `review` i `sprint-status.yaml`, så ingen story-status endret seg.
 
 ### Åpne punkter
