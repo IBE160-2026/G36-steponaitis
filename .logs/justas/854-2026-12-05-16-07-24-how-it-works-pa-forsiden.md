@@ -58,3 +58,24 @@ Løse det siste åpne punktet: webkit-feilen i `plan-overview.spec.ts:530`, der 
 
 ### Åpne punkter
 Ingen.
+
+## 2026-12-05 kl. 19:03 — Justas
+
+### Oppgave
+Flytte How it works på forsiden ut i et eget vindu: knappen øverst på siden skal åpne informasjonen i et popup-vindu i stedet for å vise den som en seksjon lenger ned. I tillegg fjerne den ene av de to Log in-knappene, den øverst til høyre i headeren.
+
+### Plan
+- La How it works-lenken i headeren bli en knapp (Radix `Dialog.Trigger`) som åpner guiden i en modal dialog over siden, slik som de andre dialogene i appen (`manual-move-dialog.tsx`).
+- Fjerne How it works-seksjonen fra siden og den konturerte Log in-lenken i headeren; Log in finnes da bare i heroen.
+- Oppdatere enhetstester, e2e og UX-dokumentene (DESIGN.md, EXPERIENCE.md).
+
+### Resultat
+- `frontend/modules/front-page/how-it-works.tsx`: nå en klientkomponent med `HowItWorksGuide` (stegene, de tre reglene, antall runder) og `HowItWorksDialog` (knappen og dialogen). Tittel og Close står fast mens guiden scroller; Escape, Close eller klikk utenfor lukker, og fokus går tilbake til knappen. Scrollområdet tar fokus, så det kan scrolles med tastaturet.
+- `front-page.tsx`: headeren har bare logo, navn og How it works-knappen; seksjonen er borte fra `<main>`. `copy.ts`: `HOW_IT_WORKS_ID` fjernet, `CLOSE_GUIDE` lagt til.
+- Tester: `frontend/tests/front-page.test.tsx` (header uten lenker, guiden ikke på siden før dialogen åpnes, guidens innhold) og ny e2e `nfr5 uj5 How it works opens the guide in a dialog over the front page` i `frontend/e2e/front-page.spec.ts` (åpne, innhold, passer i vinduet ved 1280×500 og scroller, Escape gir fokus tilbake, Close, ingen sideveis scroll ved 320 px).
+- Verifisert: lint, typecheck, `npm run test:web` (938 grønne), `npm run trace`, og uj5-e2e (front-page + user-journeys) grønn i chromium, firefox, msedge og webkit (20/20). Skjermbilder av dialogen ved 1280 og 390 px sett over.
+- DESIGN.md og EXPERIENCE.md beskriver nå headeren med How it works-knapp som åpner dialog, og Log in bare i heroen (brukerbeslutning 2026-12-05).
+- Commit `8ad5b6a`.
+
+### Åpne punkter
+Ingen.
