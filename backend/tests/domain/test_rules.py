@@ -139,9 +139,10 @@ def test_fr27_each_location_once_and_never_virtual(data: ImportData, analysis: A
 
     moves, no_space = _rule_1(virtual, analysis, state)
 
+    # Column 1 of aisles C and D before column 2 of either (FR-24): the five fast-moving
+    # parts, most picks first. D-01-03-03 is left for rule 3 and the medium fill.
     targets = [move.to_location for move in moves]
-    assert targets == ["C-01-03-01", "C-01-03-02", "C-01-03-03", "D-01-03-01", "D-01-03-02"]
-    assert targets == location_code_order(targets)
+    assert targets == ["C-01-03-01", "D-01-03-01", "C-01-03-02", "D-01-03-02", "C-01-03-03"]
     assert len(set(targets)) == len(targets)
     assert "B-01-03-03" not in targets
     assert [move.part for move in moves] == ["5000", "1100", "1200", "10240", "2400"]
@@ -335,8 +336,15 @@ def test_fr25_no_space_under_rule_2(data: ImportData, analysis: Analysis) -> Non
 
     run = run_command(data, analysis, PlanState(best_marks=marks)).state.runs[-1]
 
+    # Every location is best: rule 2 has nowhere to go. Rule 1 moves the fast-moving parts
+    # in the highest columns closer to column 1 (FR-24): 5000 and 10240 from column 3,
+    # 1200 from column 2; then no empty location is in a lower column than 2400's.
     assert run_outcome(run) == (
-        [],
+        [
+            (1, "rule_1", "5000", "A-01-02-03", "B-01-04-01"),
+            (2, "rule_1", "10240", "B-01-01-03", "C-01-03-01"),
+            (3, "rule_1", "1200", "B-01-01-02", "D-01-03-01"),
+        ],
         [(part, "rule_2") for part in ["4400", "9000", "9300", "0100", "0500", "6600"]],
     )
 

@@ -460,7 +460,7 @@ describe("fr42 show on the Locations wall and recent moves (UX-DR57)", () => {
 
   it("fr42_detail_shows_crops_link_and_moves_for_a_recommendation_only", () => {
     const markup = page(
-      rec({ reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null } } }),
+      rec({ reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" } }),
     );
     expect(markup).toContain('data-test-crops="run:1"');
     expect(markup).toContain('href="/wall/run:1"');

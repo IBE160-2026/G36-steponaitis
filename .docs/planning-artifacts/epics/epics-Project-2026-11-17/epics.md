@@ -76,17 +76,17 @@ PRD glossary terms (§3) and IDs (FR-n, NFR-n, UJ-n, AD-n) are used verbatim. Wh
 **4.7 Recommendations**
 
 - FR-23 `[M1]`: The planner can run the recommendations at any time. Each run starts a new round (1, 2, …; round 1 again after a reset), replaces all unapplied recommendations and "no space" parts from earlier runs, and uses the planning copy's current locations and occupancy plus the current best-location and keep-in-place marks; classes and pick groups come from the import. Two runs on the same state give the same recommendations in the same order.
-- FR-24 `[M1]`: Rule 1 — a fast-moving part whose current location is not best gets a recommendation to an empty best location. Parts by most picks first, ties in part-number order; empty best locations offered in location-code order.
+- FR-24 `[M1]`: Rule 1 — the empty best locations are filled from column 1 (changed 2026-12-04). They are offered by column, lowest first over all aisles (column 1 of every aisle before column 2 of any), within a column by aisle, then level. First to fast-moving parts whose current location is not best, most picks first, ties in part-number order (one without a location left is "no space"); then to fast-moving parts in a best location, the one in the highest column first, each only into a lower column than its own. After rules 2 and 3 of the same run, medium-moving parts whose current location is not best take the best locations still empty, most picks first (a run goes rule 1 fast, rule 2, rule 3, rule 1 medium, numbered in that order). No move into an occupied location and no swap; a location a move frees is offered in a later run.
 - FR-25 `[M1]`: Rule 2 — a slow-moving or dead-stock part whose current location is best gets a recommendation to an empty non-best location. Parts by fewest picks first, then part-number order; locations in location-code order. A best location freed by rule 2 is offered to rule 1 only in a later round.
 - FR-26 `[M1]`: Rule 3 — when a pick group's parts are in different aisles, the part with fewer picks (on a tie, the later in part-number order) gets a recommendation to an empty location in its partner's aisle, in location-code order. Pick groups by most shared jobs, ties by lower then higher part number. A slow/dead part is never offered a best location (if every empty location there is best → "no space" under rule 3). No recommendation and no "no space" when: the mover sits in a best location; the mover is already in the aisle of another partner it shares at least as many jobs with (that partner's aisle after this run's earlier rule-3 moves, so a weaker group never pulls a part away from a stronger partner just moved to it, issue 115); the partner already has a recommendation this run; either part has no current location, or the mover is kept in place. The partner is never moved instead.
-- FR-27 `[M1]`: Rules apply in order 1, 2, 3. Only empty locations in the planning copy are suggested, never virtual ones. Parts with no current location or kept in place are skipped. At most one recommendation per part per run (a part that has one is skipped silently by later rules and its other pick groups); each empty location suggested to at most one part. When a rule applies but no empty location fits, the part is listed once as "no space" with that rule and later rules skip it. The answer-key dataset gets exactly its expected recommendations and "no space" parts in rounds 1 and 2.
+- FR-27 `[M1]`: Rules apply in order 1, 2, 3; rule 1's medium-moving parts come last in the run, after rule 3 (FR-24, changed 2026-12-04). Only empty locations in the planning copy are suggested, never virtual ones. Parts with no current location or kept in place are skipped. At most one recommendation per part per run (a part that has one is skipped silently by later rules and its other pick groups); each empty location suggested to at most one part. When a rule applies but no empty location fits, the part is listed once as "no space" with that rule and later rules skip it. The answer-key dataset gets exactly its expected recommendations and "no space" parts in rounds 1 and 2.
 - FR-28 `[M1]`: Each recommendation shows part, description, current location, suggested location, rule and the reason in numbers — rules 1/2: class, picks and threshold ("fast-moving: 31 picks in the period (24 or more)"); rule 3: partner, partner's aisle and shared jobs ("pick group with 2007060: 12 shared jobs (5 or more)"). "No space" parts show the rule and the same reason.
 - FR-29 `[M1]`: A recommendation becomes outdated, first cause shown, when: its part was moved by another move in the same round; its suggested location is no longer empty; a mark change means its rule no longer holds; (rule 3) the partner is no longer in the suggested location's aisle; or when a move made before the latest run is undone. Nothing else outdates it. An applied recommendation whose move was removed by a move-back (FR-34) shows as outdated with "moved back"; undoing the move-back shows it applied again. Outdated recommendations can't be applied and stay outdated until the next run, or until the move that made them outdated is undone (changed 2026-11-29).
 
 **4.8 Planning copy and moves**
 
 - FR-30 `[M1]`: The planner can apply one recommendation, creating a move with its rule and its run's round, or "Apply all" — every recommendation of the latest run that is neither applied nor outdated, skipping "no space" parts and parts kept in place.
-- FR-31 `[M2]`: The planner can apply a recommendation with another location that is empty now, was empty when the run was made, and fits the rule (best for rule 1; not best for rule 2; in the partner's aisle for rule 3, and not best for a slow/dead part). The move keeps the rule and round; the choice is not stored as an edit of the recommendation. Any other placement is a manual move.
+- FR-31 `[M2]`: The planner can apply a recommendation with another location that is empty now, was empty when the run was made, and fits the rule (best for rule 1, and in a lower column than its own for a part that sits in a best location; not best for rule 2; in the partner's aisle for rule 3, and not best for a slow/dead part). The move keeps the rule and round; the choice is not stored as an edit of the recommendation. Any other placement is a manual move.
 - FR-32 `[M2]`: The planner can mark a part "keep in place" from a recommendation or from the part, and remove it again. A kept part gets no recommendation and no "no space" in later runs, and Apply all skips it. Kept parts are listed with their count; a kept part can still be moved manually.
 - FR-33 `[M1]`: The planner can move a part from one of its locations to any location in the Locations file (empty or occupied). The move gets rule Manual and the current round (0 before the first run), moves all the part's stock at the from-location (never split), leaves its other locations unchanged; a virtual location or the from-location itself can't be the to-location; stock is added together if the to-location already holds the part. Since 2026-11-29 a manual move follows the drag's rules (FR-51): to an empty location it is made at once; to an occupied location the planner is always asked Swap or Put together (with Cancel), choosing the parts to move back when the location holds several.
 - FR-34 `[M2]`: When a part is moved again in the same round from the to-location of its earlier move, and that location held none of the part before, the two become one Manual move from the first from-location to the new to-location; moved back to its first from-location, the move is removed. Otherwise moves stay separate. (Architecture AD-5 implements this in `replay` from its first story.)
@@ -259,7 +259,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 **Recommendations**
 
 - UX-DR31 `[M1]`: Recommendations page as list (640px) + detail: header with round chip, run line ("Run 2026-11-11 09:42 by planner · 19 recommendations · 31 no space") and next-run line; Run recommendations (secondary; "Running…", disabled, list inert and dimmed, focus to first row afterwards); Apply all (n) with confirm popover; Undo last move (M2); "⋯" menu with Reset… (M2).
-- UX-DR32 `[M1]`: State tabs Open · Applied · Kept in place (M2) · Outdated · No space, each grouped under rule bands (rule tag, rule name, ordering note) in rule order; recommendations numbered 1, 2, 3… across the round from the server; first 5 rows per rule then "Show N more under rule X"; identical no-space lines collapse ("30 more like this").
+- UX-DR32 `[M1]`: State tabs Open · Applied · Kept in place (M2) · Outdated · No space, each grouped under rule bands (rule tag, rule name, ordering note) in rule order; recommendations numbered 1, 2, 3… across the round from the server (rule 1's band holds two blocks of numbers since 2026-12-04, because its medium-moving parts are numbered last in the run, FR-24); first 5 rows per rule then "Show N more under rule X"; identical no-space lines collapse ("30 more like this").
 - UX-DR33 `[M1]`: Recommendations list is a single-select `listbox` with `aria-controls` to the detail; rows show number, class swatch, part, from → to (BEST tag on a best target), picks; selected row tinted with ink outline and 5px accent bar; outdated row hatched, struck-through target, clock + "Outdated" + cause; applied row ink check + "Applied · move N, round R"; no-space row with NO SPACE chip and plain cause.
 - UX-DR34 `[M1]`: Recommendation detail panel: eyebrow "SELECTED · #1 · RULE 1", part, reason as plain sentences with numbers in bold (copy from `lib/copy`), move line from → to as codes with BEST (M1); M2 adds the From/To wall crops (`role="img"`, text name), "Show on the Locations wall" and "Moves in the planning copy" (last 3). Action bar: Apply (primary), Other location ▾ (M2), Keep in place (M2), Manual move…; outdated → Apply disabled with reason.
 - UX-DR35 `[M1]`: Empty and edge states: no best locations ("Rule 1 and rule 2 need best locations. Rule 3 runs without them.", run still enabled); no run yet (Round 0 copy); run failed (all-or-nothing copy, button refocused); no moves found; empty Kept/Outdated/No space tabs.
@@ -401,7 +401,7 @@ The planner moves parts by hand in the planning copy (the import never changes) 
 **Slice:** `domain/planning` (step log, `replay`, preview), `domain/before_after`, `modules/before-after` · common: ManualMoveDialog · **UX-DRs:** 26, 51
 
 ### Epic 5: Get explained recommendations and apply them `[M1]`
-The planner runs the recommendations in rounds (rule 1, then rule 2, then rule 3, with their limits and "no space"), reads the reason behind each in numbers, sees which recommendations are outdated and why, and applies them one at a time or all at once. It ends with the M1 gate: the answer-key tests and the README demo flow on `data/sample/`.
+The planner runs the recommendations in rounds (rule 1, then rule 2, then rule 3, with their limits and "no space"; since 2026-12-04 rule 1's medium-moving parts come last in a run, FR-24), reads the reason behind each in numbers, sees which recommendations are outdated and why, and applies them one at a time or all at once. It ends with the M1 gate: the answer-key tests and the README demo flow on `data/sample/`.
 **FRs covered:** FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30
 **Slice:** `domain/rules`, `domain/recommendations`, `modules/recommendations` · **UX-DRs:** 8 (Alt+A), 17, 31–35, 39
 
@@ -1202,12 +1202,12 @@ So that I can see, at a glance, what my moves change.
 
 ## Epic 5: Get explained recommendations and apply them
 
-The planner runs the recommendations in rounds: rule 1, then rule 2, then rule 3, each with its limits and "no space". Every recommendation comes with its reason in numbers, and the planner can see which recommendations are outdated and why. Recommendations can be applied one at a time or all at once. Rule 1 is built first, as the teacher advised. The epic ends with the milestone 1 gate.
+The planner runs the recommendations in rounds: rule 1, then rule 2, then rule 3, each with its limits and "no space" (since 2026-12-04 rule 1's medium-moving parts fill the best locations still empty as the last step of a run, FR-24). Every recommendation comes with its reason in numbers, and the planner can see which recommendations are outdated and why. Recommendations can be applied one at a time or all at once. Rule 1 is built first, as the teacher advised. The epic ends with the milestone 1 gate.
 
 ### Story 5.1: Run rule 1 and store the run
 
 As a planner,
-I want to run the recommendations and get rule 1's suggestions for fast-moving parts outside the best locations,
+I want to run the recommendations and get rule 1's suggestions for filling the empty best locations from column 1,
 So that I start with one simple rule I can check by hand.
 
 **Acceptance Criteria:**
@@ -1219,8 +1219,19 @@ So that I start with one simple rule I can check by hand.
 
 **Given** fast-moving parts whose current location is not best
 **When** rule 1 runs
-**Then** parts are taken by most picks first, ties in part-number text order, and each gets the first empty best location in location-code order that no earlier recommendation of this run took (FR-24, FR-27)
+**Then** parts are taken by most picks first, ties in part-number text order, and each gets the first empty best location that no earlier recommendation of this run took, the locations offered by column, lowest first over all aisles (column 1 of every aisle before column 2 of any), within a column by aisle, then level (FR-24, FR-27; changed 2026-12-04 from location-code order)
 **And** a part with no free empty best location is listed once as "no space" under rule 1.
+
+**Given** empty best locations left after those parts (FR-24, added 2026-12-04)
+**When** rule 1 goes on
+**Then** a fast-moving part that sits in a best location gets one only in a lower column than its own, the part in the highest column first (then most picks, then part number)
+**And** after rules 2 and 3 of the same run, medium-moving parts whose current location is not best take the best locations still empty, most picks first, so rule 3 keeps its moves into best locations; only medium-moving parts that are in no pick group fill, and a fast-moving part that shares its aisle with a pick-group partner is not moved closer (user decision 2026-12-05); the run's recommendations are numbered rule 1 fast, rule 2, rule 3, rule 1 medium (FR-27, AD-7)
+**And** neither is ever "no space", no part moves into an occupied location, no parts are swapped, a location a move frees is offered only in a later run, and a run on a state where rule 1 has no move left gives none
+**And** all of these are rule 1 recommendations; the reason names what such a move is for ("closer to column 1", "fills an empty best location"), derived in the view and never stored (AD-7).
+
+**Given** a location's column (FR-24, FR-42)
+**When** the rule and the wall read it
+**Then** both take it from the kernel `domain/columns.py` (AD-15), and a test holds the kernel column equal to the wall's column for every location of each layout source.
 
 **Given** the shared limits
 **When** any rule runs
@@ -1646,7 +1657,7 @@ So that I can follow the rule's idea when I know a better spot than the first on
 
 **Given** an open recommendation of the latest run
 **When** `domain.recommendations.other_locations(data, analysis, state, recommendation_id, replayed=None)` is called
-**Then** it returns, in location-code order, the locations that are empty in the planning copy now, were empty in `run_baseline` for that run, and fit the rule: best for rule 1; not best for rule 2; in the partner's aisle for rule 3 and not best for a slow-moving or dead-stock part; never a virtual location or the suggested location itself (FR-31, AD-5, AD-7)
+**Then** it returns, in location-code order, the locations that are empty in the planning copy now, were empty in `run_baseline` for that run, and fit the rule: best for rule 1 (and in a lower column than its own for a part that sits in a best location, FR-24); not best for rule 2; in the partner's aisle for rule 3 and not best for a slow-moving or dead-stock part; never a virtual location or the suggested location itself (FR-31, AD-5, AD-7)
 **And** it returns `[]` (it does not reject) when the recommendation cannot be applied (not in the latest run, applied, outdated or kept)
 **And** it is the only implementation of that set; tests `test_fr31_*` use small fixtures, including a location emptied by a manual move in the same round, which is not offered.
 

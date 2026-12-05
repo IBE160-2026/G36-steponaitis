@@ -108,6 +108,7 @@ def test_fr28_reasons_after_run_1(run_1: PlanState, data: ImportData, analysis: 
         "movement_class": "fast",
         "picks": analysis.parts["1100"].picks,
         "threshold": {"min_picks": 24, "max_picks": None},
+        "purpose": "into_best",
     }
     assert two.part == "4400"
     assert two.reason is not None and two.reason.model_dump() == {
@@ -115,6 +116,7 @@ def test_fr28_reasons_after_run_1(run_1: PlanState, data: ImportData, analysis: 
         "movement_class": "dead",
         "picks": 0,
         "threshold": {"min_picks": 0, "max_picks": 0},
+        "purpose": None,
     }
     assert (six.part, six.to_location) == ("8100", "C-01-03-01")
     assert six.reason is not None and six.reason.model_dump() == {

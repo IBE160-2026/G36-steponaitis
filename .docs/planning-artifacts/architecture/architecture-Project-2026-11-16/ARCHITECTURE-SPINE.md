@@ -7,7 +7,7 @@ paradigm: 'functional core, imperative shell (pure domain, thin service/API shel
 scope: 'The whole app for the core (milestones 1–2: FR-1–FR-40, FR-42, FR-50, FR-51) and the hooks stage 2 builds on'
 status: final
 created: '2026-11-16'
-updated: '2026-12-03'
+updated: '2026-12-04'
 binds: [FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-42, FR-50, FR-51, NFR-1, NFR-2, NFR-3, NFR-4, NFR-5, NFR-6, NFR-7, NFR-8, NFR-9, NFR-10, NFR-11, NFR-12]
 sources:
   - .docs/planning-artifacts/prds/prd-Project-2026-11-01/prd.md
@@ -57,7 +57,7 @@ flowchart LR
 - **Rule:**
   - `swp/domain` imports only the stdlib and pydantic. It does no database, file, network, clock or randomness work, and `uuid4`, `datetime.now` and `random` are banned there through ruff `banned-api`.
   - Time and the user come in as `CommandContext(now, user)`, and settings come from the plan's `analysis` (AD-4). New IDs are derived as `uuid5(command_id, "<kind>:<n>")`, so a retry reproduces the same state.
-  - The shared facts have one implementation, in `domain/planning.py`: `current_location`, `is_empty`/occupied, `stock_at`, `aisle_of`, `covering_marks` and `run_baseline` (AD-5). Every other module imports them and never re-derives them.
+  - The shared facts have one implementation, in `domain/planning.py`: `current_location`, `is_empty`/occupied, `stock_at`, `aisle_of`, `covering_marks` and `run_baseline` (AD-5). Every other module imports them and never re-derives them. The column of a location (FR-24, FR-42) is defined in the kernel module `domain/columns.py` (AD-15), which also chooses each aisle's layout source; `domain/layout.py` still lays out the wall's runs and cells itself, and a test holds its cell columns equal to the kernel's for every location; the planning copy carries it (`PlanningCopy.columns`), computed once per fold and only when first asked for.
   - The answer-key tests (`backend/tests/domain/`) call the domain directly with `data/answer-key/`.
 
 ### AD-2: Two deployables, one origin [ADOPTED]
@@ -140,12 +140,12 @@ flowchart LR
 - **Binds:** FR-23, FR-28–FR-32, FR-34, FR-35, FR-42
 - **Prevents:** "applied" having two owners; numbers that differ between the list and the wall; a stale apply hitting a new round's recommendation; two readings of "the rule no longer holds".
 - **Rule:**
-  - **Identity.** A recommendation has `id = "<run_id>:<n>"` and `number = n`, assigned at run time in AD-14 order (rule 1, then 2, then 3, each in its processing order) and never renumbered. "No space" entries are keyed by `(run_id, part)` and have no number. Every view shows the server's `number`. A command naming a recommendation outside the latest run is rejected with `command_rejected`.
+  - **Identity.** A recommendation has `id = "<run_id>:<n>"` and `number = n`, assigned at run time in AD-14 order (rule 1 for the fast-moving parts, then rule 2, then rule 3, then rule 1 for the medium-moving parts, each in its processing order; so rule 1's numbers are not one block, FR-24, decided 2026-12-04) and never renumbered. "No space" entries are keyed by `(run_id, part)` and have no number. Every view shows the server's `number`. A command naming a recommendation outside the latest run is rejected with `command_rejected`.
   - **Status.** Only `open` and `outdated(cause)` are stored. `applied` is derived from the step log: a recommendation is applied when a step references it, and its view shows that step's effective move. When the part is moved on in the same round, the step combines into one effective move (FR-34) and the recommendation stays applied, showing that move's current to-location (issue 121). If FR-34 has removed that move (the part was moved back), the view shows it as outdated with the derived cause `moved_back`. Undoing the move-back brings it back. "Kept in place" is derived from the keep marks when the view is built and is never a status.
   - **Revalidate.** An open recommendation *r* of run *k* becomes outdated by the **first** of these that is true. Outdated is sticky until the next run, or until the step that caused it is undone:
     1. `moved`: a step of *r*'s part with round *k* exists that doesn't reference *r*.
     2. `filled`: the suggested location is not empty. The cause records the location and the move number that filled it.
-    3. `marks`: a mark condition of the rule fails. Rule 1: the suggested location is best and the from-location is not. Rule 2: the from-location is best and the suggested location is not. Rule 3: the from-location is not best, and for a slow-moving or dead-stock part the suggested location is not best.
+    3. `marks`: a mark condition of the rule fails. Rule 1: the suggested location is best, and the from-location is not best or the move is a fast-moving part going to a lower column than the from-location's (`domain.planning.fits_rule_1_from`, the one test of rule 1's from-location side; decided 2026-12-04, FR-24). Rule 2: the from-location is best and the suggested location is not. Rule 3: the from-location is not best, and for a slow-moving or dead-stock part the suggested location is not best.
     4. `partner_aisle` (rule 3): the partner's current aisle is not the suggested location's aisle.
 
     Nothing else outdates a recommendation. A stored `moved`, `filled` or `partner_aisle` also records `step`: the move number of the log's last step when it was stored, which is the step that made it true, because every command is revalidated.
@@ -155,7 +155,8 @@ flowchart LR
   - **Runs.** A run deletes every earlier recommendation and "no space" entry that no step references, and keeps the earlier runs' metadata. Only the latest run's recommendations appear in the recommendation tabs. Open recommendations whose part is kept in place show under Kept in place, not under Open or No space, and cannot be applied.
   - **Apply all.** It folds over the latest run's open recommendations and carries no run id (AD-6). A kept part is skipped with cause `kept`; an Apply all with nothing to apply is a no-op with no events and no new version (decided 2026-11-26).
   - **Rule-3 loop limit.** FR-26's "already in the aisle of another partner it shares at least as many jobs with" reads that partner's aisle after this run's earlier rule-3 moves, not the pre-run aisle, so a weaker pick group never moves a part away from a stronger partner just moved to it (issue 115).
-  - `domain.recommendations.other_locations(data, analysis, state, recommendation_id, replayed=None)` is the only implementation of FR-31's allowed set. It returns `[]` when the recommendation cannot be applied. The "Other location" list and `apply_other_location` both use it.
+  - `domain.recommendations.other_locations(data, analysis, state, recommendation_id, replayed=None)` is the only implementation of FR-31's allowed set. It returns `[]` when the recommendation cannot be applied. The "Other location" list and `apply_other_location` both use it. For rule 1 it applies the same `fits_rule_1_from` test as `marks`: a part that sits in a best location is offered only best locations in a lower column than its own.
+  - **Purpose of a rule 1 move** (FR-24, FR-28, decided 2026-12-04). Moving a fast-moving part closer to column 1 and filling an empty best location with a medium-moving part (the last step of a run, after rule 3) are rule 1 recommendations: there is no new rule value and no change to the stored plan state. What a rule 1 move is for is derived when the view is built and never stored: `ClassReason.purpose` is `fills_empty_best` for a medium-moving part, `closer_to_column_1` for a fast-moving part whose from-location is best now, else `into_best`; it is null for rule 2. `frontend/lib/copy` words it after the picks (AD-11).
 
 ### AD-8: Import is read in the shell, validated in the domain, saved whole
 
@@ -261,7 +262,7 @@ flowchart LR
 - **Binds:** FR-13, FR-14, FR-20, FR-24–FR-27, FR-38, FR-42, Text order
 - **Prevents:** a list re-sorted differently from the rules; `localeCompare` and lexical number sorts.
 - **Rule:**
-  - **Rule-defined order.** Every rule-defined order (recommendations, "no space", pick groups, the move list, aisles, levels, wall cells, search results) comes from `domain/ordering.py`. Text order is Python `str` comparison by code point. Identifier columns whose values are all digits within an import (Level, Section, Position) sort numerically. The frontend shows these lists in server order.
+  - **Rule-defined order.** Every rule-defined order (recommendations, "no space", pick groups, the move list, aisles, levels, wall cells, search results) comes from `domain/ordering.py`. That includes rule 1's two orders (FR-24, decided 2026-12-04): the empty best locations by column, lowest first over all aisles, then aisle, level and code (`column_order`), and the fast-moving parts that sit in a best location by highest column first, then most picks, then part number (`farthest_column_order`). Rules 2 and 3 keep location-code order. A run goes `rule_1` (the fast-moving parts), `rule_2`, `rule_3`, `rule_1_fill` (the medium-moving parts, most picks first, into the best locations no earlier move of the run took, in `column_order`; never a part an earlier rule of the run handled, and never a part that is in a pick group; `rule_1` likewise never moves a fast-moving part closer when it shares its aisle with a partner, decided 2026-12-05), all in `domain/rules.py`; the recommendations are numbered in that order (AD-7). Text order is Python `str` comparison by code point. Identifier columns whose values are all digits within an import (Level, Section, Position) sort numerically. The frontend shows these lists in server order.
   - **User-picked table sorts** (FR-13). Text compares with `<`/`>`, never `localeCompare`. Integers compare as numbers. Decimal columns compare by a server-supplied `sort_rank`. Ties keep server order.
 
 ### AD-15: Wall layout is a domain view
@@ -270,6 +271,7 @@ flowchart LR
 - **Prevents:** the frontend parsing location codes; the wall disagreeing with the Locations data.
 - **Rule:**
   - **Layout.** `domain/layout.py` builds each aisle's logical cells (run, row, column, gap), including the two-run section split and the end cap's Walk Path. It takes the layout from the Section and Position columns when the Locations file has them; else from the code pattern `<aisle>-<section>-<level>-<position>`; else as one run per level in Walk Path order. A Section/Position or code-pattern grid that would hold more than twice as many cells as the aisle has locations (`MAX_GRID_PER_LOCATION`) counts as unusable and falls to the next source. Virtual locations are never on the wall.
+  - **Columns.** The per-aisle choice of that source, and from it the column of every location, live in the kernel module `domain/columns.py` (decided 2026-12-04), so the wall and rule 1 (FR-24) share one definition of a column: `domain/layout.py` is a slice, and `domain/rules.py` and `domain/recommendations.py` cannot import it (AD-1, `backend/.importlinter`). A location's column is its place along the aisle, counted from the aisle's start and on through the second run: in a sectioned aisle the index of its (section, position) among the aisle's distinct pairs in the wall's order, in a Walk Path aisle its index within its level. A test holds this equal to the widths of the earlier runs plus the cell's `column` for every location of each source.
   - **Location references.** Every view refers to a location as `LocationRef {code, aisle, level, section?, position?, is_best}`.
   - **Frontend.** Pixel sizes, crops (a window of N sections, or N positions in the fallback layout) and route lines between logical cells are the frontend's. Deriving cells is not.
 
@@ -347,7 +349,7 @@ flowchart LR
 
 | Concern | Convention |
 | --- | --- |
-| Naming | Glossary terms verbatim: Python snake_case, TS camelCase for local identifiers, PascalCase for types and components. Values: movement class `fast`/`medium`/`slow`/`dead`; rule `rule_1`/`rule_2`/`rule_3`/`manual`; outdated cause `moved`/`filled`/`marks`/`partner_aisle`/`undo` (stored) and `moved_back` (derived). Python package `swp`. API paths are plural nouns under `/api`. Modules avoid the keyword `import` (`import_`). |
+| Naming | Glossary terms verbatim: Python snake_case, TS camelCase for local identifiers, PascalCase for types and components. Values: movement class `fast`/`medium`/`slow`/`dead`; rule `rule_1`/`rule_2`/`rule_3`/`manual`; purpose of a rule 1 move `into_best`/`closer_to_column_1`/`fills_empty_best` (derived, never stored); outdated cause `moved`/`filled`/`marks`/`partner_aisle`/`undo` (stored) and `moved_back` (derived). Python package `swp`. API paths are plural nouns under `/api`. Modules avoid the keyword `import` (`import_`). |
 | IDs and values | Plan, import, run and user IDs are UUIDs. Recommendation IDs are `<run_id>:<n>`. Part numbers and location codes are text, exactly as normalized at import. Quantities and Walk Path are `Dec`, sent as normalized decimal strings. |
 | Dates and times | Every instant is stored in UTC and sent as ISO 8601 with `Z`. Only the frontend formats instants, in the viewer's zone; the upload date shown is the local date of `uploaded_at`. `data_as_of`, `period_start` and `period_end` are plain `YYYY-MM-DD` dates. |
 | Errors | AD-11 shape. Domain functions raise `DomainError(code, message, details)`, which only `swp/api` turns into HTTP. |
@@ -410,7 +412,7 @@ backend/
   swp/
     domain/                      # pure (AD-1): import_, classify, pick_groups, analyze, rules,
                                  #   planning (replay/apply/run_baseline), recommendations,
-                                 #   before_after, move_list, layout, ordering, values,
+                                 #   before_after, move_list, layout, columns, ordering, values,
                                  #   commands, views/, state, state_migrations
     app/                         # services: imports (+ readers), plans, commands, auth,
                                  #   limits, bootstrap
@@ -483,7 +485,7 @@ The walking skeleton runs `GET /api/health` and one page locally. Deployment to 
 | Parts, locations, search (FR-13–FR-15) | `domain/views`, `modules/parts`, `modules/locations` | AD-3, AD-14 |
 | Classes, pick groups, settings (FR-16–FR-20) | `domain/classify`, `domain/pick_groups`, `domain/analyze` (their composition and the `set_analysis_settings` handler), `modules/settings` | AD-1, AD-4, AD-6 |
 | Best-location marks (FR-21, FR-22) | `domain.apply` (mark commands) | AD-6, AD-7 |
-| Runs, rules, "no space", reasons (FR-23–FR-28) | `domain/rules`, `lib/copy` | AD-1, AD-7, AD-11, AD-14 |
+| Runs, rules, "no space", reasons (FR-23–FR-28) | `domain/rules`, `domain/columns` (rule 1's columns), `lib/copy` | AD-1, AD-7, AD-11, AD-14, AD-15 |
 | Outdated recommendations (FR-29) | `domain/recommendations` | AD-7, AD-5 |
 | Apply, Apply all, other location, keep in place (FR-30–FR-32) | `domain.apply`, `domain/recommendations` | AD-6, AD-7 |
 | Manual moves, combining, undo, reset (FR-33–FR-35) | `domain/planning` | AD-5, AD-6, AD-3 (preview) |

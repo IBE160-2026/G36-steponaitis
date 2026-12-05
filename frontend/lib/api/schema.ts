@@ -970,7 +970,8 @@ export interface components {
         };
         /**
          * ClassReason
-         * @description Rules 1 and 2: the part's class, its picks and the class threshold.
+         * @description Rules 1 and 2: the part's class, its picks and the class threshold. `purpose` says
+         *     what a rule 1 move is for; None for rule 2.
          */
         ClassReason: {
             /**
@@ -985,6 +986,8 @@ export interface components {
             movement_class: "fast" | "medium" | "slow" | "dead";
             /** Picks */
             picks: number;
+            /** Purpose */
+            purpose: ("into_best" | "closer_to_column_1" | "fills_empty_best") | null;
             threshold: components["schemas"]["ClassThreshold"];
         };
         /**

@@ -175,6 +175,10 @@ KERNEL_MODULES = {
     # The plan behind one list of category moves (FR-52): plain values only, it imports
     # nothing of the domain, and only the categories slice uses it.
     "swp.domain.category_plan",
+    # The layout source of an aisle and the column of every location (FR-24, AD-15): one
+    # definition for the wall (the layout slice) and for rule 1 (the rules and
+    # recommendations slices, through the planning copy).
+    "swp.domain.columns",
     "swp.domain.commands",
     "swp.domain.errors",
     "swp.domain.import_data",

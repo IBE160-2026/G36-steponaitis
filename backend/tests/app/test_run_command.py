@@ -1,4 +1,4 @@
-"""FR-23/FR-25/NFR-8: the `run` command over HTTP (SQLite here, Postgres in CI)."""
+"""FR-23/FR-24/FR-25/NFR-8: the `run` command over HTTP (SQLite here, Postgres in CI)."""
 
 import time
 import uuid
@@ -155,3 +155,63 @@ def test_nfr8_run_on_sample_within_budget(empty_tables: str) -> None:
     assert event["recommendations"] + event["no_space"] > 0
     assert response.json()["version"] == 3
     assert elapsed < 5.0, f"{elapsed:.2f} s"
+
+
+def test_fr24_fr28_sample_run_fills_the_best_locations_and_names_each_purpose(
+    empty_tables: str,
+) -> None:
+    """The README demo marks (aisle A and level 1) on `data/sample/`: a run goes rule 1 for
+    the fast-moving parts (from outside the best locations, then closer to column 1), rule
+    2, rule 3 and last rule 1 for the medium-moving parts, which fill the best locations
+    still empty. Each rule 1 row's reason says which of its three kinds of move it is."""
+    marks = [{"kind": "aisle", "aisle": "A"}, {"kind": "level", "level": "1", "aisle": None}]
+    with TestClient(create_app()) as client:
+        plan_id = _sample_plan(client)
+        for version, mark in enumerate(marks, start=1):
+            marked = client.post(
+                f"/api/plans/{plan_id}/commands",
+                json={
+                    "type": "set_best_mark",
+                    "command_id": str(uuid.uuid4()),
+                    "base_version": version,
+                    "mark": mark,
+                },
+                headers=SAME_ORIGIN,
+            )
+            assert marked.status_code == 200, marked.text
+        empty_best = client.get(f"/api/plans/{plan_id}").json()["empty_best_locations"]
+        ran = client.post(
+            f"/api/plans/{plan_id}/commands", json=_run_body(base_version=3), headers=SAME_ORIGIN
+        )
+        assert ran.status_code == 200, ran.text
+        view = client.get(f"/api/plans/{plan_id}/recommendations").json()
+
+    rows = view["recommendations"]
+    assert [row["number"] for row in rows] == list(range(1, len(rows) + 1))
+
+    def kind(row: dict[str, Any]) -> str:
+        return row["reason"]["purpose"] if row["rule"] == "rule_1" else row["rule"]
+
+    # The run order, which is the numbering: the medium fill comes after rules 2 and 3.
+    order = ["into_best", "closer_to_column_1", "rule_2", "rule_3", "fills_empty_best"]
+    kinds = [kind(row) for row in rows]
+    assert kinds == sorted(kinds, key=order.index)
+    assert set(kinds) == set(order)
+    facts = {
+        "into_best": ("fast", False),
+        "closer_to_column_1": ("fast", True),
+        "fills_empty_best": ("medium", False),
+    }
+    rule_1 = [row for row in rows if row["rule"] == "rule_1"]
+    for row in rule_1:
+        assert (row["movement_class"], row["from_best"]) == facts[row["reason"]["purpose"]], row
+        assert row["to_best"] is True
+    assert all(row["reason"]["purpose"] is None for row in rows if row["rule"] == "rule_2")
+    # Rule 3 keeps its moves into best locations; with the fill no best location stays
+    # empty, none is suggested twice and no fast-moving part is "no space".
+    into_best = [row for row in rows if row["to_best"]]
+    assert any(row["rule"] == "rule_3" for row in into_best)
+    assert {row["rule"] for row in into_best} == {"rule_1", "rule_3"}
+    assert len(into_best) == empty_best > 0
+    assert len({row["to_location"] for row in rows}) == len(rows)
+    assert [entry for entry in view["no_space"] if entry["rule"] == "rule_1"] == []

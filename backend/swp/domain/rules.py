@@ -7,14 +7,16 @@ come from the command and its context; nothing reads a clock, a file or `uuid4`.
 """
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
-from swp.domain.analysis import SLOW_MOVING_CLASSES, Analysis, PickGroup
+from swp.domain.analysis import SLOW_MOVING_CLASSES, Analysis, PartAnalysis, PickGroup
 from swp.domain.commands import Applied, CommandContext, RunDone, RunRecommendations
 from swp.domain.import_data import ImportData
 from swp.domain.ordering import (
+    column_order,
+    farthest_column_order,
     fewest_picks_order,
     location_code_order,
     part_order,
@@ -26,6 +28,7 @@ from swp.domain.planning import (
     current_aisle,
     current_location,
     current_round,
+    fits_rule_1_from,
     is_best,
     is_empty,
     listed_parts,
@@ -47,19 +50,18 @@ class RuleMove(BaseModel):
     """Rule 3 only: the partner of the pick group the move serves."""
 
 
-def _empty_pool(
+def _empty_codes(
     data: ImportData,
     copy: PlanningCopy,
     state: PlanState,
     *,
     best: bool | None,
     aisle: str | None = None,
-) -> list[str]:
+) -> Iterator[str]:
     """Empty, non-virtual locations of the planning copy that are best (`best=True`), not
-    best (`best=False`) or either (`best=None`), in `aisle` when given, in location-code
-    order."""
+    best (`best=False`) or either (`best=None`), in `aisle` when given, in no order."""
     virtual = set(data.virtual_locations)
-    return location_code_order(
+    return (
         code
         for code in copy.locations
         if code not in virtual
@@ -69,34 +71,147 @@ def _empty_pool(
     )
 
 
+def _empty_pool(
+    data: ImportData,
+    copy: PlanningCopy,
+    state: PlanState,
+    *,
+    best: bool | None,
+    aisle: str | None = None,
+) -> list[str]:
+    """`_empty_codes` in location-code order: the pool of rules 2 and 3."""
+    return location_code_order(_empty_codes(data, copy, state, best=best, aisle=aisle))
+
+
+def _partners(analysis: Analysis) -> dict[str, set[str]]:
+    """Every part that is in a pick group, with its partners."""
+    partners: dict[str, set[str]] = {}
+    for group in analysis.pick_groups:
+        partners.setdefault(group.part_a, set()).add(group.part_b)
+        partners.setdefault(group.part_b, set()).add(group.part_a)
+    return partners
+
+
 def rule_1(
     data: ImportData, copy: PlanningCopy, analysis: Analysis, state: PlanState
 ) -> tuple[list[RuleMove], list[NoSpace]]:
-    """Rule 1 (FR-24, FR-27): fast-moving parts outside best locations, most picks first
-    (ties in part-number order), each get the first free empty best location in
-    location-code order, or one "no space" entry. Parts with no current location, kept
-    parts and parts already in a best location are skipped."""
-    fast = {
-        part: entry
-        for part, entry in listed_parts(data, analysis).items()
-        if entry.movement_class == "fast"
-    }
+    """Rule 1 for the fast-moving parts (FR-24, FR-27): fill the empty best locations
+    starting from column 1.
+
+    The empty best locations are offered by column, lowest first, over all aisles (column 1
+    of every aisle before column 2 of any aisle), within a column by aisle, then level
+    (`column_order`). They go, in this order, to:
+
+    1. the fast-moving parts outside the best locations, most picks first (ties in
+       part-number order); one without a location left is "no space";
+    2. the fast-moving parts in a best location, the one in the highest column first, each
+       only into a lower column than its own (`fits_rule_1_from`); never "no space". A part
+       that shares its aisle with a pick-group partner stays: moving it closer would take
+       it away from that partner.
+
+    Parts with no current location and kept parts are skipped. No location is offered
+    twice, and none that a move of this run frees. The medium-moving parts get what rules
+    2 and 3 leave of the best locations, last in the run (`rule_1_fill`)."""
     keep = set(state.keep_marks)
-    free = iter(_empty_pool(data, copy, state, best=True))
+    listed = listed_parts(data, analysis)
+    outside: dict[str, PartAnalysis] = {}
+    source_of: dict[str, str] = {}
+    in_best: dict[str, str] = {}
+    for part, entry in listed.items():
+        if entry.movement_class != "fast" or part in keep:
+            continue
+        source = current_location(copy, part)
+        if source is None:
+            continue
+        source_of[part] = source
+        if is_best(copy, source, state.best_marks):
+            in_best[part] = source
+        else:
+            outside[part] = entry
+
+    column_of = copy.columns.of
+    pool = column_order(_empty_codes(data, copy, state, best=True), copy.locations, column_of)
+    taken = 0
     moves: list[RuleMove] = []
     no_space: list[NoSpace] = []
-    for part in part_order(fast):
-        if part in keep:
+
+    def move(part: str) -> None:
+        nonlocal taken
+        moves.append(
+            RuleMove(
+                rule="rule_1", part=part, from_location=source_of[part], to_location=pool[taken]
+            )
+        )
+        taken += 1
+
+    for part in part_order(outside):
+        if taken == len(pool):
+            no_space.append(NoSpace(part=part, rule="rule_1"))
+            continue
+        move(part)
+    if taken < len(pool):  # no location left: no need to sort the parts by column
+        partners = _partners(analysis)
+        for part in farthest_column_order(in_best, listed, column_of):
+            aisle = aisle_of(copy, in_best[part])
+            if any(current_aisle(copy, partner) == aisle for partner in partners.get(part, ())):
+                continue
+            # The pool runs from column 1 up and the parts from the highest column down:
+            # once a location is no closer to column 1 for a part, none is for the rest.
+            if taken == len(pool) or not fits_rule_1_from(
+                copy, "fast", in_best[part], pool[taken], True
+            ):
+                break
+            move(part)
+    return moves, no_space
+
+
+def rule_1_fill(
+    data: ImportData,
+    copy: PlanningCopy,
+    analysis: Analysis,
+    state: PlanState,
+    earlier_moves: Sequence[RuleMove],
+    earlier_no_space: Sequence[NoSpace],
+) -> list[RuleMove]:
+    """Rule 1 for the medium-moving parts (FR-24, FR-27), the last step of a run: the
+    medium-moving parts outside the best locations that are in no pick group, most picks
+    first (ties in part-number order), each get the next empty best location in
+    `column_order` that no earlier move of this run took. So rule 3 keeps its moves into
+    best locations, and the fill takes what is left.
+
+    A medium-moving part in a pick group is left to rule 3: the fill would take it away
+    from a partner in its aisle, or into a best location, which rule 3 never moves a part
+    out of. Its moves are rule 1 moves. A medium-moving part is never "no space". Parts
+    with no current location and kept parts are skipped, and so, silently, are parts an
+    earlier rule of this run handled."""
+    keep = set(state.keep_marks)
+    handled = {move.part for move in earlier_moves} | {entry.part for entry in earlier_no_space}
+    handled |= _partners(analysis).keys()
+    taken = {move.to_location for move in earlier_moves}
+    free = iter(
+        column_order(
+            (code for code in _empty_codes(data, copy, state, best=True) if code not in taken),
+            copy.locations,
+            copy.columns.of,
+        )
+    )
+    medium = {
+        part: entry
+        for part, entry in listed_parts(data, analysis).items()
+        if entry.movement_class == "medium"
+    }
+    moves: list[RuleMove] = []
+    for part in part_order(medium):
+        if part in keep or part in handled:
             continue
         source = current_location(copy, part)
         if source is None or is_best(copy, source, state.best_marks):
             continue
         target = next(free, None)
         if target is None:
-            no_space.append(NoSpace(part=part, rule="rule_1"))
-            continue
+            break
         moves.append(RuleMove(rule="rule_1", part=part, from_location=source, to_location=target))
-    return moves, no_space
+    return moves
 
 
 def rule_2(
@@ -252,8 +367,12 @@ def run(
     data: ImportData,
     analysis: Analysis,
 ) -> Applied:
-    """Run rules 1, 2 and 3 as a new round and store the run (FR-23, FR-25, FR-26).
+    """Run rules 1, 2 and 3 as a new round and store the run (FR-23, FR-24, FR-25, FR-26).
     Never a no-op.
+
+    The order of a run, which is also the order its recommendations are numbered in
+    (AD-7): rule 1 for the fast-moving parts, rule 2, rule 3, and last rule 1 for the
+    medium-moving parts, which fill the best locations still empty (FR-24).
 
     The rules share one allocation on the run baseline (AD-5), which at run time is the
     replay of every step: a location a rule frees is offered only in a later run."""
@@ -264,8 +383,9 @@ def run(
     moves_3, no_space_3 = rule_3(
         data, copy, analysis, state, [*moves_1, *moves_2], [*no_space_1, *no_space_2]
     )
-    moves = [*moves_1, *moves_2, *moves_3]
     no_space = [*no_space_1, *no_space_2, *no_space_3]
+    fill = rule_1_fill(data, copy, analysis, state, [*moves_1, *moves_2, *moves_3], no_space)
+    moves = [*moves_1, *moves_2, *moves_3, *fill]
     run_id = str(uuid.uuid5(command.command_id, f"run:{round_}"))
     recommendations = [
         Recommendation(

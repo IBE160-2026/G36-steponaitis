@@ -38,6 +38,7 @@ from swp.domain.import_data import ImportData
 from swp.domain.ordering import location_code_order, part_number_order
 from swp.domain.planning import (
     LocationRef,
+    PlanningCopy,
     RecommendationStatus,
     Replay,
     StepFold,
@@ -46,6 +47,7 @@ from swp.domain.planning import (
     applied_step,
     current_aisle,
     current_location,
+    fits_rule_1_from,
     fits_rule_target,
     is_best,
     is_empty,
@@ -75,33 +77,64 @@ def _movement_class(analysis: Analysis, part: str) -> MovementClass | None:
     return facts.movement_class if facts is not None else None
 
 
-def _marks_fail(rec: Recommendation, analysis: Analysis, from_best: bool, to_best: bool) -> bool:
-    """True when a mark condition of the recommendation's rule no longer holds: the part
-    must start outside best locations for rules 1 and 3 and inside them for rule 2, and the
-    to-location must fit the rule (`fits_rule_target`)."""
+def _marks_fail(
+    rec: Recommendation, analysis: Analysis, copy: PlanningCopy, from_best: bool, to_best: bool
+) -> bool:
+    """True when a mark condition of the recommendation's rule no longer holds: the
+    to-location must fit the rule (`fits_rule_target`), and the part must start outside best
+    locations for rule 3 and inside them for rule 2. Rule 1 takes a part from outside the
+    best locations, or a fast-moving part from a best location to a lower column
+    (`fits_rule_1_from`)."""
+    movement_class = _movement_class(analysis, rec.part)
+    if not fits_rule_target(rec.rule, movement_class, to_best):
+        return True
     match rec.rule:
-        case "rule_1" | "rule_3":
-            from_fails = from_best
+        case "rule_1":
+            return not fits_rule_1_from(
+                copy, movement_class, rec.from_location, rec.to_location, from_best
+            )
+        case "rule_3":
+            return from_best
         case "rule_2":
-            from_fails = not from_best
+            return not from_best
         case _:
             assert_never(rec.rule)
-    movement_class = _movement_class(analysis, rec.part)
-    return from_fails or not fits_rule_target(rec.rule, movement_class, to_best)
+
+
+RoundSteps = dict[str, set[str | None]]
+"""The steps of one round by part: for each part, the recommendation ids its steps of that
+round applied (None for a step that applied none)."""
+
+
+def _round_steps(state: PlanState, round_: int) -> RoundSteps:
+    """The steps of round `round_` by part. Built once for a revalidation, so checking a
+    recommendation never reads the whole step log again (apply all revalidates every open
+    recommendation after each step)."""
+    by_part: RoundSteps = {}
+    for step in state.steps:
+        if step.round == round_:
+            by_part.setdefault(step.part, set()).add(step.recommendation_id)
+    return by_part
 
 
 def _check(
-    analysis: Analysis, state: PlanState, run: Run, rec: Recommendation, replayed: Replay
+    analysis: Analysis,
+    state: PlanState,
+    run: Run,
+    rec: Recommendation,
+    replayed: Replay,
+    round_steps: RoundSteps | None = None,
 ) -> Outdated | None:
     """AD-7's first true cause for `rec` of `run`, in order `moved`, `filled`, `marks`,
     `partner_aisle`, given the replay of the state's steps; None while it still holds. A
     cause that comes from the steps records the log's last step, the one that made it true
-    (every command is revalidated), so that undoing that step can reopen `rec` (FR-35)."""
+    (every command is revalidated), so that undoing that step can reopen `rec` (FR-35).
+    `round_steps`, when given, is `_round_steps` of the run's round."""
     last = state.steps[-1].move_number if state.steps else None
-    if any(
-        step.part == rec.part and step.round == run.round and step.recommendation_id != rec.id
-        for step in state.steps
-    ):
+    if round_steps is None:
+        round_steps = _round_steps(state, run.round)
+    # `moved`: a step of the part in the run's round that did not apply this recommendation.
+    if round_steps.get(rec.part, set()) - {rec.id}:
         return Outdated(cause="moved", step=last)
     copy = replayed.copy
     if not is_empty(copy, rec.to_location):
@@ -114,7 +147,7 @@ def _check(
         )
     from_best = is_best(copy, rec.from_location, state.best_marks)
     to_best = is_best(copy, rec.to_location, state.best_marks)
-    if _marks_fail(rec, analysis, from_best, to_best):
+    if _marks_fail(rec, analysis, copy, from_best, to_best):
         return Outdated(cause="marks")
     if rec.rule == "rule_3" and rec.partner is not None:
         if current_aisle(copy, rec.partner) != aisle_of(copy, rec.to_location):
@@ -155,9 +188,11 @@ def revalidate(
         replayed = replay(data, state.steps)
     counts: Counter[OutdatedCause] = Counter()
     recommendations = []
+    round_steps = _round_steps(state, latest.round)
+    applied = {step.recommendation_id for step in state.steps}  # `applied_step`, for all
     for rec in latest.recommendations:
-        if rec.status == "open" and applied_step(state, rec.id) is None:
-            outdated = _check(analysis, state, latest, rec, replayed)
+        if rec.status == "open" and rec.id not in applied:
+            outdated = _check(analysis, state, latest, rec, replayed, round_steps)
             if outdated is not None:
                 rec = rec.model_copy(update={"status": "outdated", "outdated": outdated})
                 counts[outdated.cause] += 1
@@ -266,6 +301,8 @@ def _allowed_locations(
     baseline = run_baseline(data, state.steps, run.round).copy
     virtual = set(data.virtual_locations)
     movement_class = _movement_class(analysis, rec.part)
+    # Rule 1's from-location side: only a part in a best location limits the columns.
+    from_best = rec.rule == "rule_1" and is_best(copy, rec.from_location, state.best_marks)
     return location_code_order(
         code
         for code in copy.locations
@@ -275,6 +312,7 @@ def _allowed_locations(
         and is_empty(copy, code)
         and is_empty(baseline, code)
         and fits_rule_target(rec.rule, movement_class, is_best(copy, code, state.best_marks))
+        and fits_rule_1_from(copy, movement_class, rec.from_location, code, from_best)
     )
 
 
@@ -288,11 +326,13 @@ def other_locations(
     """FR-31's allowed set for `recommendation_id`, in location-code order: the locations
     that are empty in the planning copy now, were empty when the run was made (its run
     baseline), are not virtual and not the suggested location, and fit the rule with the
-    best marks judged on the copy now: rule 1 best, rule 2 not best, rule 3 in the
-    partner's current aisle and not best for a slow-moving or dead part. Empty when the
-    recommendation cannot be applied (not in the latest run, applied, outdated or kept).
-    The one implementation: the listbox and `apply_other_location` both use it.
-    `replayed`, when given, is the replay of the state's steps."""
+    best marks judged on the copy now: rule 1 best, and in a lower column than the
+    from-location when that is a best location (a fast-moving part moving closer to column
+    1); rule 2 not best; rule 3 in the partner's current aisle and not best for a
+    slow-moving or dead part. Empty when the recommendation cannot be applied (not in the
+    latest run, applied, outdated or kept). The one implementation: the listbox and
+    `apply_other_location` both use it. `replayed`, when given, is the replay of the
+    state's steps."""
     if replayed is None:
         replayed = replay(data, state.steps)
     try:
@@ -433,13 +473,22 @@ class OutdatedInfo(BaseModel):
     aisle: str | None
 
 
+RulePurpose = Literal["into_best", "closer_to_column_1", "fills_empty_best"]
+"""What a rule 1 move is for (FR-24): a fast-moving part goes into a best location
+(`into_best`), a fast-moving part in a best location moves closer to column 1
+(`closer_to_column_1`), or a medium-moving part fills an empty best location
+(`fills_empty_best`). Derived in the view, never stored."""
+
+
 class ClassReason(BaseModel):
-    """Rules 1 and 2: the part's class, its picks and the class threshold."""
+    """Rules 1 and 2: the part's class, its picks and the class threshold. `purpose` says
+    what a rule 1 move is for; None for rule 2."""
 
     kind: Literal["class"] = "class"
     movement_class: MovementClass
     picks: int
     threshold: ClassThreshold
+    purpose: RulePurpose | None
 
 
 class PickGroupReason(BaseModel):
@@ -560,7 +609,25 @@ def _recent_moves(replayed: Replay) -> list[RecentMove]:
     ]
 
 
-def _class_reason(analysis: Analysis, part: str) -> ClassReason | None:
+def _purpose(
+    rule: RecommendationRule, movement_class: MovementClass, closer: bool
+) -> RulePurpose | None:
+    """What a move of `rule` is for (FR-24): rule 1 only. A medium-moving part fills an
+    empty best location; a fast-moving part moves closer to column 1 when `closer` (its
+    from-location is best now and the suggested location is in a lower column); any other
+    part moves into a best location."""
+    if rule != "rule_1":
+        return None
+    if movement_class == "medium":
+        return "fills_empty_best"
+    if movement_class == "fast" and closer:
+        return "closer_to_column_1"
+    return "into_best"
+
+
+def _class_reason(
+    analysis: Analysis, rule: RecommendationRule, part: str, closer: bool
+) -> ClassReason | None:
     facts = analysis.parts.get(part)
     if facts is None:
         return None
@@ -568,6 +635,7 @@ def _class_reason(analysis: Analysis, part: str) -> ClassReason | None:
         movement_class=facts.movement_class,
         picks=facts.picks,
         threshold=class_threshold(analysis.settings, facts.movement_class),
+        purpose=_purpose(rule, facts.movement_class, closer),
     )
 
 
@@ -594,10 +662,13 @@ def _reason(
     part: str,
     partner: str | None,
     partner_aisle: str | None,
+    closer: bool,
 ) -> ClassReason | PickGroupReason | None:
+    """The reason data of a row. `closer` is whether the move takes a part out of a best
+    location into a lower column; it decides the purpose of a rule 1 move."""
     if rule == "rule_3":
         return _pick_group_reason(analysis, part, partner, partner_aisle)
-    return _class_reason(analysis, part)
+    return _class_reason(analysis, rule, part, closer)
 
 
 def _status(
@@ -671,7 +742,8 @@ def _no_space_row(
         **_part_facts(data, analysis, entry.part).model_dump(),
         from_location=location,
         from_best=location is not None and is_best(replayed.copy, location, state.best_marks),
-        reason=_reason(analysis, entry.rule, entry.part, entry.partner, entry.aisle),
+        # "No space" under rule 1 is always a fast-moving part on its way into a best location.
+        reason=_reason(analysis, entry.rule, entry.part, entry.partner, entry.aisle, False),
         cause=cause,
         kept_in_place=entry.part in state.keep_marks,
     )
@@ -719,6 +791,9 @@ def build_recommendations_view(
     for rec in latest.recommendations:
         target_aisle = aisle_of(replayed.copy, rec.to_location)
         status, applied, outdated = _status(state, replayed, rec, target_aisle)
+        from_best = is_best(replayed.copy, rec.from_location, state.best_marks)
+        columns = replayed.copy.columns
+        closer = from_best and columns.of(rec.to_location) < columns.of(rec.from_location)
         rows.append(
             RecommendationRow(
                 id=rec.id,
@@ -728,12 +803,12 @@ def build_recommendations_view(
                 **_part_facts(data, analysis, rec.part).model_dump(),
                 from_location=rec.from_location,
                 to_location=rec.to_location,
-                from_best=is_best(replayed.copy, rec.from_location, state.best_marks),
+                from_best=from_best,
                 to_best=is_best(replayed.copy, rec.to_location, state.best_marks),
                 status=status,
                 applied=applied,
                 outdated=outdated,
-                reason=_reason(analysis, rec.rule, rec.part, rec.partner, target_aisle),
+                reason=_reason(analysis, rec.rule, rec.part, rec.partner, target_aisle, closer),
             )
         )
     no_space = [_no_space_row(data, analysis, state, replayed, entry) for entry in latest.no_space]

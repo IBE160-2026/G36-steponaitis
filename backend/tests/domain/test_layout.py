@@ -1,12 +1,15 @@
-"""FR-42/AD-15: the wall layout of an import, from all three sources (SM-7)."""
+"""FR-42/AD-15: the wall layout of an import, from all three sources (SM-7), and FR-24: the
+kernel's column of a location is the wall's column."""
 
 from decimal import Decimal
 
 import pytest
 
+from swp.domain.columns import Columns, layout_sources, location_columns
 from swp.domain.import_data import ImportData, LocationData
 from swp.domain.layout import AisleLayout, LayoutView, build_layout
 from swp.domain.ordering import identifier_key, level_key
+from swp.domain.planning import import_copy, replay
 
 
 def _location(
@@ -325,3 +328,106 @@ def test_fr42_layout_code_rows_come_from_the_level_column() -> None:
         for cell in aisle.cells
     ]
     assert rows == [(0, 0, None), (0, 1, "A-01-09-02"), (1, 0, "A-01-09-01"), (1, 1, None)]
+
+
+# --- FR-24: one definition of a column for the wall and for rule 1 ---
+
+
+def _wall_columns(view: LayoutView) -> dict[str, int]:
+    """Each location's column as the wall shows it: counted from the aisle's start and on
+    through the second run (the widths of the earlier runs plus the cell's column)."""
+    columns: dict[str, int] = {}
+    for aisle in view.aisles:
+        starts = [
+            sum(run.columns for run in aisle.runs[:index]) for index in range(len(aisle.runs))
+        ]
+        for cell in aisle.cells:
+            if cell.location is not None:
+                columns[cell.location.code] = starts[cell.run] + cell.column
+    return columns
+
+
+def _stripped(data: ImportData) -> ImportData:
+    """The answer-key locations without Section and Position: every aisle falls to `code`."""
+    return _import(
+        {
+            code: location.model_copy(update={"section": None, "position": None})
+            for code, location in data.locations.items()
+        }
+    )
+
+
+def _walk_path_aisle() -> dict[str, LocationData]:
+    return {
+        "X300": _location(30, "X", "1"),
+        "X100": _location(10, "X", "1"),
+        "X200": _location(20, "X", "2"),
+        "X150": _location(10, "X", "1"),
+        "X250": _location(5, "X", "2"),
+    }
+
+
+def _gapped_two_runs() -> dict[str, LocationData]:
+    """Three sections of unequal width over two runs, with gaps and text positions."""
+    locations = _grid("A", ["1"], ["1", "2"], ["1", "2", "3"])
+    locations.update(_grid("A", ["2"], ["1"], ["1", "2"]))
+    locations.update(_grid("A", ["10"], ["1", "2"], ["1", "2", "10"]))
+    locations["A-2-2-1"] = _location(500, "A", "2", "2", "1")
+    del locations["A-1-2-3"]
+    return locations
+
+
+def _every_source() -> dict[str, LocationData]:
+    """One aisle per source: A `columns` (two runs), C `code`, X `walk_path`."""
+    code = {
+        f"C-{section}-{level}-{position}": _location(1000 + n, "C", level)
+        for n, (section, level, position) in enumerate(
+            (section, level, position)
+            for section in ("02", "01", "03")
+            for level in ("1", "2")
+            for position in ("02", "01")
+        )
+    }
+    return {**_gapped_two_runs(), **code, **_walk_path_aisle()}
+
+
+def test_fr24_fr42_kernel_column_is_the_walls_column_for_every_source(data: ImportData) -> None:
+    cases = {
+        "columns": data,
+        "code": _stripped(data),
+        "walk_path": _import(_walk_path_aisle()),
+        "two runs with gaps": _import(_gapped_two_runs()),
+        "five sections": _import(_grid("A", ["1", "2", "3", "4", "5"], ["1", "2"], ["1", "2"])),
+        "text sections": _import(_grid("A", ["b", "a", "C"], ["1"], ["y", "x"])),
+        "every source": _import(_every_source()),
+    }
+    sources: set[str] = set()
+    for name, case in cases.items():
+        view = build_layout(case)
+        sources |= {aisle.source for aisle in view.aisles}
+        wall = _wall_columns(view)
+
+        assert set(wall) == set(case.locations), name
+        assert location_columns(case.locations) == wall, name
+        # The planning copy carries the same columns, with and without steps.
+        for copy in (import_copy(case), replay(case, []).copy):
+            assert {code: copy.columns.of(code) for code in case.locations} == wall, name
+    assert sources == {"columns", "code", "walk_path"}
+    assert {
+        aisle: chosen.source
+        for aisle, chosen in layout_sources(cases["every source"].locations).aisles.items()
+    } == {"A": "columns", "C": "code", "X": "walk_path"}
+
+
+def test_fr24_fr42_column_counts_on_through_the_second_run() -> None:
+    columns = location_columns(_gapped_two_runs())
+
+    # Sections 1 and 2 (run 0) are 3 and 2 columns wide; section 10 starts run 1 at column 5.
+    assert columns["A-1-1-1"] == columns["A-1-2-1"] == 0
+    assert columns["A-2-1-2"] == 4
+    assert [columns[f"A-10-1-{position}"] for position in ("1", "2", "10")] == [5, 6, 7]
+
+
+def test_fr24_columns_of_an_unknown_location_is_a_key_error(data: ImportData) -> None:
+    with pytest.raises(KeyError):
+        Columns(data.locations).of("FLSKRS")

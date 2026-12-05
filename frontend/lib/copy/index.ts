@@ -10,6 +10,7 @@ import type {
   AppliedInfo,
   ApplyAllDoneEvent,
   BestMark,
+  ClassReason,
   ClassThreshold,
   CommandEvent,
   LocationRef,
@@ -88,13 +89,26 @@ export function sharedJobsText(count: number): string {
 }
 
 /**
+ * What a rule 1 move is for (FR-24), after the picks: " · closer to column 1" (a fast-moving part
+ * already in a best location) or " · fills an empty best location" (a medium-moving part). A
+ * fast-moving part on its way into a best location, and rule 2, add nothing.
+ */
+function purposeSuffix(purpose: ClassReason["purpose"]): string {
+  if (purpose === "closer_to_column_1") return " · closer to column 1";
+  if (purpose === "fills_empty_best") return " · fills an empty best location";
+  return "";
+}
+
+/**
  * The reason of a recommendation or "no space" entry (FR-28):
- * "Fast-moving: 61 picks in the period (24 or more)" or
+ * "Fast-moving: 61 picks in the period (24 or more)",
+ * "Medium-moving: 12 picks in the period (6–23) · fills an empty best location" or
  * "Pick group with 2007060 (aisle D): 12 shared jobs (5 or more)".
  */
 export function reasonText(reason: RecommendationReason): string {
   if (reason.kind === "class") {
-    return `${CLASS_LABELS[reason.movement_class]}: ${picksLine(reason.picks, reason.threshold)}`;
+    const line = `${CLASS_LABELS[reason.movement_class]}: ${picksLine(reason.picks, reason.threshold)}`;
+    return `${line}${purposeSuffix(reason.purpose)}`;
   }
   const where = reason.partner_aisle === null ? "" : ` (aisle ${reason.partner_aisle})`;
   const minimum = formatNumber(reason.min_shared_jobs);
@@ -122,7 +136,7 @@ export function reasonSegments(reason: RecommendationReason): TextSegment[] {
       { text: formatNumber(reason.picks), strong: true },
       { text: ` ${reason.picks === 1 ? "pick" : "picks"} in the period (` },
       ...thresholdSegments(reason.threshold),
-      { text: ")" },
+      { text: `)${purposeSuffix(reason.purpose)}` },
     ];
   }
   const where = reason.partner_aisle === null ? "" : ` (aisle ${reason.partner_aisle})`;

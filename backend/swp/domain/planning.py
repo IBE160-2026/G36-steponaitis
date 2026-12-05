@@ -9,7 +9,7 @@ the step log to the planning copy, the effective moves and each part's current l
 """
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Annotated, Literal, assert_never
@@ -17,6 +17,7 @@ from typing import Annotated, Literal, assert_never
 from pydantic import BaseModel, ConfigDict, Field
 
 from swp.domain.analysis import SLOW_MOVING_CLASSES, Analysis, MovementClass, PartAnalysis
+from swp.domain.columns import Columns
 from swp.domain.import_data import ImportData, InventoryLine, LocationData
 from swp.domain.state import (
     BestMark,
@@ -34,12 +35,17 @@ _NO_STOCK: Mapping[str, Decimal] = MappingProxyType({})
 
 @dataclass(frozen=True)
 class PlanningCopy:
-    """Locations and inventory of the plan as it is now, with stock indexes built once."""
+    """Locations and inventory of the plan as it is now, with stock indexes built once.
+
+    `columns` is the column of every location (FR-24): a fact of the import, computed when
+    first asked for and shared by every copy of one fold, so it is no part of a copy's
+    equality."""
 
     locations: Mapping[str, LocationData]
     inventory: tuple[InventoryLine, ...]
     by_part: Mapping[str, Mapping[str, Decimal]]
     by_location: Mapping[str, Mapping[str, Decimal]]
+    columns: Columns = field(compare=False, repr=False)
 
     def stock_of(self, part: str) -> Mapping[str, Decimal]:
         """Stock of `part` per location (zero rows included), or an empty mapping."""
@@ -63,20 +69,23 @@ def _index(
     return by_part, by_location
 
 
-def _copy_of(data: ImportData, inventory: tuple[InventoryLine, ...]) -> PlanningCopy:
+def _copy_of(
+    data: ImportData, inventory: tuple[InventoryLine, ...], columns: Columns
+) -> PlanningCopy:
     by_part, by_location = _index(inventory)
     return PlanningCopy(
         locations=MappingProxyType(dict(data.locations)),
         inventory=inventory,
         by_part=MappingProxyType(by_part),
         by_location=MappingProxyType(by_location),
+        columns=columns,
     )
 
 
 def import_copy(data: ImportData) -> PlanningCopy:
     """The import itself as a planning copy: its inventory indexed, no steps folded (the
     "before" side of before/after, FR-37)."""
-    return _copy_of(data, tuple(data.inventory))
+    return _copy_of(data, tuple(data.inventory), Columns(data.locations))
 
 
 class EffectiveMove(BaseModel):
@@ -312,6 +321,7 @@ class StepFold:
 
     def __init__(self, data: ImportData, steps: Sequence[Step] = ()) -> None:
         self._data = data
+        self._columns = Columns(data.locations)  # one per fold, shared by its copies
         self._stock = _Stock(data.inventory)
         self._moves = _OpenMoves()
         self._count = 0
@@ -329,7 +339,7 @@ class StepFold:
     def replay(self) -> Replay:
         """The replay of the steps added so far."""
         data = self._data
-        copy = _copy_of(data, self._stock.inventory())
+        copy = _copy_of(data, self._stock.inventory(), self._columns)
         parts = dict.fromkeys([*data.parts, *(line.part for line in data.inventory)])
         return Replay(
             copy=copy,
@@ -591,8 +601,9 @@ def fits_rule_target(
 ) -> bool:
     """Whether a to-location with best mark `to_best` fits the to-location side of `rule`
     for a part of `movement_class` (FR-24, FR-25, FR-26, FR-31): rule 1 needs a best
-    location, rule 2 one that is not best, rule 3 one that is not best for a slow-moving or
-    dead part (any for the others; the aisle side is checked by the caller)."""
+    location (its from-location side is `fits_rule_1_from`), rule 2 one that is not best,
+    rule 3 one that is not best for a slow-moving or dead part (any for the others; the
+    aisle side is checked by the caller)."""
     match rule:
         case "rule_1":
             return to_best
@@ -602,6 +613,24 @@ def fits_rule_target(
             return not (to_best and movement_class in SLOW_MOVING_CLASSES)
         case _:
             assert_never(rule)
+
+
+def fits_rule_1_from(
+    copy: PlanningCopy,
+    movement_class: MovementClass | None,
+    from_location: str,
+    to_location: str,
+    from_best: bool,
+) -> bool:
+    """Whether a move from `from_location` (best when `from_best`) to `to_location` fits the
+    from-location side of rule 1 (FR-24, FR-29, FR-31), the one test of it: a part outside
+    the best locations always fits; a part in a best location fits only when it is
+    fast-moving and `to_location` is in a lower column than its own."""
+    if not from_best:
+        return True
+    return movement_class == "fast" and copy.columns.of(to_location) < copy.columns.of(
+        from_location
+    )
 
 
 class BestCounts(BaseModel):

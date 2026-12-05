@@ -34,7 +34,7 @@ Success means the planner would act on the recommendations and hand the printed 
 
 ## Positioning
 
-**The tool suggests; the planner decides.** Every recommendation names its rule (rule 1: fast-moving into a best location; rule 2: slow-moving or dead stock out of a best location; rule 3: next to its pick-group partner) and the numbers behind it. Each one can be applied, applied with another location, or declined with "keep in place". Nothing touches the company's main system, and the import is never changed. Explainable, deterministic rules built on the warehouse's own transaction history, with no AI at runtime, are the core of the product, not a limitation.
+**The tool suggests; the planner decides.** Every recommendation names its rule (rule 1: best locations filled from column 1, with fast-moving parts first and then medium-moving parts; rule 2: slow-moving or dead stock out of a best location; rule 3: next to its pick-group partner) and the numbers behind it. Each one can be applied, applied with another location, or declined with "keep in place". Nothing touches the company's main system, and the import is never changed. Explainable, deterministic rules built on the warehouse's own transaction history, with no AI at runtime, are the core of the product, not a limitation.
 
 ## Operating Context
 

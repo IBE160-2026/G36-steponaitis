@@ -196,7 +196,7 @@ function rec(patch: Partial<RecommendationRow> = {}): RecommendationRow {
     status: "open",
     applied: null,
     outdated: null,
-    reason: { kind: "class", movement_class: "fast", picks: 33, threshold: { min_picks: 24, max_picks: null } },
+    reason: { kind: "class", movement_class: "fast", picks: 33, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" },
     ...patch,
   };
 }

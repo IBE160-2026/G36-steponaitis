@@ -353,8 +353,9 @@ test.describe("user journeys from a logged-out browser", () => {
     // apply it, then most of the others the same way (rule 2 and rule 3 here).
     const first = round1.recommendations.find((row) => row.rule === "rule_1" && row.status === "open")!;
     expect(first, "round 1 has an open rule 1 recommendation").toBeDefined();
-    // Rule 1 fills best locations in location-code order, so #1 lands in aisle A (marked whole);
-    // steps 10 and 11 read aisle A's Before/after row and wall for it.
+    // Rule 1 fills the empty best locations from column 1, within a column by aisle (FR-24). On the
+    // sample data the lowest column with an empty best location has one in aisle A (marked whole),
+    // so #1 lands there; steps 10 and 11 read aisle A's Before/after row and wall for it.
     expect(first.to_location.startsWith("A-"), `rule 1 #1 targets aisle A (${first.to_location})`).toBe(true);
     await selectRecommendation(main, first);
     await expect(main.getByTestId("detail-eyebrow")).toHaveText(`SELECTED · #${first.number} · RULE 1`);
@@ -426,7 +427,11 @@ test.describe("user journeys from a logged-out browser", () => {
     const busy = moveEnds(wallNow);
     const manual = await lonePart(api, planId, wallNow.locations, busy);
     const emptyA = wallNow.locations.filter((entry) => !entry.occupied && !busy.has(entry.location.code));
-    const manualTo = emptyA[0].location.code;
+    // Rule 1 fills every empty best location (FR-24), so aisle A (marked whole) may have no empty
+    // location without a recommendation into it. The manual move then takes the to-location of the
+    // last open recommendation into the aisle, which outdates that recommendation (FR-29).
+    const openInto = wallNow.moves.filter((move) => move.status === "open" && move.to_location.aisle === "A");
+    const manualTo = emptyA[0]?.location.code ?? openInto.at(-1)!.to_location.code;
     const field = main.getByRole("searchbox", { name: "Search parts and locations" });
     await field.click();
     await page.keyboard.type(manual.part);

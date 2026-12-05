@@ -46,15 +46,36 @@ function outdated(cause: OutdatedInfo["cause"], fields: Partial<OutdatedInfo> = 
 
 describe("fr28 reasons", () => {
   it("fr28_class_reason", () => {
+    const fast = { kind: "class", movement_class: "fast", picks: 61, threshold: { min_picks: 24, max_picks: null } } as const;
+    // A fast-moving part on its way into a best location reads as before; so does rule 2 (no purpose).
+    expect(reasonText({ ...fast, purpose: "into_best" })).toBe("Fast-moving: 61 picks in the period (24 or more)");
     expect(
-      reasonText({ kind: "class", movement_class: "fast", picks: 61, threshold: { min_picks: 24, max_picks: null } }),
-    ).toBe("Fast-moving: 61 picks in the period (24 or more)");
-    expect(
-      reasonText({ kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 } }),
+      reasonText({ kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null }),
     ).toBe("Dead stock: 0 picks in the period (0)");
     expect(
-      reasonText({ kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 } }),
+      reasonText({ kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null }),
     ).toBe("Slow-moving: 1 pick in the period (1–5)");
+  });
+
+  it("fr24_fr28_class_reason_names_the_purpose_of_a_rule_1_move", () => {
+    expect(
+      reasonText({
+        kind: "class",
+        movement_class: "fast",
+        picks: 61,
+        threshold: { min_picks: 24, max_picks: null },
+        purpose: "closer_to_column_1",
+      }),
+    ).toBe("Fast-moving: 61 picks in the period (24 or more) · closer to column 1");
+    expect(
+      reasonText({
+        kind: "class",
+        movement_class: "medium",
+        picks: 12,
+        threshold: { min_picks: 6, max_picks: 23 },
+        purpose: "fills_empty_best",
+      }),
+    ).toBe("Medium-moving: 12 picks in the period (6–23) · fills an empty best location");
   });
 
   it("fr28_pick_group_reason", () => {
@@ -120,11 +141,19 @@ describe("fr29 outdated causes and the marks toast", () => {
 
 describe("fr28 reason segments", () => {
   const reasons: RecommendationReason[] = [
-    { kind: "class", movement_class: "fast", picks: 1_061, threshold: { min_picks: 24, max_picks: null } },
-    { kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 } },
-    { kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 } },
+    { kind: "class", movement_class: "fast", picks: 1_061, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" },
+    { kind: "class", movement_class: "dead", picks: 0, threshold: { min_picks: 0, max_picks: 0 }, purpose: null },
+    { kind: "class", movement_class: "slow", picks: 1, threshold: { min_picks: 1, max_picks: 5 }, purpose: null },
     { kind: "pick_group", partner: "2007060", partner_aisle: "D", shared_jobs: 1, min_shared_jobs: 5 },
     { kind: "pick_group", partner: "2007060", partner_aisle: null, shared_jobs: 12, min_shared_jobs: 5 },
+    {
+      kind: "class",
+      movement_class: "fast",
+      picks: 30,
+      threshold: { min_picks: 24, max_picks: null },
+      purpose: "closer_to_column_1",
+    },
+    { kind: "class", movement_class: "medium", picks: 9, threshold: { min_picks: 6, max_picks: 23 }, purpose: "fills_empty_best" },
   ];
 
   it("fr28_reason_segments_join_to_the_reason_text", () => {
@@ -141,6 +170,9 @@ describe("fr28 reason segments", () => {
     expect(strong(reasons[0])).toEqual(["1,061", "24"]);
     expect(strong(reasons[2])).toEqual(["1", "1–5"]);
     expect(strong(reasons[3])).toEqual(["1", "5"]);
+    // The purpose of a rule 1 move is plain text: only the numbers are bold.
+    expect(strong(reasons[5])).toEqual(["30", "24"]);
+    expect(strong(reasons[6])).toEqual(["9", "6–23"]);
   });
 });
 

@@ -54,8 +54,33 @@ def part_number_order(parts: Iterable[str]) -> list[str]:
 
 
 def location_code_order(codes: Iterable[str]) -> list[str]:
-    """Distinct location codes in plain `str` order of the code (rule 1's pool order)."""
+    """Distinct location codes in plain `str` order of the code (the pool order of rules 2
+    and 3)."""
     return sorted(set(codes))
+
+
+def column_order(
+    codes: Iterable[str], locations: Mapping[str, LocationData], column_of: Callable[[str], int]
+) -> list[str]:
+    """Distinct location codes by column (`column_of`, lowest first) over all aisles, then
+    aisle (`str`), level (`level_key` over the whole import) and code (`str`): rule 1's pool
+    order (FR-24). Column 1 of every aisle comes before column 2 of any aisle."""
+    by_level = level_key(location.level for location in locations.values())
+
+    def key(code: str) -> tuple[object, ...]:
+        location = locations[code]
+        return (column_of(code), location.aisle, by_level(location.level), code)
+
+    return sorted(set(codes), key=key)
+
+
+def farthest_column_order(
+    current: Mapping[str, str], parts: Mapping[str, PartAnalysis], column_of: Callable[[str], int]
+) -> list[str]:
+    """The parts of `current` (part → current location code) by the column of that location,
+    highest first, then most picks, then part number (`str`): the order rule 1 takes the
+    fast-moving parts that already sit in a best location in (FR-24)."""
+    return sorted(current, key=lambda part: (-column_of(current[part]), -parts[part].picks, part))
 
 
 def walk_path_order(codes: Iterable[str], locations: Mapping[str, LocationData]) -> list[str]:

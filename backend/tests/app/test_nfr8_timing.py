@@ -163,6 +163,31 @@ def test_nfr8_command_plus_views_under_1_s(client: TestClient) -> None:
     )
 
 
+def test_nfr8_fr24_apply_all_with_closer_and_fill_moves_within_budget(client: TestClient) -> None:
+    """Apply all of rounds 1 and 2 on the README demo marks: runs that hold every kind of
+    rule 1 move (into best, closer to column 1, fill). Apply all revalidates every open
+    recommendation after each step, so its time grows with the run's recommendations."""
+    budget = _action_budget()
+    plan_id = _sample_plan_with_marks(client)
+    version = 3
+    for round_ in (1, 2):
+        _command(client, plan_id, {"type": "run", "base_version": version})
+        rows = client.get(f"/api/plans/{plan_id}/recommendations").json()["recommendations"]
+        purposes = {row["reason"]["purpose"] for row in rows if row["rule"] == "rule_1"}
+        assert {"closer_to_column_1", "fills_empty_best"} <= purposes, (round_, purposes)
+
+        response, elapsed = _timed(
+            lambda version=version: _command(
+                client, plan_id, {"type": "apply_all", "base_version": version + 1}
+            )
+        )
+
+        applied = response.json()["events"][0]["applied"]
+        assert len(applied) > 200, f"round {round_}: {len(applied)} applied"
+        assert elapsed < budget, f"round {round_}: apply all of {len(applied)} took {elapsed:.2f} s"
+        version += 2
+
+
 def test_ad18_nfr8_max_size_plan_views_under_4_mb(client: TestClient) -> None:
     """Every file at MAX_ROWS_PER_FILE rows, best marks, a run and one apply: each plan view
     response body stays under 4 MB as sent (AD-18). The API gzips its responses; plain JSON,

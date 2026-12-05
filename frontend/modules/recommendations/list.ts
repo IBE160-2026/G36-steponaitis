@@ -17,8 +17,8 @@ export const RULE_BANDS: readonly { rule: Rule; tag: string; name: string; note:
   {
     rule: "rule_1",
     tag: "Rule 1",
-    name: "Fast-moving parts into best locations",
-    note: "Most picks first · best locations in location-code order",
+    name: "Best locations filled from column 1",
+    note: "Fast-moving parts, most picks first · then medium-moving parts",
   },
   {
     rule: "rule_2",

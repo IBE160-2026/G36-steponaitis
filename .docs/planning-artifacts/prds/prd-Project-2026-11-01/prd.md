@@ -74,6 +74,7 @@ Downstream documents use these terms exactly.
 - **Aisle** — a group of locations, taken from the Aisle column of the Locations file (A–I in the demo data).
 - **Level** — the shelf height of a location, taken from the Level column of the Locations file.
 - **Walk Path** — a number per location that orders the locations aisle by aisle and location by location (0 at the first location in aisle A, then 10 more for each next location). An ordering only, not a distance.
+- **Column** — a location's place along its aisle as the warehouse view shows it (FR-42), counted from the aisle's start and on through the second run. Column 1 is the first place of an aisle; locations above each other on different levels are in the same column. Rule 1 fills the best locations from column 1 (FR-24).
 - **Text order** — how location codes and part numbers are sorted wherever this PRD says "location-code order" or "part-number order": plain text order, character by character.
 - **Stock** — the quantity of a part in a location.
 - **Occupied location / empty location** — a location is occupied when it holds at least one part with stock above zero; otherwise it is empty (including when all its inventory rows have stock 0).
@@ -104,7 +105,7 @@ Downstream documents use these terms exactly.
 - **Swap** — manual moves made together by dragging a part onto an occupied location in the warehouse view, or by a manual move to an occupied location (FR-33): the chosen parts move there, and the chosen parts from there move back to the from-location (FR-51).
 - **Run** — one execution of the recommendation rules on the planning copy's current state.
 - **Recommendation** — a suggested move from a run: part, current location, **suggested location** and rule. Applying it creates a move.
-- **Rule** — the reason for a move: **rule 1** (fast-moving part into a best location), **rule 2** (slow-moving or dead-stock part out of a best location), **rule 3** (part moved into its partner's aisle) or **Manual**.
+- **Rule** — the reason for a move: **rule 1** (the empty best locations are filled from column 1: with fast-moving parts first, and after rules 2 and 3 with medium-moving parts; FR-24), **rule 2** (slow-moving or dead-stock part out of a best location), **rule 3** (part moved into its partner's aisle) or **Manual**.
 - **"No space"** — the outcome for a part that a rule applies to when no empty location fits. Not a recommendation.
 - **Outdated recommendation** — a recommendation that can no longer be applied (FR-29).
 - **Keep in place** — a mark the planner sets on a part in a plan to decline its recommendations; later runs and "Apply all" leave the part alone.
@@ -389,13 +390,20 @@ The planner can run the recommendations at any time on the plan's planning copy.
 - A run uses the current locations and occupancy of the planning copy, the current best-location marks and the keep-in-place marks. Movement classes and pick groups come from the import.
 - Two runs on the same state give the same recommendations, in the same order.
 
-#### FR-24: Rule 1 — fast-moving parts into best locations
+#### FR-24: Rule 1 — best locations are filled from column 1
 
-A fast-moving part whose current location is not a best location gets a recommendation to an empty best location.
+Rule 1 fills the empty best locations starting from column 1: first with fast-moving parts whose current location is not a best location, then with fast-moving parts that sit in a best location farther from column 1. After rules 2 and 3 have run, medium-moving parts whose current location is not a best location fill the best locations still empty (user decision 2026-12-04). Before, rule 1 gave a fast-moving part outside the best locations the first empty best location in location-code order and left the rest alone, so fast-moving parts ended up spread over the best locations and many best locations stayed empty.
 
 **Consequences (testable):**
-- Parts are taken in order of most picks first; parts with the same picks in part-number order.
-- Empty best locations are offered in location-code order.
+- A column is a location's place along its aisle as the warehouse view shows it (FR-42), counted from the aisle's start and on through the second run.
+- Empty best locations are offered by column, lowest first, over all aisles: column 1 of every aisle before column 2 of any aisle; within a column by aisle, then by level (user decision 2026-12-04).
+- Fast-moving parts whose current location is not a best location go first, most picks first; parts with the same picks in part-number order. One without a location left is listed as "no space" under rule 1.
+- Then a fast-moving part whose current location is a best location moves only to a location in a lower column than its own. The part in the highest column moves first; on the same column the part with the most picks, then part-number order. Such a part can move again in a later run, when a location in a still lower column has become empty (accepted by the user 2026-12-05); the move list then has one line for it in each round it moves in.
+- Medium-moving parts whose current location is not a best location take what is left, most picks first, then in part-number order, but only after rules 2 and 3 of the same run, so rule 3 keeps its moves into best locations (user decision 2026-12-04). A run goes: rule 1 for the fast-moving parts, rule 2, rule 3, rule 1 for the medium-moving parts; recommendations are numbered in that order (FR-27).
+- Pick groups come first (user decision 2026-12-05): a fast-moving part in a best location that shares its aisle with a pick-group partner is not moved closer, and only medium-moving parts that are in no pick group fill; rule 3 handles the others. Measured on the sample data, without this 36 of 127 pick groups ended in one aisle, with it 59. A medium-moving part, or a fast-moving part already in a best location, is never "no space".
+- Rule 1 never moves a part into an occupied location and never swaps parts. A medium-moving part that already sits in a best location near column 1 stays there, even with fast-moving parts behind it (user decision 2026-12-04).
+- All of these are rule 1 recommendations. A best location that a rule 1 move frees is offered only in a later run, after the move is applied.
+- When rule 1 has no move to make, a new run on the same state gives none: a part in a best location only ever moves to a lower column, so no part moves back and forth between runs.
 
 #### FR-25: Rule 2 — slow-moving parts and dead stock out of best locations
 
@@ -424,7 +432,7 @@ When the two parts of a pick group have current locations in different aisles, t
 
 #### FR-27: Limits on recommendations, and "no space"
 
-The rules are applied in the order rule 1, rule 2, rule 3, with fixed limits.
+The rules are applied in the order rule 1, rule 2, rule 3, with fixed limits. Rule 1 comes in two steps (FR-24, user decision 2026-12-04): its fast-moving parts first in the run, and its medium-moving parts last, after rule 3, into the best locations still empty.
 
 **Consequences (testable):**
 - Only empty locations in the planning copy are suggested; virtual locations never are.
@@ -440,6 +448,7 @@ Each recommendation shows the part, part description, current location, suggeste
 
 **Consequences (testable):**
 - Rule 1 and rule 2 recommendations show the movement class, the picks and the threshold (e.g. "fast-moving: 31 picks in the period (24 or more)").
+- A rule 1 recommendation also says what the move is for when it is not a fast-moving part going into a best location (FR-24): "… (24 or more) · closer to column 1" for a fast-moving part that already sits in a best location, and "… (6–23) · fills an empty best location" for a medium-moving part.
 - Rule 3 recommendations show the partner, the partner's aisle and the number of shared jobs (e.g. "pick group with 2007060: 12 shared jobs (5 or more)").
 - "No space" parts show the rule and the same reason.
 
@@ -448,7 +457,7 @@ Each recommendation shows the part, part description, current location, suggeste
 A recommendation that a later change has made invalid is shown as outdated.
 
 **Consequences (testable):**
-- A recommendation becomes outdated when its part has been moved by another move in the same round; when its suggested location is no longer empty; when a change to the best-location marks means its rule no longer holds; for rule 3, when the partner is no longer in the suggested location's aisle; or when a move made before the latest run is undone (FR-35). Nothing else makes a recommendation outdated, and when several causes hold, the first in this list is the one shown (decision 2026-11-16, architecture).
+- A recommendation becomes outdated when its part has been moved by another move in the same round; when its suggested location is no longer empty; when a change to the best-location marks means its rule no longer holds (for rule 1: its suggested location is no longer best, or its from-location is now best and the move is not a fast-moving part going to a lower column, FR-24); for rule 3, when the partner is no longer in the suggested location's aisle; or when a move made before the latest run is undone (FR-35). Nothing else makes a recommendation outdated, and when several causes hold, the first in this list is the one shown (decision 2026-11-16, architecture).
 - An applied recommendation whose move was removed because the part was moved back to its first from-location (FR-34) is shown as outdated, with "moved back" as the cause. Undoing the move-back shows it as applied again.
 - An outdated recommendation cannot be applied. It stays outdated until the next run, with one exception: when a move made it outdated (its part was moved, its suggested location was filled, or its partner left the aisle), undoing that move makes it open again (FR-35, user decision 2026-11-29).
 
@@ -469,7 +478,7 @@ The planner can apply one recommendation, or all recommendations of the latest r
 Instead of the suggested location, the planner can apply a recommendation with another location that still fits its rule.
 
 **Consequences (testable):**
-- The other location must be empty in the planning copy now, must have been empty when the run was made, and must fit the rule: a best location for rule 1; a location that is not best for rule 2; a location in the partner's aisle for rule 3, and not a best location if the part is slow-moving or dead stock.
+- The other location must be empty in the planning copy now, must have been empty when the run was made, and must fit the rule: a best location for rule 1, and for a part that sits in a best location one in a lower column than its own (FR-24); a location that is not best for rule 2; a location in the partner's aisle for rule 3, and not a best location if the part is slow-moving or dead stock.
 - The move keeps the recommendation's rule and round.
 - The choice is made when applying; it is not stored as an edit of the recommendation. Any other placement is a manual move (FR-33).
 
@@ -863,6 +872,7 @@ No open questions remain. Both earlier questions were closed on 2026-11-11:
 - **From the architecture spine** (decision 2026-11-16): FR-29 names two more causes of an outdated recommendation, the rule 3 partner leaving the suggested aisle and an applied move removed by a move-back (FR-34), and nothing else outdates one; UJ-2 no longer promises that every to-location is empty, since Put together and swaps can leave other parts there; FR-41 adds the change on top of the other user's changes instead of saving the whole plan (last save no longer wins).
 - **Undo keeps the recommendation list** (user decision 2026-11-29): undoing a move made after the latest run leaves that run's recommendations as they were before the move, so the planner does not have to run again after each undo. Only undoing a move made before the latest run still makes that run's unapplied recommendations outdated (FR-29, FR-35). Before this, every undo did.
 - **Category moves** (user request 2026-11-30): the category check gets **Move parts to categories** (FR-52, stage 2). It lists a move to an aisle of the part's category for each part the check lists, and the planner applies, skips or cancels them one by one or all at once. The moves never touch best locations (a part in one stays, and none is filled) and never move a part kept in place. They are saved as manual moves, so no new move type, round rule or move-list rule is needed. The list is made on request and not stored. Since 2026-12-01 (user request) one list moves every part that can move: a move may go into a location that another move of the same list empties, and parts in full aisles change places, so the planner no longer makes the list again and again. Run recommendations keeps its rounds (user decision 2026-12-01). A location that holds several parts is left alone by these moves (user decision 2026-12-01).
+- **Rule 1 packs the best locations from column 1** (user decision 2026-12-04): rule 1 offers the empty best locations by column, lowest first over all aisles, instead of in location-code order. After the fast-moving parts from outside the best locations it also moves fast-moving parts that sit in a best location closer to column 1. Medium-moving parts from outside fill the best locations that are left, as the last step of a run, after rules 2 and 3, so rule 3 keeps its moves into best locations (FR-27). It never moves a part into an occupied location and never swaps, so a medium-moving part already near column 1 stays. Pick groups come first: a fast-moving part beside a partner is not moved closer, and only medium-moving parts in no pick group fill (user decision 2026-12-05). The reason of such a move names what it is for (FR-24, FR-28, FR-29, FR-31; new glossary term: column). The answer-key test dataset keeps its expected results.
 - **New detail decided while writing the PRD** (all confirmed by the author 2026-11-02; listed in §11): required columns and value checks, round 0 for manual moves before the first run, tie-breaks, "no space" handling, outdated recommendations, applying with another suggested location, combined moves, the answer-key cases.
 
 ## 11. Confirmed Assumptions

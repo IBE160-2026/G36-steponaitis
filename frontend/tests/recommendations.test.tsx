@@ -68,7 +68,7 @@ function rec(fields: Partial<RecommendationRow> = {}): RecommendationRow {
     status: "open",
     applied: null,
     outdated: null,
-    reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null } },
+    reason: { kind: "class", movement_class: "fast", picks: 30, threshold: { min_picks: 24, max_picks: null }, purpose: "into_best" },
     ...fields,
   };
 }
@@ -186,7 +186,8 @@ describe("ux_dr32 rule bands and collapsing", () => {
 
     const markup = text(render(view(rows)));
     expect(markup).toContain("Show 2 more under rule 1");
-    expect(markup).toContain("Fast-moving parts into best locations");
+    expect(markup).toContain("Best locations filled from column 1");
+    expect(markup).toContain("Fast-moving parts, most picks first · then medium-moving parts");
     expect(markup).toContain("Most shared jobs first · the part with fewer picks moves");
     expect(markup).not.toContain("Slow-moving and dead parts out of best locations");
   });
