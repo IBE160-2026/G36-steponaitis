@@ -3,7 +3,7 @@
 // Launcher (UX-DR7, UX-DR8, UJ-8, Story 6.5): the toolbar grid button and the flow map drawer, a
 // modal dialog opened by the button or `Ctrl+K` / `⌘K` (also inside text fields). Seven step
 // columns with their state and live counts (plan summary only, AD-3), a band with the plans,
-// SAV/NEW/SET, the plates (OVR, B/A and LBL) and the Keyboard box. Typing replaces the columns
+// SAV/NEW/SET and the plates (OVR, B/A and LBL); the Keyboard box was removed on 2026-12-06. Typing replaces the columns
 // with grouped results; the registered actions are listed there only, not in the columns.
 // Everything that is not a flow step comes from the data lists in lib/launcher; an action appended
 // to `LAUNCHER_ACTIONS` is found by search with no change to this file.
@@ -35,8 +35,6 @@ import { usePlanCommands } from "@/lib/commands";
 import {
   BAND_ENTRIES,
   isLauncherShortcut,
-  KEYBOARD_NOTE,
-  KEYBOARD_SHORTCUTS,
   LAUNCHER_ACTIONS,
   LAUNCHER_STEPS,
   type LauncherAction,
@@ -337,25 +335,6 @@ function PlatesBand({ planId, onActivate }: { planId: string; onActivate: (item:
   );
 }
 
-function KeyboardBox() {
-  return (
-    <section aria-label="Keyboard" className="flex flex-col gap-1 rounded-xl border border-border p-3">
-      <h3 className="type-column-head text-ink-secondary">Keyboard</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {KEYBOARD_SHORTCUTS.map((shortcut) => (
-          <div key={shortcut.keys} className="contents">
-            <dt>
-              <kbd className="rounded-xs border border-border bg-ground px-1 type-tag text-ink">{shortcut.keys}</kbd>
-            </dt>
-            <dd className="type-meta text-ink">{shortcut.label}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="type-caption text-ink-secondary">{KEYBOARD_NOTE}</p>
-    </section>
-  );
-}
-
 function itemLabel(item: Item): { code?: string; name: string; description?: string; disabled: boolean } {
   switch (item.kind) {
     case "step":
@@ -480,10 +459,9 @@ export function LauncherBody({
           ))}
         </div>
       </div>
-      <div className="grid gap-3 border-t border-hairline pt-4 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="grid gap-3 border-t border-hairline pt-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <PlansBand planId={planId} summary={summary} plans={plans} onActivate={onActivate} />
         <PlatesBand planId={planId} onActivate={onActivate} />
-        <KeyboardBox />
       </div>
     </div>
   );

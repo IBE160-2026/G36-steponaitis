@@ -25,7 +25,7 @@ export function gridButton(page: Page): Locator {
   return page.getByRole("button", { name: "Open the launcher" });
 }
 
-/** The launcher's plates beside the Keyboard box: plan views that are not flow steps. */
+/** The launcher's plates beside the Plans band: plan views that are not flow steps. */
 const PLATES = { OVR: /^OVR/, "B/A": /^B\/A/, LBL: /^LBL/ } as const;
 
 /**

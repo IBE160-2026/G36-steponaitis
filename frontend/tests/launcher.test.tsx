@@ -12,8 +12,6 @@ import {
   BEFORE_AFTER_ENTRY,
   LABELS_ENTRY,
   isLauncherShortcut,
-  KEYBOARD_NOTE,
-  KEYBOARD_SHORTCUTS,
   LAUNCHER_ACTIONS,
   LAUNCHER_STEPS,
   type LauncherAction,
@@ -169,8 +167,6 @@ describe("ux_dr7 launcher data", () => {
     // Overview and Before/after sit beside LBL, not among the step columns (regrouped 2026-12-02).
     expect(PLATE_ENTRIES.map((entry) => entry.code)).toEqual(["OVR", "B/A", "LBL"]);
     expect(PLATES_LABEL).toBe("More features");
-    expect(KEYBOARD_SHORTCUTS.map((shortcut) => shortcut.keys)).toEqual(["Ctrl K", "Ctrl /", "Alt A", "Esc"]);
-    expect(KEYBOARD_NOTE).toBe("⌘ and ⌥ on a Mac.");
     expect(SEARCH_PLACEHOLDER).toBe("Search features, actions and plans");
   });
 
@@ -391,7 +387,8 @@ describe("uj8 launcher drawer", () => {
     expect(text(plates)).not.toContain("Coming in stage 2");
     expect(text(markup)).toContain("Autumn trial");
     expect(text(markup)).toContain("Data as of 2026-09-30 · round 1");
-    expect(text(markup)).toContain(KEYBOARD_NOTE);
+    // The Keyboard box was removed from the drawer (2026-12-06).
+    expect(markup).not.toContain('aria-label="Keyboard"');
   });
 
   it("fr48_ovr_b_a_and_lbl_are_active_links", () => {

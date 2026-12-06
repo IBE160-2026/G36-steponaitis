@@ -2,7 +2,7 @@
 // a flow step, as plain data, plus the pure helpers that word its states and counts and match its
 // search. The seven step columns are Locations, Best locations, Recommendations, Categories, Pick
 // groups, Parts and Move list; Overview, Before/after and Location labels are the plates beside
-// the Keyboard box (regrouped 2026-12-02). The drawer (modules/launcher) only renders these lists, so a later epic adds an action
+// the Plans band (regrouped 2026-12-02; the Keyboard box was removed 2026-12-06). The drawer (modules/launcher) only renders these lists, so a later epic adds an action
 // (Undo last move, Reset… in Epic 7) by appending it to `LAUNCHER_ACTIONS`, without touching the
 // launcher's code. Actions are found by search only; the step columns list no actions. Counts come
 // from the plan summary only (AD-3).
@@ -248,7 +248,7 @@ export const LABELS_ENTRY: BandEntry = {
   href: (planId) => planLabelsHref(planId),
 };
 
-/** The big plates beside the Keyboard box, in band order: OVR, B/A, then LBL. */
+/** The big plates beside the Plans band, in band order: OVR, B/A, then LBL. */
 export const PLATE_ENTRIES: readonly BandEntry[] = [OVERVIEW_ENTRY, BEFORE_AFTER_ENTRY, LABELS_ENTRY];
 
 /** The accessible name of the plates' group. */
@@ -256,16 +256,6 @@ export const PLATES_LABEL = "More features";
 
 /** Every band entry search finds, listed under Actions: the Plans band's, then OVR, B/A and LBL. */
 export const SEARCH_BAND_ENTRIES: readonly BandEntry[] = [...BAND_ENTRIES, ...PLATE_ENTRIES];
-
-/** The Keyboard box. */
-export const KEYBOARD_SHORTCUTS = [
-  { keys: "Ctrl K", label: "Open this menu" },
-  { keys: "Ctrl /", label: "Search the page" },
-  { keys: "Alt A", label: "Apply" },
-  { keys: "Esc", label: "Close" },
-] as const;
-
-export const KEYBOARD_NOTE = "⌘ and ⌥ on a Mac.";
 
 export const SEARCH_PLACEHOLDER = "Search features, actions and plans";
 
