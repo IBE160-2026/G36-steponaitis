@@ -21,3 +21,22 @@ Gjøre det mulig å skrive ut bare én etikett på Labels-siden og velge antall 
 - Valg gjort uten avklaring: maks 99 kopier; valgt etikett beholdes ved bytte av gang; utskrift bruker etikettypen som vises. Bekreft eller juster.
 - Ekte utskrift (skriver/PDF) av én etikett i flere kopier er ikke øyesjekket av forfatter.
 - PRD FR-48, UX-dokumentene og Story 14.1 beskriver ikke utskrift av én etikett; oppdater hvis det skal spores (samme som punktet for søket).
+
+## 2026-12-06 kl. 08:40 — Justas
+
+### Oppgave
+Lukke de siste åpne punktene for søket og utskrift av én etikett, og pushe.
+
+### Plan
+- Spørre Justas om de tre valgene (maks kopier, valg ved bytte av gang, etikettype).
+- Oppdatere planleggingsdokumentene.
+- Lage ekte A4-PDF av én etikett i flere kopier og se på den.
+
+### Resultat
+- Justas bekreftet alle tre valgene som bygget: maks 99 kopier, valgt etikett beholdes ved bytte av gang, utskrift i etikettypen som vises.
+- Dokumenter (`69027c9`): PRD FR-15 og FR-48 (to nye konsekvenser), epics (FR-48-sammendrag, Epic 14-innledning, to nye akseptkriterier i Story 14.1 merket «added 2026-12-05/06»), EXPERIENCE.md (søkefeltet nevner Location labels, ny seksjon «Location labels print», to nye tilstander).
+- Utskrift: A4-PDF fra Chromium av 7 kopier, både som deletikett og lokasjonsetikett — bare den valgte etiketten, rader à 3, svart på hvitt, ingen app-skall eller skjermmarkering. Papirskriver ikke prøvd.
+- Lukket alle fem åpne punkter fra [sok-pa-labels-siden](851-2026-12-05-22-54-43-sok-pa-labels-siden.md) og forrige seksjon i `issues.md`; øyesjekken av søkefeltet er gjort av Claude på skjermbilde, ikke av Justas.
+
+### Åpne punkter
+Ingen.
