@@ -439,13 +439,24 @@ components:
     swatch: 'bin in miniature, 16px'
     part-number: '{typography.code}'
     why-line: '{typography.meta}, {colors.ink-secondary}'
+  launcher-floor:
+    background: '{colors.ground}'
+    height: 'about 448px from under the toolbar (about half the screen); the page shows below under a light ink scrim'
+    zone: '1.5px dashed {colors.ink-secondary} outline, {rounded.DEFAULT}, labels in {typography.tag} with letter-spacing'
+  launcher-tape:
+    core: 'the fixed brand yellow #F0B323 of the product mark (never a movement class, never recoloured by the Key), 8px'
+    edge: '1.5px {colors.ink} on both sides, ending in an arrowhead at the right'
+    done-marker: '20px {colors.ink} disc with a white check'
+    open-marker: '12px {colors.surface} disc, 1.5px {colors.ink} ring'
+    current-marker: 'map pin with the {components.you-are-here-tag} above the tape'
   launcher-plate:
     background: '{colors.surface}'
+    border: '1.5px {colors.ink}'
     radius: '{rounded.DEFAULT}'
-    size: '238px × 128px'
-    code: '{typography.plate-code}'
-    step-badge: '26px ring 1.5px {colors.ink}; current step filled {colors.ink}'
-    hangers: 'two 10 × 14px {colors.wall-edge} tabs on the rail above'
+    use: 'only the current step, and the hovered or focused step'
+    step-number: 'large Barlow Semi Condensed 700, {colors.ink-muted} (large text, about 4.2:1 on {colors.ground}); {colors.ink} on the current step'
+    code: '{typography.tag}, {colors.ink-muted}, beside the number'
+    name: 'Figtree 600, 16px, {colors.ink}'
   launcher-plate-stage2:
     background: '{colors.slot-empty}'
     border: '1.4px dashed {colors.stage2-outline}, dash 5 4'
@@ -557,7 +568,7 @@ Components sheet 1 still draws the Key colour popover as it was before 2026-11-2
 
 The 2026-11-14 mocks also still show two details dropped on 2026-11-16: the **Planning copy | Import** switch in the Locations header (the wall always shows the planning copy) and the **"If applied"** effect line in the recommendation detail (dropped to stay within FR-37).
 
-The features menu mock still draws action rows under the step columns (for Recommendations: Continue round 1, Undo last move, Apply all, Run round 2, Reset…). They were dropped on 2026-11-29: a column ends at its counts, and actions are found by the launcher's search.
+The features menu mock was redrawn on 2026-12-06 as design L4 "Floor markings" (user pick after three rounds; record in `.working/features-menu-redesign-2026-12-06/NOTES.md`). It draws the seven steps, no action rows and no Keyboard box, so it matches the spine.
 
 ## Colors
 
@@ -670,7 +681,7 @@ Corners are small and mechanical, like injection-moulded bins and pressed-steel 
 - `{rounded.xs}` 1px: the bin label window.
 - `{rounded.sm}` 2px: bins, open slots, location chips, BEST tags.
 - `{rounded.md}` 3px: best-location frames, rule tags, the round chip, the plan plate, the "no space" chip.
-- `{rounded.DEFAULT}` 4px: launcher plates, hover notes, the selected segment, the current flow-step pill.
+- `{rounded.DEFAULT}` 4px: the launcher's step plate and floor zone, hover notes, the selected segment, the current flow-step pill.
 - `{rounded.lg}` 6px: buttons, inputs, segmented controls, tooltips and popovers (the colour popover included), the wall panel.
 - `{rounded.xl}` 8px: page panels, cards (aisle cards included) and the flow-bar track.
 - `{rounded.full}`: only the numbered move markers, the flow-step discs and count pills, which are the round chips of the system.
@@ -695,7 +706,7 @@ Visual specs only. Behaviour lives in EXPERIENCE.md, Component Patterns.
 - **App toolbar** (`{components.app-toolbar}`). Louvre-panel graphite, 64px. From left to right: the product mark (a medium-moving bin in miniature, in the fixed brand yellow; it does not follow a changed class colour), the name "Smart Warehouse Planner" in Barlow 15px white, the plan plate, the flow bar, the launcher button (36px square, `{colors.flow-track}`, grid icon). From milestone 2 (login, FR-40) the avatar sits at the right end: the first two letters of the username in upper case (one letter for a one-letter username; "DE" for `demo`) in white on a 34px ink disc. It opens the user menu ("Logged in as", Log out). Milestone 1 has no avatar.
 - **Plan plate** (`{components.plan-plate}`). A white label, 214 × 42px minimum, with a 6px ink bar on the left. It shows the plan name in `{typography.panel-title}`, "Data as of 2026-09-30 · round 1" in `{typography.meta}`, and a chevron.
 - **Flow bar** (`{components.flow-bar}`, `{components.flow-step-current}`). Eight steps in a dark track: Overview, Parts, Locations, Pick groups, Best locations, Recommendations, Before/after, Move list. A done step shows an ink check on a light disc. Steps not reached show their number in a ring. The current step is a white pill with ink text and a ringed number.
-- **Launcher: flow map drawer** (`{components.launcher-plate}`, `{components.launcher-plate-stage2}`, `{components.you-are-here-tag}`). A white `{colors.surface}` drawer that unfolds from the toolbar under the flow bar, over the dimmed page (ink scrim), with the launcher button shown pressed. At the top a search field. Then seven step columns on one track (user decision 2026-12-02; the mockup still draws the earlier eight): each column has its step disc on the track (ink check when done, ringed number otherwise), its code (LOC, BST, REC, CAT, GRP, PRT, MOV) in Barlow, its name, a state line (Done / **You are here** / Output) and live counts. The columns list no actions (user decision 2026-11-29); actions are found by the search field. The current step's column is tinted with an ink frame and the "You are here" tag. A band below holds the open plan and other saved plans (SAV, NEW, SET), the plates OVR (Overview), B/A (Before/after) and LBL (Location labels) in the place of the former stage-2 slots. The Keyboard box was removed on 2026-12-06 (user decision: it was not useful), from the app and the mockup. → [features menu](./mockups/features-menu.svg)
+- **Launcher: floor markings** (`{components.launcher-floor}`, `{components.launcher-tape}`, `{components.launcher-plate}`, `{components.you-are-here-tag}`). User decision 2026-12-06 (design L4 "Floor markings", picked over the flow map drawer after three rounds): light, minimal and readable at first sight. A pale `{colors.ground}` drawer drops from the toolbar and covers about half the screen (448px), over a light ink scrim, so the open page stays visible below; the launcher button is shown pressed. The top row holds the search field (focused on open, "Search features, actions and plans", `Ctrl`/`K` hint), the hint "Actions are found by search: try “round 2”, “apply all”, “undo” or “reset”", and Close with its `Esc` hint. One plain sentence says where you are: "You are at step 3 of 7, **Recommendations**, in the plan **Spring re-slot 2026**. The steps run left to right along the tape." Then one straight yellow floor tape with a thin ink edge, the only strong element, runs left to right and ends in an arrowhead. The seven steps (user decision 2026-12-02) are painted on the floor under it, with no cards: a large Barlow step number in `{colors.ink-muted}` with the code (LOC, BST, REC, CAT, GRP, PRT, MOV) small beside it, then the name, the state in words (Done / You are here / Output; Categories shows "Keyword rules and aisle categories") and the live counts. A done step has an ink check on the tape, a step still open a small white ring. Only the current step stands on a white `{components.launcher-plate}` with an ink frame, a pin on the tape and the "You are here" tag; the hovered or focused step gets the same plate, so every step reads as a target. The steps list no actions (user decision 2026-11-29); actions are found by search. One dashed floor zone below holds the plan and the views as rows of plain links: **Plan** (the open plan's name in Barlow and its data-as-of line), **Switch plan** (the other saved plans, then Saved plans, New Plan, New Plan from this import, Settings, each with its UI icon) and **Views** (Overview, Before/after, Location labels: "pages beside the steps, not steps themselves"). The links show no codes; SAV, NEW, SET, OVR, B/A and LBL still find them in search. The Keyboard box was removed on 2026-12-06 (user decision: it was not useful). → [features menu](./mockups/features-menu.svg)
 
 **Controls.**
 - **Buttons.** `{components.button-primary}` is ink fill with white text, used for one action per surface ("New Plan", "Print", "Apply" in the recommendation detail). `{components.button-secondary}` is white with an ink outline ("Run recommendations", "Apply all (15)", "Apply" in the moves drawer). `{components.button-tertiary}` is white with a border outline ("Undo last move", "Other location ▾", "Open as list"). "Reset…" is not a visible button: it is an item in the Recommendations "⋯" menu. `{components.button-link}` is underlined ink text ("Keep in place", "Before/after table"). `{components.button-disabled}` is a pale fill with grey text.
