@@ -33,3 +33,43 @@ Justas ba om tre nye design for menysiden (features-menyen / launcheren), laget 
   - Steg uten plater, der hover og fokus gir den hvite platen.
   - Plan og visninger som lenker i én stiplet sone.
   - Visningsgruppen omdøpes fra «More features» til «Views» (`lib/launcher/index.ts`, `tests/launcher.test.tsx`, `e2e/launcher.spec.ts`).
+
+## 2026-12-06 kl. 10:53 — Justas
+
+### Oppgave
+Justas ba om å committe designendringene og bygge L4 «Floor markings» i appen.
+
+### Plan
+- Committe UX-dokumentene og mockupen.
+- Bygge L4 med `bmad-build`:
+  - spec [spec-launcher-floor-markings.md](../../.docs/implementation-artifacts/spec-launcher-floor-markings.md);
+  - implementering ved sub-agent;
+  - review med tre uavhengige reviewere;
+  - e2e-port i fire nettlesere, kjørt av orkestreringsøkten.
+- To valg underveis, besluttet av Justas:
+  - teipen vises fra 1280px (under det brytes stegene uten teip);
+  - hintets eksempel for kjøring følger planens runde («round N+1»).
+
+### Resultat
+- `f1be01c` docs(ux): L4 som mockup og i DESIGN.md og EXPERIENCE.md, pluss alle tre designrundene.
+- `4071f6e` feat(launcher): L4 i appen:
+  - `frontend/modules/launcher/launcher.tsx`:
+    - lys gulvflate med søk, handlingshint og Close;
+    - setning om hvor du er, som også beskriver dialogen;
+    - de sju stegene langs en gul teip med markører;
+    - én lenke per steg, der hvit plate viser gjeldende steg og steget med hover eller fokus;
+    - stiplet sone med Plan, Switch plan og Views som rene lenker.
+  - `lib/launcher/index.ts`:
+    - gruppen heter «Views» (før «More features»);
+    - `actionsHintExamples(round)` gir eksemplene i hintet.
+  - `launcher-rail`-tokenene er fjernet fra `globals.css` og DESIGN.md, og `launcher-plate.code` er nå `ink-secondary` av kontrasthensyn.
+  - Testene er oppdatert, og det er lagt til en e2e-test for 1280/1024px.
+- Review: 20 funn. 11 ble rettet, og 9 ble avvist med begrunnelse (Review Triage Log i specen). Ingenting ble utsatt til `deferred-work.md`.
+- Verifisert:
+  - lint, typecheck, trace (43 kjerne-FR) og 964 enhetstester;
+  - e2e 704 bestått i chromium, firefox, msedge og webkit (0 feilet, 0 flaky, 0 hoppet over);
+  - skjermbilde av ekte app i 1440×900 stemmer med mockupen.
+- Åpent punkt fra forrige seksjon lukket (L4 bygget).
+
+### Åpne punkter
+Ingen.
