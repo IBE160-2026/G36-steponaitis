@@ -311,3 +311,6 @@
 - [x] 2026-12-05 [overview-redesign](853-2026-12-05-20-58-38-overview-redesign.md) — UX-DR21/22, EXPERIENCE.md (Plan overview) og Story 1.9-akseptkriteriet beskriver fortsatt den gamle Overview; oppdater til design B (ført i `deferred-work.md`) (løst 2026-12-05: `09cbde2`)
 - [ ] 2026-12-05 [sok-pa-labels-siden](851-2026-12-05-22-54-43-sok-pa-labels-siden.md) — PRD FR-48, UX-dokumentene og Story 14.1 beskriver ikke søket på Labels (`08911ca`); oppdater hvis det skal spores
 - [ ] 2026-12-05 [sok-pa-labels-siden](851-2026-12-05-22-54-43-sok-pa-labels-siden.md) — øyesjekk av søkefeltets plassering i Labels-verktøylinjen og markeringen av funnede etiketter
+- [ ] 2026-12-06 [skriv-ut-en-etikett-med-kopier](850-2026-12-06-08-20-36-skriv-ut-en-etikett-med-kopier.md) — bekreft valgene: maks 99 kopier, valgt etikett beholdes ved bytte av gang, utskrift i etikettypen som vises (`289e239`)
+- [ ] 2026-12-06 [skriv-ut-en-etikett-med-kopier](850-2026-12-06-08-20-36-skriv-ut-en-etikett-med-kopier.md) — øyesjekk ekte utskrift (skriver/PDF) av én etikett i flere kopier
+- [ ] 2026-12-06 [skriv-ut-en-etikett-med-kopier](850-2026-12-06-08-20-36-skriv-ut-en-etikett-med-kopier.md) — PRD FR-48, UX-dokumentene og Story 14.1 beskriver ikke utskrift av én etikett; oppdater hvis det skal spores
