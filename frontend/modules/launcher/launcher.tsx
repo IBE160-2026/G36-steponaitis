@@ -1,10 +1,12 @@
 "use client";
 
-// Launcher (UX-DR7, UX-DR8, UJ-8, Story 6.5): the toolbar grid button and the flow map drawer, a
-// modal dialog opened by the button or `Ctrl+K` / `⌘K` (also inside text fields). Seven step
-// columns with their state and live counts (plan summary only, AD-3), a band with the plans,
-// SAV/NEW/SET and the plates (OVR, B/A and LBL); the Keyboard box was removed on 2026-12-06. Typing replaces the columns
-// with grouped results; the registered actions are listed there only, not in the columns.
+// Launcher (UX-DR7, UX-DR8, UJ-8, Story 6.5): the toolbar grid button and the features menu, a
+// modal drawer opened by the button or `Ctrl+K` / `⌘K` (also inside text fields), drawn as design L4
+// "Floor markings" (2026-12-06): a pale floor with the search field, the actions hint and Close on
+// top, one sentence saying where you are, the seven steps painted along one yellow floor tape with
+// their state and live counts (plan summary only, AD-3), and a dashed zone with the open plan,
+// Switch plan and Views as plain links. Typing replaces the floor with grouped results; the
+// registered actions are listed there only, not on the floor.
 // Everything that is not a flow step comes from the data lists in lib/launcher; an action appended
 // to `LAUNCHER_ACTIONS` is found by search with no change to this file.
 // While the drawer is open, `#content` and the toolbar are `inert`; closing drops `inert` first and
@@ -34,6 +36,10 @@ import { type PlanSummary, usePlans, usePlanSummary } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
 import {
   BAND_ENTRIES,
+  ACTIONS_HINT,
+  actionsHintExamples,
+  ALONG_THE_TAPE,
+  CLOSE_LABEL,
   isLauncherShortcut,
   LAUNCHER_ACTIONS,
   LAUNCHER_STEPS,
@@ -49,6 +55,8 @@ import {
   PLATES_LABEL,
   type PlanRef,
   SEARCH_PLACEHOLDER,
+  SWITCH_PLAN_LABEL,
+  VIEWS_CAPTION,
   STEP_DONE,
   stepCountLines,
   stepState,
@@ -90,7 +98,7 @@ function otherModalOpen(): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Roving groups: each band group is one tab stop; ↑/↓ move within it, no wrap.
+// Roving groups: each zone group is one tab stop; ↑/↓ move within it, no wrap.
 
 type RovingItemProps = {
   "data-roving-index": number;
@@ -138,16 +146,16 @@ function RovingGroup({
 }
 
 // ---------------------------------------------------------------------------------------------
-// The drawer's body: the columns and band (blank query) or the grouped results.
+// The drawer's body: the floor markings (blank query) or the grouped results.
 
 export type LauncherBodyProps = {
   planId: string;
   currentStep?: StepKey;
-  /** Undefined until the summary loads: then columns show links and states only. */
+  /** Undefined until the summary loads: then the steps show links and states only, with no Plan block. */
   summary?: PlanSummary;
   /** The other saved plans (the open plan excluded), in server order. */
   plans: readonly PlanRef[];
-  /** `launcherResults(...)`; null shows the columns. */
+  /** `launcherResults(...)`; null shows the floor markings. */
   results: LauncherResults;
   query: string;
   /** Index of the highlighted result (across all groups). */
@@ -168,29 +176,72 @@ function preventAnd(run: () => void) {
   };
 }
 
-function StepDisc({ step, state }: { step: LauncherStep; state: StepStateText }) {
-  if (state === STEP_DONE) {
-    return (
-      <span aria-hidden="true" className="relative z-10 grid size-[26px] place-items-center rounded-full bg-ink text-surface">
+/** The tape's top edge, from the top of the steps (xl and up); its centre line is 5.5px lower. */
+const TAPE_TOP = "top-[42px]";
+
+/** One straight floor tape behind the seven steps: brand-yellow core, ink edges, arrowhead at the right. */
+function Tape() {
+  return (
+    <div
+      aria-hidden="true"
+      data-tape=""
+      className={cn("pointer-events-none absolute inset-x-0 hidden items-center xl:flex", TAPE_TOP)}
+    >
+      <span className="h-[11px] min-w-0 flex-1 border-y-[1.5px] border-ink bg-brand-mark" />
+      <svg width="22" height="24" viewBox="0 0 22 24" className="-my-[6.5px] -ml-px shrink-0">
+        <path d="M0 1 21 12 0 23Z" className="fill-brand-mark" />
+        <path
+          d="M.75 7.25V1.5L20.5 12 .75 22.5v-5.75"
+          fill="none"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          className="stroke-ink"
+        />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * A step's marker on the tape (decorative, xl and up): an ink disc with a check (Done), a pin with
+ * the "You are here" tag above the tape (current), otherwise a small white ring.
+ */
+function StepMarker({ state }: { state: StepStateText }) {
+  let marker: ReactNode;
+  if (state === YOU_ARE_HERE) {
+    marker = (
+      <>
+        {/* The tag's words come from CSS: the state line below already says them as text. */}
+        <span
+          data-tag={YOU_ARE_HERE}
+          className="absolute top-0 left-1.5 flex h-7 items-center gap-1 rounded-md border-[1.5px] border-ink bg-surface px-2 text-[12.5px] leading-none font-bold whitespace-nowrap text-ink after:content-[attr(data-tag)]"
+        >
+          <Icon name="pin" size={14} />
+        </span>
+        <span className="absolute top-[28px] left-[21px] size-0 border-x-[7px] border-t-[10px] border-x-transparent border-t-ink" />
+        <span className="absolute top-[40.5px] left-[21px] size-[14px] rounded-full border-2 border-surface bg-ink" />
+      </>
+    );
+  } else if (state === STEP_DONE) {
+    marker = (
+      <span className="absolute top-[37.5px] left-[18px] grid size-[20px] place-items-center rounded-full bg-ink text-surface">
         <Icon name="check" size={14} />
       </span>
     );
+  } else {
+    marker = (
+      <span className="absolute top-[41.5px] left-[22px] size-[12px] rounded-full border-[1.5px] border-ink bg-surface" />
+    );
   }
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "relative z-10 grid size-[26px] place-items-center rounded-full border-[1.5px] border-ink type-tag",
-        state === YOU_ARE_HERE ? "bg-ink text-surface" : "bg-surface text-ink",
-      )}
-    >
-      {step.number}
+    <span aria-hidden="true" className="relative hidden h-[66px] shrink-0 xl:block">
+      {marker}
     </span>
   );
 }
 
-/** One flow step: its link (code and name), its state and its live counts. One tab stop. */
-function StepColumn({
+/** One flow step painted on the floor: its marker, then one link with number, code, name, state and counts. */
+function StepMarking({
   step,
   planId,
   currentStep,
@@ -207,78 +258,121 @@ function StepColumn({
   const current = state === YOU_ARE_HERE;
   const counts = summary ? stepCountLines(step.key, summary) : [];
   return (
-    <div
-      role="group"
-      aria-label={step.name}
-      className={cn(
-        "flex min-w-0 flex-col items-start gap-1 rounded px-2.5 pb-3",
-        current && "bg-selected-tint ring-[1.5px] ring-ink ring-inset",
-      )}
-    >
-      <span className="-mb-0.5 pt-0 pb-1">
-        <StepDisc step={step} state={state} />
-      </span>
+    <div role="group" aria-label={step.name} className="relative flex min-w-0 flex-col">
+      <StepMarker state={state} />
       <Link
         href={planStepHref(planId, step.key)}
         aria-current={current ? "step" : undefined}
         onClick={preventAnd(() => onActivate({ kind: "step", id: `step:${step.key}`, step }))}
-        className={cn(ENTRY_LINK, "flex flex-col text-ink")}
+        className={cn(
+          ENTRY_LINK,
+          "flex min-w-0 flex-1 flex-col items-start gap-0.5 border-[1.5px] px-3.5 pt-2.5 pb-3 text-left break-words text-ink",
+          "hover:border-ink hover:bg-surface focus-visible:border-ink focus-visible:bg-surface",
+          current ? "border-ink bg-surface" : "border-transparent",
+        )}
       >
-        <span className="type-plate-code">{step.code}</span>
-        <span className="type-body-strong">{step.name}</span>
+        <span className="flex items-baseline gap-2">
+          <span className={cn("font-code text-[48px] leading-none font-bold", current ? "text-ink" : "text-ink-muted")}>
+            {step.number}
+          </span>
+          <span className="type-tag tracking-[0.12em] text-ink-secondary">{step.code}</span>
+        </span>
+        <span className="mt-1 text-[16px] leading-[1.25] font-semibold">{step.name}</span>
+        <span className={cn("text-[13px] leading-[1.4]", current ? "font-bold text-ink" : "font-medium text-ink-secondary")}>
+          {state}
+        </span>
+        {counts.map((line) => (
+          <span key={line} className={cn("text-[13px] leading-[1.4]", current ? "font-semibold" : "font-normal")}>
+            {line}
+          </span>
+        ))}
       </Link>
-      {current ? (
-        <span className="rounded-xs border-[1.5px] border-ink bg-surface px-1.5 py-0.5 text-ink type-tag">
-          {YOU_ARE_HERE}
-        </span>
-      ) : (
-        <span className="type-meta text-ink-secondary">{state}</span>
-      )}
-      {counts.map((line) => (
-        <span key={line} className="type-meta text-ink">
-          {line}
-        </span>
-      ))}
     </div>
   );
 }
 
-function PlansBand({
+/** The sentence's id: it is the drawer's accessible description while the floor shows. */
+const WHERE_ID = "launcher-where";
+
+/** "You are at step 3 of 7, Recommendations, in the plan …" — or "You are in the plan …" off a step. */
+function WhereYouAre({ currentStep, summary }: { currentStep?: StepKey; summary?: PlanSummary }) {
+  const step = LAUNCHER_STEPS.find((candidate) => candidate.key === currentStep);
+  const plan = summary && <strong className="font-bold text-ink">{summary.name}</strong>;
+  let where: ReactNode = null;
+  if (step) {
+    where = (
+      <>
+        {`You are at step ${step.number} of ${LAUNCHER_STEPS.length}, `}
+        <strong className="font-bold text-ink">{step.name}</strong>
+        {plan && <>, in the plan {plan}</>}.
+      </>
+    );
+  } else if (plan) {
+    where = <>You are in the plan {plan}.</>;
+  }
+  if (where === null) return null;
+  return (
+    <p id={WHERE_ID} className="text-[15px] leading-[1.4] wrap-anywhere text-ink-secondary">
+      {where}
+      {/* The tape shows from xl up only; below it the steps wrap. */}
+      <span className="hidden xl:inline"> {ALONG_THE_TAPE}</span>
+    </p>
+  );
+}
+
+const ZONE_LABEL = "block type-tag tracking-[0.12em] text-ink-secondary uppercase";
+
+/** A label in the dashed zone (decorative: each group is named by `aria-label`). */
+function ZoneLabel({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className={ZONE_LABEL}>
+      {children}
+    </span>
+  );
+}
+
+const ZONE_LINK = cn(ENTRY_LINK, "type-body-strong text-ink underline-offset-2 hover:underline");
+
+/** The open plan: its name and meta. Not a link. */
+function PlanBlock({ summary }: { summary: PlanSummary }) {
+  return (
+    <div className="flex w-64 max-w-full min-w-0 shrink-0 flex-col gap-1.5">
+      <span className={ZONE_LABEL}>Plan</span>
+      <span className="truncate font-code text-[18px] leading-tight font-bold text-ink">{summary.name}</span>
+      <span className="type-meta text-ink-secondary">{plateMeta(summary.data_as_of, summary.current_round)}</span>
+    </div>
+  );
+}
+
+/** Switch plan: the other recent plans, then `BAND_ENTRIES`, as plain links (one tab stop, ↑/↓ inside). */
+function SwitchPlanGroup({
   planId,
-  summary,
   plans,
   onActivate,
 }: {
   planId: string;
-  summary?: PlanSummary;
   plans: readonly PlanRef[];
   onActivate: (item: Item) => void;
 }) {
   const recent = plans.slice(0, RECENT_PLANS_MAX);
   return (
     <RovingGroup
-      label="Plans"
+      label={SWITCH_PLAN_LABEL}
       count={recent.length + BAND_ENTRIES.length}
-      className="flex min-w-0 flex-col gap-2 rounded-xl border border-border p-3"
+      className="flex min-w-0 flex-[1_1_20rem] flex-col gap-2"
     >
       {(item) => (
         <>
-          <h3 className="type-column-head text-ink-secondary">Plans</h3>
-          {summary && (
-            <div className="flex flex-col rounded border-l-[6px] border-ink bg-ground px-3 py-1.5">
-              <span className="truncate type-body-strong text-ink">{summary.name}</span>
-              <span className="type-meta text-ink-secondary">{plateMeta(summary.data_as_of, summary.current_round)}</span>
-            </div>
-          )}
+          <ZoneLabel>{SWITCH_PLAN_LABEL}</ZoneLabel>
           {recent.length > 0 && (
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-wrap gap-x-5 gap-y-1">
               {recent.map((plan, index) => (
-                <li key={plan.id}>
+                <li key={plan.id} className="min-w-0">
                   <Link
                     href={planOpenHref(plan.id)}
                     {...item(index)}
                     onClick={preventAnd(() => onActivate({ kind: "plan", id: `plan:${plan.id}`, plan }))}
-                    className={cn(ENTRY_LINK, "block truncate type-button text-ink underline underline-offset-2")}
+                    className={cn(ZONE_LINK, "block truncate underline")}
                   >
                     {plan.name}
                   </Link>
@@ -286,18 +380,16 @@ function PlansBand({
               ))}
             </ul>
           )}
-          <ul className="flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {BAND_ENTRIES.map((entry, index) => (
               <li key={entry.id}>
                 <Link
                   href={entry.href(planId)}
                   {...item(recent.length + index)}
                   onClick={preventAnd(() => onActivate({ kind: "band", id: `band:${entry.id}`, entry }))}
-                  className={cn(ENTRY_LINK, "flex w-44 flex-col rounded border border-border bg-surface px-2.5 py-1.5 text-ink")}
+                  className={ZONE_LINK}
                 >
-                  <span className="type-code">{entry.code}</span>
-                  <span className="type-body-strong">{entry.name}</span>
-                  <span className="type-caption text-ink-secondary">{entry.description}</span>
+                  {entry.name}
                 </Link>
               </li>
             ))}
@@ -308,27 +400,28 @@ function PlansBand({
   );
 }
 
-function PlatesBand({ planId, onActivate }: { planId: string; onActivate: (item: Item) => void }) {
+/** Views: Overview, Before/after and Location labels as plain links (one tab stop, ↑/↓ inside). */
+function ViewsGroup({ planId, onActivate }: { planId: string; onActivate: (item: Item) => void }) {
   return (
-    <RovingGroup label={PLATES_LABEL} count={PLATE_ENTRIES.length} className="flex flex-col gap-2">
+    <RovingGroup label={PLATES_LABEL} count={PLATE_ENTRIES.length} className="flex min-w-0 flex-col gap-2">
       {(item) => (
         <>
-          {PLATE_ENTRIES.map((entry, index) => (
-            <Link
-              key={entry.id}
-              href={entry.href(planId)}
-              {...item(index)}
-              onClick={preventAnd(() => onActivate({ kind: "band", id: `band:${entry.id}`, entry }))}
-              className={cn(
-                ENTRY_LINK,
-                "flex w-52 flex-col items-start rounded border-[1.4px] border-border bg-surface px-3 py-2 text-left text-ink",
-              )}
-            >
-              <span className="font-code text-[34px] leading-none font-bold">{entry.code}</span>
-              <span className="type-body-strong">{entry.name}</span>
-              <span className="type-caption text-ink-secondary">{entry.description}</span>
-            </Link>
-          ))}
+          <ZoneLabel>{PLATES_LABEL}</ZoneLabel>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+            {PLATE_ENTRIES.map((entry, index) => (
+              <li key={entry.id}>
+                <Link
+                  href={entry.href(planId)}
+                  {...item(index)}
+                  onClick={preventAnd(() => onActivate({ kind: "band", id: `band:${entry.id}`, entry }))}
+                  className={ZONE_LINK}
+                >
+                  {entry.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="type-meta text-ink-secondary">{VIEWS_CAPTION}</p>
         </>
       )}
     </RovingGroup>
@@ -439,16 +532,13 @@ export function LauncherBody({
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
+      <WhereYouAre currentStep={currentStep} summary={summary} />
       <div className="relative">
-        {/* The track the step discs sit on. */}
-        <span
-          aria-hidden="true"
-          className="absolute top-[12px] right-4 left-4 hidden h-0.5 bg-launcher-rail xl:block"
-        />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        <Tape />
+        <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4 xl:grid-cols-7">
           {LAUNCHER_STEPS.map((step) => (
-            <StepColumn
+            <StepMarking
               key={step.key}
               step={step}
               planId={planId}
@@ -459,11 +549,36 @@ export function LauncherBody({
           ))}
         </div>
       </div>
-      <div className="grid gap-3 border-t border-hairline pt-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <PlansBand planId={planId} summary={summary} plans={plans} onActivate={onActivate} />
-        <PlatesBand planId={planId} onActivate={onActivate} />
+      <div className="flex flex-wrap gap-x-10 gap-y-4 rounded border-[1.5px] border-dashed border-ink-secondary px-5 py-4">
+        {summary && <PlanBlock summary={summary} />}
+        <SwitchPlanGroup planId={planId} plans={plans} onActivate={onActivate} />
+        <ViewsGroup planId={planId} onActivate={onActivate} />
       </div>
     </div>
+  );
+}
+
+/** The drawer's Close button with its visual `Esc` hint (it must sit inside the launcher's `Dialog.Root`). */
+export function LauncherClose() {
+  return (
+    <Dialog.Close asChild>
+      <button
+        type="button"
+        aria-keyshortcuts="Escape"
+        className="group ml-auto flex shrink-0 items-center gap-2 rounded-lg text-[13px] leading-none font-medium text-ink-secondary"
+      >
+        <kbd
+          aria-hidden="true"
+          className="rounded border border-b-2 border-input-border bg-surface px-1.5 py-0.5 font-code text-[12px] leading-none font-bold text-ink"
+        >
+          Esc
+        </kbd>
+        <span>{CLOSE_LABEL}</span>
+        <span className="grid size-9 place-items-center rounded-lg border border-input-border bg-surface text-ink group-hover:border-ink">
+          <Icon name="close" size={18} />
+        </span>
+      </button>
+    </Dialog.Close>
   );
 }
 
@@ -510,6 +625,7 @@ function PlanLauncher({
   // What to do once the drawer has closed (and focus is back on the grid button).
   const pending = useRef<(() => void) | null>(null);
   const listboxId = useId();
+  const hintId = useId();
   const optionPrefix = useId();
   const optionId = useCallback((index: number) => `${optionPrefix}-${index}`, [optionPrefix]);
 
@@ -661,11 +777,11 @@ function PlanLauncher({
         <Dialog.Portal>
           <Dialog.Overlay
             style={{ top }}
-            className="fixed inset-x-0 bottom-0 z-50 bg-ink/45 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            className="fixed inset-x-0 bottom-0 z-50 bg-ink/30 data-[state=open]:animate-in data-[state=open]:fade-in-0"
           />
           <Dialog.Content
             aria-modal="true"
-            aria-describedby={undefined}
+            aria-describedby={WHERE_ID}
             style={{ top, maxHeight: `calc(100dvh - ${top}px)` }}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
@@ -679,33 +795,41 @@ function PlanLauncher({
               pending.current = null;
               next?.();
             }}
-            className="fixed inset-x-0 z-50 overflow-y-auto border-b border-border bg-surface px-page-gutter py-4 text-ink shadow-overlay"
+            className="fixed inset-x-0 z-50 overflow-y-auto border-b border-border bg-ground px-page-gutter pt-3 pb-4 text-ink shadow-overlay"
           >
             <Dialog.Title className="sr-only">{LAUNCHER_LABEL}</Dialog.Title>
             <div className="mx-auto flex max-w-[1440px] flex-col gap-4">
-              <div className="relative max-w-[560px]">
-                <Icon
-                  name="search"
-                  size={16}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-secondary"
-                />
-                <input
-                  ref={search}
-                  type="text"
-                  role="combobox"
-                  aria-label={SEARCH_PLACEHOLDER}
-                  aria-autocomplete="list"
-                  aria-expanded={results !== null && flat.length > 0}
-                  aria-controls={results !== null && flat.length > 0 ? listboxId : undefined}
-                  aria-activedescendant={highlightedId}
-                  placeholder={SEARCH_PLACEHOLDER}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={query}
-                  onChange={onSearchChange}
-                  onKeyDown={onSearchKeyDown}
-                  className="h-control-lg w-full min-w-0 rounded-lg border border-input-border bg-surface pr-3 pl-9 text-ink type-body placeholder:text-ink-muted"
-                />
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div className="relative max-w-[640px] min-w-0 flex-[1_1_20rem]">
+                  <Icon
+                    name="search"
+                    size={18}
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink"
+                  />
+                  <input
+                    ref={search}
+                    type="text"
+                    role="combobox"
+                    aria-label={SEARCH_PLACEHOLDER}
+                    aria-autocomplete="list"
+                    aria-expanded={results !== null && flat.length > 0}
+                    aria-controls={results !== null && flat.length > 0 ? listboxId : undefined}
+                    aria-activedescendant={highlightedId}
+                    aria-describedby={hintId}
+                    placeholder={SEARCH_PLACEHOLDER}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={query}
+                    onChange={onSearchChange}
+                    onKeyDown={onSearchKeyDown}
+                    className="h-11 w-full min-w-0 rounded-lg border border-input-border bg-surface pr-3 pl-11 text-ink type-body placeholder:text-ink-muted"
+                  />
+                </div>
+                <p id={hintId} className="min-w-0 flex-[1_1_16rem]">
+                  <span className="block type-body-strong text-ink">{ACTIONS_HINT}</span>
+                  <span className="block type-body text-ink-secondary">{actionsHintExamples(summary?.current_round)}</span>
+                </p>
+                <LauncherClose />
               </div>
               <LauncherBody
                 planId={planId}

@@ -70,8 +70,6 @@
   --color-stage2-outline: #6B727A;
   --color-stage2-code: #7E858D;
   --color-stage2-text: #AEB4BA;
-  --color-launcher-rail: #454B52;
-  --color-launcher-rail-edge: #5A6168;
   /* Colours: movement class */
   --color-class-fast: var(--colour-fast);
   --color-class-medium: var(--colour-medium);

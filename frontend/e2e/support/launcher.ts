@@ -25,17 +25,17 @@ export function gridButton(page: Page): Locator {
   return page.getByRole("button", { name: "Open the launcher" });
 }
 
-/** The launcher's plates beside the Plans band: plan views that are not flow steps. */
-const PLATES = { OVR: /^OVR/, "B/A": /^B\/A/, LBL: /^LBL/ } as const;
+/** The launcher's Views (plan views that are not flow steps): each code's text-only link name. */
+const PLATES = { OVR: "Overview", "B/A": "Before/after", LBL: "Location labels" } as const;
 
 /**
- * Opens Overview (OVR), Before/after (B/A) or Location labels (LBL) from its launcher plate: these
+ * Opens Overview (OVR), Before/after (B/A) or Location labels (LBL) from the launcher's Views: these
  * are not in the flow bar. The caller waits for the URL.
  */
 export async function openPlate(page: Page, code: keyof typeof PLATES) {
   await gridButton(page).click();
   await expect(launcher(page)).toBeVisible();
-  await launcher(page).getByRole("link", { name: PLATES[code] }).click();
+  await launcher(page).getByRole("group", { name: "Views", exact: true }).getByRole("link", { name: PLATES[code], exact: true }).click();
   await expect(launcher(page)).toBeHidden();
 }
 

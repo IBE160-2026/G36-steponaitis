@@ -1232,7 +1232,7 @@ test.describe("user journeys of a logged-in planner", () => {
     await planReady(page);
 
     // Failure path: "xyz" matches nothing; Esc closes the drawer and focus returns to the grid
-    // button; CAT and LBL are active links.
+    // button; CAT and Location labels are active links.
     await page.keyboard.press("Control+k");
     await page.keyboard.type("xyz");
     await expect(launcher(page).getByText("No feature or saved plan matches “xyz”.")).toBeVisible();
@@ -1243,7 +1243,7 @@ test.describe("user journeys of a logged-in planner", () => {
     const cat = launcher(page).getByRole("link", { name: /CAT/ });
     await expect(cat).not.toContainText("Coming in stage 2");
     await expect(cat).not.toHaveAttribute("aria-disabled");
-    const lbl = launcher(page).getByRole("link", { name: /LBL/ });
+    const lbl = launcher(page).getByRole("link", { name: "Location labels", exact: true });
     await expect(lbl).not.toContainText("Coming in stage 2");
     await expect(lbl).not.toHaveAttribute("aria-disabled");
     await expect(lbl).toHaveAttribute("href", `/plans/${spring.id}/labels`);
@@ -1420,10 +1420,10 @@ test.describe("user journey steps of stage 2: location labels", () => {
     await page.goto(`/plans/${planId}/overview`);
     await planReady(page);
 
-    // The launcher's LBL plate opens the label print view on the first aisle.
+    // The launcher's Location labels view link opens the label print view on the first aisle.
     await page.keyboard.press("Control+k");
     await expect(launcher(page)).toBeVisible();
-    const lbl = launcher(page).getByRole("link", { name: /LBL/ });
+    const lbl = launcher(page).getByRole("link", { name: "Location labels", exact: true });
     await expect(lbl).not.toHaveAttribute("aria-disabled");
     await lbl.click();
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=A$`));
@@ -1485,7 +1485,7 @@ test.describe("user journey steps of stage 2: location labels", () => {
     // Back on the labels of aisle B the label follows the part: none for the emptied location,
     // one for the location the part is in now, at the server's place in the Walk Path order.
     await gridButton(page).click();
-    await launcher(page).getByRole("link", { name: /LBL/ }).click();
+    await launcher(page).getByRole("link", { name: "Location labels", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/labels\\?aisle=A$`));
     await picker.selectOption("B");
     const after = aislePairs(await labelsOf(request, planId), "B");

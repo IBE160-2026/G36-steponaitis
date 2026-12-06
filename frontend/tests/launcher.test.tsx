@@ -1,3 +1,4 @@
+import { Dialog } from "radix-ui";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import type { CommandEvent, PlanSummary } from "@/lib/api/plans";
 import { SAVING_REASON, type SendResult } from "@/lib/commands";
 import { applyAllQuestion, NO_OPEN_TO_APPLY, resetQuestion } from "@/lib/copy";
 import {
+  actionsHintExamples,
   BAND_ENTRIES,
   BEFORE_AFTER_ENTRY,
   LABELS_ENTRY,
@@ -27,7 +29,7 @@ import {
   stepCountLines,
   stepState,
 } from "@/lib/launcher";
-import { FLOW_STEPS } from "@/lib/view-state/steps";
+import { FLOW_STEPS, type StepKey } from "@/lib/view-state/steps";
 import {
   NEW_PLAN_HREF,
   newPlanFromHref,
@@ -37,7 +39,7 @@ import {
   planStepHref,
   SAVED_PLANS_HREF,
 } from "@/lib/view-state/urls";
-import { LauncherBody, type LauncherResults, resolveActions } from "@/modules/launcher/launcher";
+import { LauncherBody, LauncherClose, type LauncherResults, resolveActions } from "@/modules/launcher/launcher";
 
 // Story 6.5 (UX-DR7, UX-DR8, UJ-8): the launcher's data lists, its pure helpers and the drawer
 // body rendered to static markup (Vitest has no DOM, so keys and focus are covered in e2e).
@@ -87,14 +89,21 @@ function text(markup: string): string {
   return markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 
-function body(props: { actions?: readonly LauncherAction[]; query?: string; summary?: PlanSummary | null } = {}) {
+function body(
+  props: {
+    actions?: readonly LauncherAction[];
+    query?: string;
+    summary?: PlanSummary | null;
+    currentStep?: StepKey | null;
+  } = {},
+) {
   const sum = props.summary === null ? undefined : (props.summary ?? summary());
   const resolved = sum ? resolveActions(props.actions ?? LAUNCHER_ACTIONS, context({ summary: sum })) : [];
   const results: LauncherResults = launcherResults(props.query ?? "", { actions: resolved, plans: [OTHER] });
   return renderToStaticMarkup(
     <LauncherBody
       planId={PLAN}
-      currentStep="parts"
+      currentStep={props.currentStep === null ? undefined : (props.currentStep ?? "parts")}
       summary={sum}
       plans={[OTHER]}
       results={results}
@@ -107,7 +116,7 @@ function body(props: { actions?: readonly LauncherAction[]; query?: string; summ
   );
 }
 
-/** The markup of the column `role="group"` labelled `name` (up to the next column). */
+/** The markup of the step or zone `role="group"` labelled `name` (up to the next group). */
 function column(markup: string, name: string): string {
   const start = markup.indexOf(`role="group" aria-label="${name}"`);
   expect(start).toBeGreaterThanOrEqual(0);
@@ -166,7 +175,7 @@ describe("ux_dr7 launcher data", () => {
     expect(LABELS_ENTRY.description).toBe("Print a QR label for every part stocked in an aisle");
     // Overview and Before/after sit beside LBL, not among the step columns (regrouped 2026-12-02).
     expect(PLATE_ENTRIES.map((entry) => entry.code)).toEqual(["OVR", "B/A", "LBL"]);
-    expect(PLATES_LABEL).toBe("More features");
+    expect(PLATES_LABEL).toBe("Views");
     expect(SEARCH_PLACEHOLDER).toBe("Search features, actions and plans");
   });
 
@@ -400,15 +409,15 @@ describe("uj8 launcher drawer", () => {
       .map((link) => link.slice(0, link.indexOf("</a>")));
     expect(links).toHaveLength(3);
     const [ovr, beforeAfter, lbl] = links;
+    // The views links are text-only: the name, no code (OVR, B/A and LBL still find them in search).
     expect(ovr).toContain(`href="${planStepHref(PLAN, "overview")}"`);
-    expect(text(ovr)).toContain("OVR");
-    expect(text(ovr)).toContain("Overview");
+    const name = (link: string) => text(link.slice(link.indexOf(">") + 1)).trim();
+    expect(name(ovr)).toBe("Overview");
     expect(beforeAfter).toContain(`href="${planStepHref(PLAN, "before-after")}"`);
-    expect(text(beforeAfter)).toContain("B/A");
-    expect(text(beforeAfter)).toContain("Before/after");
+    expect(name(beforeAfter)).toBe("Before/after");
     expect(lbl).toContain(`href="${planLabelsHref(PLAN)}"`);
-    expect(text(lbl)).toContain("LBL");
-    expect(text(lbl)).toContain("Location labels");
+    expect(name(lbl)).toBe("Location labels");
+    expect(text(plates)).toContain("Pages beside the steps, not steps themselves");
     for (const link of links) {
       expect(link).not.toContain("aria-disabled");
       expect(text(link)).not.toContain("Coming in stage 2");
@@ -456,6 +465,108 @@ describe("uj8 launcher drawer", () => {
     const markup = body({ query: "mov" });
     expect(markup).toContain('id="option-0" role="option" aria-selected="true"');
     expect(text(markup)).toContain("MOV Move list");
+  });
+});
+
+/** The where-you-are sentence's text (tags dropped without adding spaces). */
+function sentence(markup: string): string {
+  const match = /<p[^>]*>(You are .*?|<span[^>]*>The steps .*?)<\/p>/.exec(markup);
+  return (match?.[1] ?? "").replace(/<[^>]+>/g, "");
+}
+
+describe("ux_dr7 floor markings", () => {
+  it("ux_dr7_sentence_on_a_step_names_the_step_and_the_plan", () => {
+    expect(sentence(body({ currentStep: "recommendations" }))).toBe(
+      "You are at step 3 of 7, Recommendations, in the plan Spring layout. The steps run left to right along the tape.",
+    );
+  });
+
+  it("ux_dr7_sentence_off_a_step_names_the_plan_only", () => {
+    const markup = body({ currentStep: null });
+    expect(sentence(markup)).toBe("You are in the plan Spring layout. The steps run left to right along the tape.");
+    // Off a step no link is current and no marker says "You are here".
+    expect(markup).not.toContain('aria-current="step"');
+    expect(markup).not.toContain('data-tag="You are here"');
+  });
+
+  it("ux_dr7_sentence_without_the_summary_leaves_out_the_plan", () => {
+    const markup = body({ currentStep: "recommendations", summary: null });
+    expect(sentence(markup)).toBe("You are at step 3 of 7, Recommendations. The steps run left to right along the tape.");
+    // No Plan block until the summary loads; the steps still link and show their state.
+    expect(text(markup)).not.toContain("Data as of");
+    expect(text(markup)).not.toContain("Spring layout");
+    expect(column(markup, "Recommendations")).toContain(`href="${planStepHref(PLAN, "recommendations")}"`);
+  });
+
+  it("ux_dr7_the_current_step_link_is_aria_current_on_the_plate", () => {
+    const markup = body({ currentStep: "recommendations" });
+    expect(markup).toContain('<p id="launcher-where"');
+    const rec = column(markup, "Recommendations");
+    expect(rec).toMatch(/<a [^>]*aria-current="step"/);
+    expect(rec).toContain('data-tag="You are here"');
+    expect(markup.match(/aria-current="step"/g)).toHaveLength(1);
+    for (const step of FLOW_STEPS.filter((candidate) => candidate.key !== "recommendations")) {
+      expect(column(markup, step.name)).not.toContain("aria-current");
+    }
+    // One link per step covers the whole marking: number, code, name, state, counts; the marker is hidden.
+    expect(rec.match(/<a /g)).toHaveLength(1);
+    expect(text(rec.slice(rec.indexOf("<a "), rec.indexOf("</a>")))).toMatch(
+      /^ 3 REC Recommendations You are here Round 1 · 4 to apply $/,
+    );
+    expect(rec).toMatch(/^role="group" aria-label="Recommendations"[^>]*><span aria-hidden="true"/);
+  });
+
+  it("ux_dr7_switch_plan_holds_the_other_plans_then_the_band_entries", () => {
+    const markup = body();
+    expect(text(markup)).toContain("Plan Spring layout Data as of 2026-09-30 · round 1");
+    const switchPlan = column(markup, "Switch plan");
+    const links = switchPlan
+      .split("<a")
+      .slice(1)
+      .map((link) => link.slice(0, link.indexOf("</a>")));
+    expect(links.map((link) => text(link.slice(link.indexOf(">") + 1)).trim())).toEqual([
+      "Autumn trial",
+      ...BAND_ENTRIES.map((entry) => entry.name),
+    ]);
+    expect(links.map((link) => /href="([^"]+)"/.exec(link)?.[1])).toEqual([
+      `/plans/${OTHER.id}`,
+      ...BAND_ENTRIES.map((entry) => entry.href(PLAN)),
+    ]);
+    for (const code of ["SAV", "NEW", "SET"]) expect(text(switchPlan)).not.toContain(code);
+    // The open plan is not a link.
+    expect(markup).not.toContain(`href="/plans/${PLAN}"`);
+  });
+
+  it("ux_dr7_hint_run_example_follows_the_plans_round", () => {
+    expect(actionsHintExamples(0)).toBe("Try “round 1”, “apply all”, “undo” or “reset”.");
+    expect(actionsHintExamples(1)).toBe("Try “round 2”, “apply all”, “undo” or “reset”.");
+    // Each run example finds the run action of that plan.
+    for (const round of [0, 1]) {
+      const actions = resolveActions(LAUNCHER_ACTIONS, context({ summary: summary({ current_round: round }) }));
+      const example = /“(round \d+)”/.exec(actionsHintExamples(round))?.[1] ?? "";
+      const ids = (launcherResults(example, { actions, plans: [] }) ?? []).flatMap((group) => group.items.map((item) => item.id));
+      expect(ids).toContain("action:run-recommendations");
+    }
+    // Before the summary gives the round, the run example is left out.
+    expect(actionsHintExamples()).toBe("Try “apply all”, “undo” or “reset”.");
+  });
+
+  it("ux_dr7_no_sentence_off_a_step_before_the_summary", () => {
+    const markup = body({ currentStep: null, summary: null });
+    expect(markup).not.toContain('id="launcher-where"');
+    expect(text(markup)).not.toContain("along the tape");
+  });
+
+  it("ux_dr7_close_button_with_its_esc_hint", () => {
+    const markup = renderToStaticMarkup(
+      <Dialog.Root open>
+        <LauncherClose />
+      </Dialog.Root>,
+    );
+    expect(markup).toMatch(/^<button type="button" aria-keyshortcuts="Escape"/);
+    expect(markup).toMatch(/<kbd aria-hidden="true"[^>]*>Esc<\/kbd>/);
+    expect(markup).toContain("<span>Close</span>");
+    expect(markup.match(/<button/g)).toHaveLength(1);
   });
 });
 

@@ -1,11 +1,13 @@
-// Launcher data (UX-DR7, UX-DR8, UJ-8, Story 6.5): everything the flow map drawer offers that is not
-// a flow step, as plain data, plus the pure helpers that word its states and counts and match its
-// search. The seven step columns are Locations, Best locations, Recommendations, Categories, Pick
-// groups, Parts and Move list; Overview, Before/after and Location labels are the plates beside
-// the Plans band (regrouped 2026-12-02; the Keyboard box was removed 2026-12-06). The drawer (modules/launcher) only renders these lists, so a later epic adds an action
+// Launcher data (UX-DR7, UX-DR8, UJ-8, Story 6.5): everything the features menu (design L4 "Floor
+// markings", 2026-12-06) offers that is not a flow step, as plain data, plus the pure helpers that
+// word its states and counts and match its search. The seven steps along the tape are Locations,
+// Best locations, Recommendations, Categories, Pick groups, Parts and Move list; the dashed zone
+// below holds Switch plan (the other plans, then `BAND_ENTRIES`) and Views (`PLATE_ENTRIES`:
+// Overview, Before/after and Location labels). Zone links show names only; their codes stay
+// searchable. The drawer (modules/launcher) only renders these lists, so a later epic adds an action
 // (Undo last move, Reset… in Epic 7) by appending it to `LAUNCHER_ACTIONS`, without touching the
-// launcher's code. Actions are found by search only; the step columns list no actions. Counts come
-// from the plan summary only (AD-3).
+// launcher's code. Actions are found by search only; the steps list no actions. Counts come from
+// the plan summary only (AD-3).
 
 import type { CommandEvent, PlanSummary } from "@/lib/api/plans";
 import type { CommandBody, SendResult } from "@/lib/commands/client";
@@ -86,7 +88,7 @@ export type LauncherConfirm = {
   destructive: boolean;
 };
 
-/** A registered action: found by the launcher's search (the step columns list no actions). */
+/** A registered action: found by the launcher's search (the steps list no actions). */
 export type LauncherAction = {
   id: string;
   label: (ctx: LauncherContext) => string;
@@ -178,7 +180,7 @@ export const LAUNCHER_ACTIONS: readonly LauncherAction[] = [
   RESET_ACTION,
 ];
 
-/** An entry of the band that is not a flow step: SAV, NEW and SET, and the plates OVR, B/A and LBL. */
+/** A zone entry that is not a flow step: SAV, NEW and SET (Switch plan), and OVR, B/A and LBL (Views). */
 export type BandEntry = {
   id: string;
   code: string;
@@ -248,16 +250,33 @@ export const LABELS_ENTRY: BandEntry = {
   href: (planId) => planLabelsHref(planId),
 };
 
-/** The big plates beside the Plans band, in band order: OVR, B/A, then LBL. */
+/** The Views of the dashed zone, in order: Overview (OVR), Before/after (B/A), then Location labels (LBL). */
 export const PLATE_ENTRIES: readonly BandEntry[] = [OVERVIEW_ENTRY, BEFORE_AFTER_ENTRY, LABELS_ENTRY];
 
-/** The accessible name of the plates' group. */
-export const PLATES_LABEL = "More features";
+/** The name of the Views group (formerly "More features"). */
+export const PLATES_LABEL = "Views";
+/** The caption under the Views links. */
+export const VIEWS_CAPTION = "Pages beside the steps, not steps themselves";
+/** The name of the Switch plan group: the other recent plans, then `BAND_ENTRIES`. */
+export const SWITCH_PLAN_LABEL = "Switch plan";
 
-/** Every band entry search finds, listed under Actions: the Plans band's, then OVR, B/A and LBL. */
+/** Every zone entry search finds, listed under Actions: Switch plan's, then OVR, B/A and LBL. */
 export const SEARCH_BAND_ENTRIES: readonly BandEntry[] = [...BAND_ENTRIES, ...PLATE_ENTRIES];
 
 export const SEARCH_PLACEHOLDER = "Search features, actions and plans";
+/** The hint beside the search field: the steps list no actions. */
+export const ACTIONS_HINT = "Actions are found by search";
+/**
+ * The hint's examples. The run example follows the plan's round (user decision 2026-12-06), so it
+ * always finds the run action: “round N+1” on round N. Left out until the summary gives the round.
+ */
+export function actionsHintExamples(currentRound?: number): string {
+  const run = currentRound === undefined ? "" : `“round ${formatNumber(currentRound + 1)}”, `;
+  return `Try ${run}“apply all”, “undo” or “reset”.`;
+}
+export const CLOSE_LABEL = "Close";
+/** The end of the where-you-are sentence; it names the tape, so it shows only where the tape does. */
+export const ALONG_THE_TAPE = "The steps run left to right along the tape.";
 
 /** `No feature or saved plan matches “xyz”.` with the trimmed query in curly quotes. */
 export function NO_MATCH(query: string): string {
@@ -336,7 +355,7 @@ export type LauncherResultGroup<A extends SearchableAction = SearchableAction> =
  * Search results, grouped Steps / Actions / Saved plans with empty groups dropped. The trimmed
  * query matches case-insensitively as a substring of a step's code, name or keywords, an action's label or
  * keywords, a band entry's code, name or keywords (listed under Actions) or a plan's name. Items keep list
- * order. A blank query gives null (the columns show).
+ * order. A blank query gives null (the floor markings show).
  */
 export function launcherResults<A extends SearchableAction>(
   query: string,

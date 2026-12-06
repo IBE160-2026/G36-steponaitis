@@ -36,6 +36,7 @@ test.describe("uj8 launcher", () => {
     await expect(searchField(page)).toBeFocused();
     await expect(searchField(page)).toHaveValue("");
     await expect(page.locator("#content")).toHaveAttribute("inert", "");
+    await expect(searchField(page)).toHaveAccessibleDescription(/Actions are found by search/);
     // The toolbar is inert (and hidden from the accessibility tree), so find the button by its label.
     await expect(page.locator('button[aria-label="Open the launcher"]')).toHaveAttribute("aria-expanded", "true");
 
@@ -50,19 +51,25 @@ test.describe("uj8 launcher", () => {
     const cat = categories.getByRole("link", { name: /CAT/ });
     await expect(cat).toHaveAttribute("href", `/plans/${plan.id}/categories`);
     await expect(categories).toContainText("Keyword rules and aisle categories");
-    // Overview and Before/after are not columns: they are the plates beside LBL (Story 14.1).
+    // Overview and Before/after are not steps: they are the Views beside Location labels (Story 14.1).
     for (const name of ["Overview", "Before/after"]) {
       await expect(launcher(page).getByRole("group", { name, exact: true })).toHaveCount(0);
     }
-    const plates = launcher(page).getByRole("group", { name: "More features", exact: true });
-    await expect(plates.getByRole("link")).toHaveCount(3);
-    await expect(plates.getByRole("link", { name: /^OVR/ })).toHaveAttribute("href", `/plans/${plan.id}/overview`);
-    await expect(plates.getByRole("link", { name: /^B\/A/ })).toHaveAttribute("href", `/plans/${plan.id}/before-after`);
-    const lbl = plates.getByRole("link", { name: /^LBL/ });
+    const views = launcher(page).getByRole("group", { name: "Views", exact: true });
+    await expect(views.getByRole("link")).toHaveCount(3);
+    const overview = views.getByRole("link", { name: "Overview", exact: true });
+    const beforeAfter = views.getByRole("link", { name: "Before/after", exact: true });
+    await expect(overview).toHaveAttribute("href", `/plans/${plan.id}/overview`);
+    await expect(beforeAfter).toHaveAttribute("href", `/plans/${plan.id}/before-after`);
+    const lbl = views.getByRole("link", { name: "Location labels", exact: true });
     await expect(lbl).toHaveAttribute("href", `/plans/${plan.id}/labels`);
     await expect(lbl).not.toHaveAttribute("aria-disabled");
     await expect(lbl).not.toContainText("Coming in stage 2");
-    await expect(launcher(page).getByRole("button", { name: /LBL/ })).toHaveCount(0);
+    await expect(launcher(page).getByRole("button", { name: /Location labels/ })).toHaveCount(0);
+    // ↓ on Overview moves to Before/after inside the Views group.
+    await overview.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(beforeAfter).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(launcher(page)).toBeHidden();
@@ -70,10 +77,18 @@ test.describe("uj8 launcher", () => {
     await expect(page.locator("#content")).not.toHaveAttribute("inert");
     await expect(gridButton(page)).toHaveAttribute("aria-expanded", "false");
 
-    // Enter on LBL opens the location labels on the first aisle (Story 14.1).
+    // Close closes the drawer and returns focus to the grid button.
+    await gridButton(page).click();
+    await expect(launcher(page)).toBeVisible();
+    await launcher(page).getByRole("button", { name: "Close", exact: true }).click();
+    await expect(launcher(page)).toBeHidden();
+    await expect(gridButton(page)).toBeFocused();
+    await expect(page.locator("#content")).not.toHaveAttribute("inert");
+
+    // Enter on Location labels opens the labels on the first aisle (Story 14.1).
     await page.keyboard.press("Control+k");
     await expect(launcher(page)).toBeVisible();
-    await launcher(page).getByRole("link", { name: /LBL/ }).focus();
+    await launcher(page).getByRole("link", { name: "Location labels", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/labels\\?aisle=[^&]+$`));
   });
@@ -145,9 +160,16 @@ test.describe("uj8 launcher", () => {
     await expect(rec.getByText("Round 0 · 0 to apply")).toBeVisible();
     await expect(rec.getByRole("button")).toHaveCount(0);
     await expect(launcher(page).getByRole("button", { name: /^Run round/ })).toHaveCount(0);
-    // Locations, Best locations, Recommendations: the third Tab from the search field.
+    const recLink = rec.getByRole("link", { name: /REC/ });
+    // Off the step (Overview open), REC has no plate until it gets the focus.
+    await expect(recLink).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    // Close, then Locations, Best locations, Recommendations: the fourth Tab from the search field.
+    await pressTab(page);
+    await expect(launcher(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
     for (let i = 0; i < 3; i += 1) await pressTab(page);
-    await expect(rec.getByRole("link", { name: /REC/ })).toBeFocused();
+    await expect(recLink).toBeFocused();
+    // The focused step stands on the white plate.
+    await expect(recLink).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
     // Ctrl+K in the open drawer returns to the search field; the action is found there.
     await page.keyboard.press("Control+k");
@@ -247,6 +269,65 @@ test.describe("uj8 launcher", () => {
     await expect(launcher(page)).toHaveCount(0);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("combobox", { name: "To-location" })).toBeFocused();
+  });
+
+  test("uj8 the steps sit on the tape from 1280px and wrap below it", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createSamplePlan(request, `Launcher ${randomUUID().slice(0, 8)}`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/plans/${plan.id}/recommendations`);
+    await planReady(page);
+    const tops = async () => {
+      const ys = await Promise.all(
+        STEPS.map(async (name) => (await launcher(page).getByRole("group", { name, exact: true }).boundingBox())?.y ?? -1),
+      );
+      expect(ys).not.toContain(-1);
+      return ys;
+    };
+    const tape = launcher(page).locator("[data-tape]");
+    const sentence = launcher(page).locator("#launcher-where");
+    const noSideScroll = async () => {
+      const [doc, drawer] = await page.evaluate(() => {
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+        return [
+          document.documentElement.scrollWidth <= window.innerWidth,
+          dialog !== null && dialog.scrollWidth <= dialog.clientWidth,
+        ];
+      });
+      expect(doc && drawer).toBe(true);
+    };
+
+    // 1280px, the app's minimum width: one row of seven steps on the tape, with the "You are here" pin.
+    await page.keyboard.press("Control+k");
+    await expect(launcher(page)).toBeVisible();
+    const pin = launcher(page).locator('[data-tag="You are here"]');
+    await expect(pin).toBeVisible();
+    expect(await pin.evaluate((el) => getComputedStyle(el, "::after").content)).toBe('"You are here"');
+    await expect(tape).toBeVisible();
+    await expect(sentence).toContainText("along the tape", { useInnerText: true });
+    // Opened on Recommendations, the current step stands on the white plate while focus is in the search field.
+    await expect(searchField(page)).toBeFocused();
+    await expect(
+      launcher(page).getByRole("group", { name: "Recommendations", exact: true }).getByRole("link", { name: /REC/ }),
+    ).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    expect(new Set(await tops()).size).toBe(1);
+    await noSideScroll();
+    await page.keyboard.press("Escape");
+
+    // Below 1280px the steps wrap into rows and the tape and its markers are gone.
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.keyboard.press("Control+k");
+    await expect(launcher(page)).toBeVisible();
+    await expect(pin).toBeHidden();
+    await expect(tape).toBeHidden();
+    await expect(sentence).toBeVisible();
+    // The clause is in the DOM but `display: none` below xl, so compare the rendered text.
+    await expect(sentence).not.toContainText("along the tape", { useInnerText: true });
+    expect(new Set(await tops()).size).toBeGreaterThan(1);
+    await expect(launcher(page).getByRole("group", { name: "Recommendations", exact: true })).toContainText(
+      "You are here",
+    );
+    await noSideScroll();
   });
 
   test("uj8 off a plan there is no launcher", async ({ page }) => {
