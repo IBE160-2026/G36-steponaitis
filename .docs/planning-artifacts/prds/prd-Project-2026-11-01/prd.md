@@ -292,6 +292,7 @@ The planner can search for parts and locations from one search field.
 **Consequences (testable):**
 - Search matches part numbers, part descriptions and location codes, as partial text and ignoring upper/lower case.
 - A result opens the part or the location, from where the planner can make a manual move (FR-33).
+- On the Location labels page the same field finds the label of a part or a location instead (FR-48, decided 2026-12-05).
 
 ### 4.4 Movement classification
 
@@ -730,6 +731,8 @@ The planner can print a label for every part stocked in a location of a chosen a
 - The labels follow the plan: after a move, the part's label is at the location the part is in now.
 - The labels show each part where the plan puts it, so they are printed after the moves are carried out; the label view says so on screen.
 - A QR code scanned with a standard phone camera app returns the part number.
+- The label view has the search field (FR-15): a part or location result shows the first aisle, in Walk Path order of aisles, that has a label of it, marks those labels on screen and says how many; a part that is not stocked, or a location that holds no part, has no label, and the view says so (decided 2026-12-05).
+- One label can be printed alone (user decision 2026-12-06): the planner chooses a label on the paper (click, `Enter` or `Space`) or with search, sets **Copies** (a whole number from 1 to 99) and prints only that label that many times, in the label type on screen. The chosen label stays chosen when the aisle changes. Printing it fetches the labels again first, as Print does; a chosen label that is no longer in the plan is not printed and the view says so.
 
 ## 5. Cross-Cutting Non-Functional Requirements
 

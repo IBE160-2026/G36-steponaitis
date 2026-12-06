@@ -124,7 +124,7 @@ PRD glossary terms (§3) and IDs (FR-n, NFR-n, UJ-n, AD-n) are used verbatim. Wh
 
 **4.14 Location labels (stage 2)**
 
-- FR-48 `[S2]`: Print a label for every part stocked in a location of a chosen aisle (the plan as it is now) from a browser print view, locations in Walk Path order: location code in large text and, on the same line, a QR code encoding exactly the part number, scannable by a standard phone camera (decided 2026-11-28: the QR code gives the part number, not the location code; decided 2026-12-02: the part number is not printed as text). A **Label type** button next to **Print** chooses part labels instead: description in bold on top, part number under it, the same QR code at the bottom (decided 2026-12-02).
+- FR-48 `[S2]`: Print a label for every part stocked in a location of a chosen aisle (the plan as it is now) from a browser print view, locations in Walk Path order: location code in large text and, on the same line, a QR code encoding exactly the part number, scannable by a standard phone camera (decided 2026-11-28: the QR code gives the part number, not the location code; decided 2026-12-02: the part number is not printed as text). A **Label type** button next to **Print** chooses part labels instead: description in bold on top, part number under it, the same QR code at the bottom (decided 2026-12-02). The view has the search field (FR-15), which finds a part's or a location's label (decided 2026-12-05), and one chosen label can be printed alone in 1 to 99 copies (user decision 2026-12-06).
 
 ### NonFunctional Requirements
 
@@ -2682,7 +2682,7 @@ So that the category check runs on the demo data with no manual setup.
 
 ## Epic 14: Location labels with QR codes
 
-Stage 2, started only after the milestone 2 gate. The planner prints a label for every part stocked in a location of an aisle, with the location code in large text and, on the same line, a QR code of the part number a phone camera can read. Decided 2026-11-28, after the hand check of the print: the QR code gives the part number, not the location code, and the labels follow the plan. Decided 2026-12-02: the part number is not printed as text, and **Label type** next to **Print** chooses between these location labels and part labels (description, part number and the QR code of the part number).
+Stage 2, started only after the milestone 2 gate. The planner prints a label for every part stocked in a location of an aisle, with the location code in large text and, on the same line, a QR code of the part number a phone camera can read. Decided 2026-11-28, after the hand check of the print: the QR code gives the part number, not the location code, and the labels follow the plan. Decided 2026-12-02: the part number is not printed as text, and **Label type** next to **Print** chooses between these location labels and part labels (description, part number and the QR code of the part number). Added after the story was done: the search field finds a part's or a location's label (decided 2026-12-05), and one chosen label prints alone in a chosen number of copies (user decision 2026-12-06).
 
 ### Story 14.1: Print location labels for an aisle
 
@@ -2715,6 +2715,16 @@ So that locations are easy to find and a phone scan gives the part the plan puts
 **Then** the app shell is hidden, labels print black on white on A4 in a fixed grid without splitting a label across pages, nothing is clipped in a label, and nothing depends on printed backgrounds (NFR-9)
 **And** **Print** fetches the labels again and prints only after the new labels are rendered, as the move list does (AD-17), so another planner's latest save is on the printout; when that fetch fails, nothing prints and the error shows above the paper (added 2026-11-30).
 **And** a Playwright print check runs in `chromium`, `firefox` and `msedge`, and a QR code printed from Chrome scans to its part number with a standard phone camera app (checked by hand and noted in the session log).
+
+**Given** the search field "Search parts and locations" in the label view's toolbar (FR-15, added 2026-12-05)
+**When** I choose a part or a location result
+**Then** the view shows the first server aisle that has a label of it, marks those labels on screen (never in print), scrolls to the first and says "Part 70455: 2 labels in aisle A."; a location result stays in the label view instead of opening the Locations table
+**And** a part that is not stocked, or a location that holds no part, has no label, and the view says why; labels are matched by exact part number or location code, never parsed (AD-3); choosing another aisle clears the marks.
+
+**Given** a label chosen by a click, `Enter` or `Space` on the paper (each label is a toggle button with the name "Label A-19-03-01, part 70455"), or by a search result (its first label) (added 2026-12-06, user decision)
+**When** the view renders
+**Then** a screen-only bar shows "Chosen label: part 70455 in A-19-03-01", a **Copies** field (a whole number from 1 to 99, default 1; a wrong entry says "Enter a whole number of copies from 1 to 99." and disables Print label), **Print label** (secondary) and **Clear**; the choice stays when the aisle changes
+**And** **Print label** fetches the labels again (AD-17) and prints only the chosen label, as many times as Copies says, in rows of 3 and in the label type on screen; a chosen label that is no longer in the plan is not printed and the bar says "The chosen label is no longer in the plan. Choose another label."; after printing, **Print** prints the whole aisle again.
 
 ## Epic 15: Concurrent-edit warning
 
