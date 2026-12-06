@@ -70,6 +70,7 @@ Justas ba om å committe designendringene og bygge L4 «Floor markings» i appen
   - e2e 704 bestått i chromium, firefox, msedge og webkit (0 feilet, 0 flaky, 0 hoppet over);
   - skjermbilde av ekte app i 1440×900 stemmer med mockupen.
 - Åpent punkt fra forrige seksjon lukket (L4 bygget).
+- Pushet til `origin/main` etter ønske fra Justas (`7343684..96e9369`).
 
 ### Åpne punkter
 Ingen.
