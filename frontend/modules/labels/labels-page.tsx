@@ -21,15 +21,27 @@
 // first aisle, in server order, that has a label of it, outlines those labels and scrolls to the
 // first. Labels are matched by exact part number or location code, never parsed (AD-3). A part
 // that is not stocked, or a location that holds no part, has no label, and the page says so.
+// One label can be printed alone (decided 2026-12-06): a click on a label (or `Enter`/`Space`), or
+// a search result, chooses it; Copies (1 to MAX_LABEL_COPIES) and Print label print only that
+// label, in the shown label type, that many times. Print label fetches the labels again first, as
+// Print does; a chosen label that has left the plan's stock is never printed.
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/common/button";
+import { Input, InputErrorSlot } from "@/components/common/input";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
 import { SearchField } from "@/components/common/search-field";
 import { type AisleLabels, type Label, type LabelsView as LabelsData, usePlanLabels } from "@/lib/api/plans";
 import {
+  CHOOSE_LABEL_HINT,
+  CHOSEN_LABEL_GONE,
+  chosenLabelLine,
+  CLEAR_CHOSEN_LABEL,
+  LABEL_COPIES,
+  LABEL_COPIES_INVALID,
+  labelCardName,
   LABELS_AFTER_MOVES,
   LABELS_AISLE,
   LABELS_EMPTY_AISLE,
@@ -40,8 +52,10 @@ import {
   labelsHeading,
   type LabelTarget,
   NO_LABELS_TO_PRINT,
+  MAX_LABEL_COPIES,
   noLabelLine,
   PRINT_LABEL,
+  PRINT_ONE_LABEL,
 } from "@/lib/copy";
 import { usePrintAfterRender } from "@/lib/print";
 import { cn } from "@/lib/utils";
@@ -98,6 +112,26 @@ function labelKey(label: Label): string {
   return JSON.stringify([label.location.code, label.part]);
 }
 
+/** The label chosen for printing alone: one (location, part). */
+export type ChosenLabel = { code: string; part: string };
+
+/** The label `chosen` names, in any aisle; undefined when the plan no longer stocks that pair. */
+export function findChosenLabel(aisles: readonly AisleLabels[], chosen: ChosenLabel): Label | undefined {
+  for (const aisle of aisles) {
+    const label = aisle.labels.find((each) => each.location.code === chosen.code && each.part === chosen.part);
+    if (label) return label;
+  }
+  return undefined;
+}
+
+/** The number of copies typed, or null unless it is a whole number from 1 to MAX_LABEL_COPIES. */
+export function parseLabelCopies(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return null;
+  const copies = Number(trimmed);
+  return copies >= 1 && copies <= MAX_LABEL_COPIES ? copies : null;
+}
+
 /** The labels in rows of `LABELS_PER_ROW`, in response order. */
 function rows<T>(items: readonly T[]): T[][] {
   const result: T[][] = [];
@@ -110,6 +144,38 @@ function rows<T>(items: readonly T[]): T[][] {
 /** A found label on screen: outlined and tinted; neither prints. */
 const FOUND = "bg-selected-tint outline-3 outline-offset-2 outline-accent print:bg-transparent print:outline-none";
 
+/** The chosen label on screen: tinted, with a darker outline than a found one; neither prints. */
+const CHOSEN = "bg-selected-tint outline-3 outline-offset-2 outline-ink print:bg-transparent print:outline-none";
+
+/** How a label card is marked on screen and chosen; a printed copy has none of it. */
+type CardState = { found?: boolean; chosen?: boolean; onChoose?: () => void };
+
+/** The card's own attributes: a choosable card is a toggle button (click, `Enter` or `Space`). */
+function cardProps(label: Label, base: string, { found = false, chosen = false, onChoose }: CardState) {
+  const choosable = onChoose
+    ? {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": chosen,
+        "aria-label": labelCardName(label.location.code, label.part),
+        onClick: onChoose,
+        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          onChoose();
+        },
+      }
+    : {};
+  return {
+    "data-label": label.location.code,
+    "data-label-part": label.part,
+    "data-label-found": found || undefined,
+    "data-label-chosen": chosen || undefined,
+    className: cn(base, onChoose && "cursor-pointer print:outline-none", found && FOUND, chosen && CHOSEN),
+    ...choosable,
+  };
+}
+
 /**
  * A location label: one line with the 20pt code, then the 22mm QR code (decided 2026-12-02). 26mm
  * is the QR code with 2mm above and below. The part number is not printed as text: only the QR
@@ -118,14 +184,11 @@ const FOUND = "bg-selected-tint outline-3 outline-offset-2 outline-accent print:
  * one too wide even then ends with an ellipsis instead of running under the QR code, in a line box
  * tall enough for `truncate` not to cut descenders.
  */
-function LocationLabel({ label, found }: { label: Label; found: boolean }) {
+function LocationLabel({ label, ...state }: { label: Label } & CardState) {
   const pt = labelCodePt(label.location.code);
   return (
     <div
-      data-label={label.location.code}
-      data-label-part={label.part}
-      data-label-found={found || undefined}
-      className={cn("flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]", found && FOUND)}
+      {...cardProps(label, "flex h-[26mm] items-center justify-center overflow-hidden border border-print-ink pl-[2mm]", state)}
     >
       <span
         data-label-code
@@ -145,15 +208,13 @@ function LocationLabel({ label, found }: { label: Label; found: boolean }) {
  * code of the part number at the bottom. 42mm holds the three with 1.5mm above and below. A part
  * without a description gets no description line. The location is not printed.
  */
-function PartLabel({ label, found }: { label: Label; found: boolean }) {
+function PartLabel({ label, ...state }: { label: Label } & CardState) {
   return (
     <div
-      data-label={label.location.code}
-      data-label-part={label.part}
-      data-label-found={found || undefined}
-      className={cn(
+      {...cardProps(
+        label,
         "flex h-[42mm] flex-col items-center overflow-hidden border border-print-ink px-[2mm] py-[1.5mm] text-center",
-        found && FOUND,
+        state,
       )}
     >
       {label.description ? (
@@ -171,6 +232,15 @@ function PartLabel({ label, found }: { label: Label; found: boolean }) {
     </div>
   );
 }
+
+/** One label card of `type`. */
+function LabelCard({ label, type, ...state }: { label: Label; type: LabelType } & CardState) {
+  return type === "part" ? <PartLabel label={label} {...state} /> : <LocationLabel label={label} {...state} />;
+}
+
+/** The paper's classes: an A4-wide sheet on screen, the bare page in print. */
+const PAPER =
+  "mx-auto flex w-full max-w-[210mm] flex-col gap-[2mm] bg-print-paper p-[12mm] text-print-ink shadow-overlay print:max-w-none print:p-0 print:shadow-none";
 
 /** Scrolls the first found label into view once it is on the paper, and again for each new choice. */
 function ScrollToFound({ found, aisle }: { found: FoundLabel; aisle: string }) {
@@ -200,6 +270,18 @@ export type LabelsViewProps = {
   search?: ReactNode;
   /** The part or location last chosen in the search: its labels in this aisle are outlined. */
   found?: FoundLabel | null;
+  /** The label chosen for printing alone, if any (it may be in another aisle). */
+  chosen?: ChosenLabel | null;
+  /** Chooses a label on the paper; without it the cards are not buttons. */
+  onChoose?: (label: Label) => void;
+  onClearChosen?: () => void;
+  /** The Copies field's text. */
+  copies?: string;
+  onCopiesChange?: (copies: string) => void;
+  /** Print label: the page refetches and prints only the chosen label, `copies` times. */
+  onPrintOne?: () => void;
+  /** True from Print label until the print is done: only the chosen label's copies print. */
+  printingOne?: boolean;
 };
 
 /** The print view: toolbar (Print, Label type, aisle picker, heading, count), any fetch error, then the paper. */
@@ -214,8 +296,26 @@ export function LabelsView({
   error = null,
   search,
   found = null,
+  chosen = null,
+  onChoose,
+  onClearChosen,
+  copies = "1",
+  onCopiesChange,
+  onPrintOne,
+  printingOne = false,
 }: LabelsViewProps) {
   const failed = showsLoadError(error);
+  const chosenLabel = chosen ? findChosenLabel(labels.aisles, chosen) : undefined;
+  const copyCount = parseLabelCopies(copies);
+  const printOneDisabledReason = fetching
+    ? LABELS_PRINT_BUSY
+    : failed
+      ? LABELS_LOAD_FAILED
+      : !chosenLabel
+        ? CHOSEN_LABEL_GONE
+        : copyCount === null
+          ? LABEL_COPIES_INVALID
+          : undefined;
   const target = found?.target;
   const foundCount = target ? aisle.labels.filter((label) => isLabelOf(label, target)).length : 0;
   const foundLine = !target
@@ -279,31 +379,122 @@ export function LabelsView({
           </p>
           {found && foundCount > 0 ? <ScrollToFound found={found} aisle={aisle.aisle} /> : null}
         </div>
+        {chosen ? (
+          <PrintOneBar
+            chosen={chosen}
+            present={chosenLabel !== undefined}
+            copies={copies}
+            copiesValid={copyCount !== null}
+            onCopiesChange={onCopiesChange}
+            onPrintOne={onPrintOne}
+            onClear={onClearChosen}
+            disabledReason={printOneDisabledReason}
+            busy={fetching}
+          />
+        ) : onChoose ? (
+          <p data-labels-choose-hint className="type-body text-ink-secondary">
+            {CHOOSE_LABEL_HINT}
+          </p>
+        ) : null}
       </div>
       {failed ? (
         <div data-labels-error className="print:hidden">
           <PlanLoadError message={error.message || LABELS_LOAD_FAILED} />
         </div>
       ) : null}
-      <div
-        data-paper
-        data-label-type={type}
-        className="mx-auto flex w-full max-w-[210mm] flex-col gap-[2mm] bg-print-paper p-[12mm] text-print-ink shadow-overlay print:max-w-none print:p-0 print:shadow-none"
-      >
+      <div data-paper data-label-type={type} className={cn(PAPER, printingOne && chosenLabel && "print:hidden")}>
         {rows(aisle.labels).map((row) => (
           <div key={labelKey(row[0])} data-label-row className="grid break-inside-avoid grid-cols-3 gap-[2mm]">
-            {row.map((label) => {
-              const isFound = target !== undefined && isLabelOf(label, target);
-              return type === "part" ? (
-                <PartLabel key={labelKey(label)} label={label} found={isFound} />
-              ) : (
-                <LocationLabel key={labelKey(label)} label={label} found={isFound} />
-              );
-            })}
+            {row.map((label) => (
+              <LabelCard
+                key={labelKey(label)}
+                label={label}
+                type={type}
+                found={target !== undefined && isLabelOf(label, target)}
+                chosen={chosen !== null && label.location.code === chosen.code && label.part === chosen.part}
+                onChoose={onChoose && (() => onChoose(label))}
+              />
+            ))}
           </div>
         ))}
       </div>
+      {printingOne && chosenLabel && copyCount !== null ? (
+        <div data-paper-one data-label-type={type} className={cn(PAPER, "hidden print:flex")}>
+          {rows(Array.from({ length: copyCount }, (_, copy) => copy)).map((row) => (
+            <div key={row[0]} data-label-row className="grid break-inside-avoid grid-cols-3 gap-[2mm]">
+              {row.map((copy) => (
+                <LabelCard key={copy} label={chosenLabel} type={type} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** The chosen label, its Copies field, Print label and Clear (screen only: in the toolbar). */
+function PrintOneBar({
+  chosen,
+  present,
+  copies,
+  copiesValid,
+  onCopiesChange,
+  onPrintOne,
+  onClear,
+  disabledReason,
+  busy,
+}: {
+  chosen: ChosenLabel;
+  present: boolean;
+  copies: string;
+  copiesValid: boolean;
+  onCopiesChange?: (copies: string) => void;
+  onPrintOne?: () => void;
+  onClear?: () => void;
+  disabledReason?: string;
+  busy: boolean;
+}) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  return (
+    <section
+      data-labels-print-one
+      aria-label={PRINT_ONE_LABEL}
+      className="flex flex-col gap-1 rounded-lg border border-border bg-surface px-3 py-2"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <p data-labels-chosen className="type-body text-ink">
+          {present ? chosenLabelLine(chosen.part, chosen.code) : CHOSEN_LABEL_GONE}
+        </p>
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="type-body text-ink">
+            {LABEL_COPIES}
+          </label>
+          <Input
+            id={id}
+            data-labels-copies
+            // Text with a numeric keypad, not type="number" (as on Settings): the page words a
+            // wrong entry itself.
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            spellCheck={false}
+            value={copies}
+            errorId={copiesValid ? undefined : errorId}
+            onChange={(event) => onCopiesChange?.(event.currentTarget.value)}
+            className="h-control-sm w-16 px-2"
+          />
+        </div>
+        <Button variant="secondary" size="md" disabledReason={disabledReason} aria-busy={busy || undefined} onClick={onPrintOne}>
+          {PRINT_ONE_LABEL}
+        </Button>
+        <Button variant="link" onClick={onClear}>
+          {CLEAR_CHOSEN_LABEL}
+        </Button>
+      </div>
+      <InputErrorSlot id={errorId} error={copiesValid ? null : LABEL_COPIES_INVALID} />
+    </section>
   );
 }
 
@@ -323,7 +514,28 @@ export function LabelsPage({ planId }: { planId: string }) {
   const type = parseLabelType(searchParams);
   const labels = usePlanLabels(planId);
   const [found, setFound] = useState<FoundLabel | null>(null);
-  const { busy, print } = usePrintAfterRender(labels.refetch, labels.data ? labels.dataUpdatedAt : 0, LABELS_LOAD_FAILED);
+  const [chosen, setChosen] = useState<ChosenLabel | null>(null);
+  const [copies, setCopies] = useState("1");
+  const [printingOne, setPrintingOne] = useState(false);
+  const { busy, print } = usePrintAfterRender(
+    labels.refetch,
+    labels.data ? labels.dataUpdatedAt : 0,
+    LABELS_LOAD_FAILED,
+    () => {
+      // Print label: only while the fresh labels still have the chosen one (the bar says when not).
+      if (printingOne && !(chosen && labels.data && findChosenLabel(labels.data.aisles, chosen))) {
+        setPrintingOne(false);
+        return;
+      }
+      window.print();
+    },
+  );
+  useEffect(() => {
+    // The copies of one label print once; Print and the browser's own print show the aisle again.
+    const done = () => setPrintingOne(false);
+    window.addEventListener("afterprint", done);
+    return () => window.removeEventListener("afterprint", done);
+  }, []);
   const aisle = labels.data ? chooseAisle(labels.data.aisles, requested) : undefined;
   const replaceWith = aisle !== undefined && aisle.aisle !== requested ? aisle.aisle : undefined;
   useEffect(() => {
@@ -345,6 +557,9 @@ export function LabelsPage({ planId }: { planId: string }) {
   function show(target: LabelTarget) {
     setFound({ target });
     const next = aisleWithLabelOf(aisles, target);
+    // A search result also chooses its first label for printing alone.
+    const first = next?.labels.find((label) => isLabelOf(label, target));
+    if (first) setChosen({ code: first.location.code, part: first.part });
     if (next && next.aisle !== aisle?.aisle) router.replace(planLabelsHref(planId, next.aisle, type), { scroll: false });
   }
   return (
@@ -365,7 +580,20 @@ export function LabelsPage({ planId }: { planId: string }) {
       }}
       type={type}
       onTypeChange={(next) => router.replace(planLabelsHref(planId, aisle.aisle, next), { scroll: false })}
-      onPrint={() => void print()}
+      onPrint={() => {
+        setPrintingOne(false);
+        void print();
+      }}
+      chosen={chosen}
+      onChoose={(label) => setChosen({ code: label.location.code, part: label.part })}
+      onClearChosen={() => setChosen(null)}
+      copies={copies}
+      onCopiesChange={setCopies}
+      onPrintOne={() => {
+        setPrintingOne(true);
+        void print();
+      }}
+      printingOne={printingOne}
       fetching={labels.isFetching || busy}
       error={labels.error}
     />

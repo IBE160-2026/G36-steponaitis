@@ -7,6 +7,10 @@ import { ApiError } from "@/lib/api/errors";
 import * as importsApi from "@/lib/api/imports";
 import { type AisleLabels, type LabelsView as LabelsData, planLabelsKey, planRootKey } from "@/lib/api/plans";
 import {
+  CHOOSE_LABEL_HINT,
+  CHOSEN_LABEL_GONE,
+  chosenLabelLine,
+  LABEL_COPIES_INVALID,
   LABEL_TYPE,
   LABEL_TYPE_NAMES,
   LABELS_AFTER_MOVES,
@@ -16,6 +20,7 @@ import {
   labelsCountLine,
   labelsFoundLine,
   labelsHeading,
+  MAX_LABEL_COPIES,
   NO_LABELS_TO_PRINT,
   noLabelLine,
 } from "@/lib/copy";
@@ -25,9 +30,11 @@ import { LABEL_TYPE_CHOICES, LabelTypeMenu } from "@/modules/labels/label-type-m
 import {
   aisleWithLabelOf,
   chooseAisle,
+  findChosenLabel,
   labelCodePt,
   LabelsLoadFailed,
   LabelsView,
+  parseLabelCopies,
 } from "@/modules/labels/labels-page";
 
 // Story 14.1: the location labels print view (FR-48, NFR-9). A label is one (location, part): the
@@ -475,5 +482,82 @@ describe("fr15 fr48 labels search", () => {
     // While the page moves to aisle B, aisle A says nothing rather than "no label".
     const markup = html({ found: { target: { kind: "part", value: "Q1" } } });
     expect(markup).toMatch(/data-labels-found[^>]*><\/p>/);
+  });
+});
+
+// Printing one label (decided 2026-12-06): a label chosen on the paper or with Search prints alone,
+// in the shown label type, as many times as Copies says (1 to MAX_LABEL_COPIES).
+describe("fr48 print one label", () => {
+  const onChoose = () => {};
+  const chosen = { code: "B-01-01-02", part: "Q2" };
+
+  /** The markup of the print-only paper of copies, or "" when there is none. */
+  function onePaper(markup: string): string {
+    const start = markup.indexOf("data-paper-one");
+    return start < 0 ? "" : markup.slice(start);
+  }
+
+  it("fr48_copies_are_a_whole_number_from_1_to_99", () => {
+    expect(MAX_LABEL_COPIES).toBe(99);
+    expect(parseLabelCopies("1")).toBe(1);
+    expect(parseLabelCopies(" 12 ")).toBe(12);
+    expect(parseLabelCopies("99")).toBe(99);
+    for (const wrong of ["", "0", "100", "2.5", "-1", "abc", "1e2", "007a"]) expect(parseLabelCopies(wrong)).toBeNull();
+    expect(LABEL_COPIES_INVALID).toBe("Enter a whole number of copies from 1 to 99.");
+  });
+
+  it("fr48_a_choosable_label_is_a_toggle_button_and_the_page_says_how_to_choose", () => {
+    const markup = html({ onChoose });
+    expect(markup).toContain(`>${CHOOSE_LABEL_HINT}<`);
+    expect(markup).toMatch(/data-label="A-19-03-01" data-label-part="70455"[^>]*role="button" tabindex="0" aria-pressed="false" aria-label="Label A-19-03-01, part 70455"/);
+    // Without a chooser (e.g. a static render) the cards are plain.
+    expect(html()).not.toContain('role="button" tabindex="0"');
+    expect(html()).not.toContain(CHOOSE_LABEL_HINT);
+  });
+
+  it("fr48_the_chosen_label_is_marked_and_the_bar_offers_copies_and_print_label", () => {
+    const markup = html({ aisle: LABELS.aisles[1], onChoose, chosen, copies: "4" });
+    expect(markup).toMatch(/data-label="B-01-01-02" data-label-part="Q2"[^>]*data-label-chosen="true"[^>]*aria-pressed="true"/);
+    expect(markup).toMatch(/data-label="B-01-01-01" data-label-part="Q1"[^>]*aria-pressed="false"/);
+    expect(markup).toContain(`>${chosenLabelLine("Q2", "B-01-01-02")}<`);
+    expect(chosenLabelLine("Q2", "B-01-01-02")).toBe("Chosen label: part Q2 in B-01-01-02");
+    expect(markup).toMatch(/data-labels-copies[^>]*value="4"/);
+    expect(markup).toMatch(/>Print label</);
+    expect(markup).not.toContain(CHOOSE_LABEL_HINT);
+    // The bar is in the toolbar, which never prints; nothing but the aisle prints until Print label.
+    const toolbar = markup.slice(markup.indexOf("data-labels-toolbar"), markup.indexOf("data-paper"));
+    expect(toolbar).toContain("data-labels-print-one");
+    expect(onePaper(markup)).toBe("");
+  });
+
+  it("fr48_print_label_prints_only_the_chosen_label_copies_times_in_the_shown_type", () => {
+    const markup = html({ onChoose, chosen, copies: "5", printingOne: true, type: "part" });
+    // The aisle's paper does not print; the paper of copies prints only (hidden on screen).
+    expect(markup).toMatch(/data-paper="true" data-label-type="part" class="[^"]*print:hidden/);
+    const one = onePaper(markup);
+    expect(one).toMatch(/^data-paper-one="true" data-label-type="part" class="[^"]*\bhidden print:flex/);
+    expect(labelCodes(one)).toEqual(Array(5).fill("B-01-01-02"));
+    expect(one.match(/data-label-part-number/g)).toHaveLength(5);
+    // Rows of 3, never broken across pages; the copies are plain cards, never buttons or marked.
+    expect(one.match(/data-label-row/g)).toHaveLength(2);
+    expect(one).not.toContain('role="button"');
+    expect(one).not.toContain("data-label-chosen");
+  });
+
+  it("fr48_a_chosen_label_gone_from_the_plan_never_prints", () => {
+    const gone = { code: "A-01-01-10", part: "Q9" };
+    expect(findChosenLabel(LABELS.aisles, gone)).toBeUndefined();
+    expect(findChosenLabel(LABELS.aisles, chosen)?.location.code).toBe("B-01-01-02");
+    const markup = html({ onChoose, chosen: gone, printingOne: true });
+    expect(markup).toContain(`>${CHOSEN_LABEL_GONE}<`);
+    expect(onePaper(markup)).toBe("");
+    expect(markup).not.toMatch(/data-paper="true" data-label-type="location" class="[^"]*print:hidden/);
+  });
+
+  it("fr48_wrong_copies_say_why_and_print_nothing", () => {
+    const markup = html({ onChoose, chosen, copies: "0", printingOne: true });
+    expect(markup).toContain(LABEL_COPIES_INVALID);
+    expect(markup).toContain('aria-invalid="true"');
+    expect(onePaper(markup)).toBe("");
   });
 });

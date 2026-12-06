@@ -522,3 +522,78 @@ test("uj2 fr15 fr48 the labels search finds a part or a location and shows its l
   await main.getByLabel("Aisle", { exact: true }).selectOption(other.aisle);
   await expect(main.locator("[data-label-found]")).toHaveCount(0);
 });
+
+test("uj2 fr48 one chosen label prints alone in the number of copies asked for", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Labels one ${randomUUID().slice(0, 8)}`)).id;
+  const aisle = (await labelsOf(request, planId)).aisles.find((entry) => entry.labels.length > 2);
+  expect(aisle, "an aisle with three labels").toBeDefined();
+  if (!aisle) return;
+  const [, second, third] = aisle.labels;
+
+  await page.goto(`/plans/${planId}/labels?aisle=${encodeURIComponent(aisle.aisle)}&type=part`);
+  const main = page.getByRole("main");
+  await expect(main.getByText("To print one label, click it on the paper or find it with Search.")).toBeVisible();
+
+  // A click chooses a label; Enter on another chooses that one instead.
+  const card = (label: { location: { code: string }; part: string }) =>
+    main.getByRole("button", { name: `Label ${label.location.code}, part ${label.part}` });
+  await card(second).click();
+  await expect(card(second)).toHaveAttribute("aria-pressed", "true");
+  const bar = main.getByRole("region", { name: "Print label" });
+  await expect(bar.locator("[data-labels-chosen]")).toHaveText(`Chosen label: part ${second.part} in ${second.location.code}`);
+  await card(third).focus();
+  await page.keyboard.press("Enter");
+  await expect(card(third)).toHaveAttribute("aria-pressed", "true");
+  await expect(card(second)).toHaveAttribute("aria-pressed", "false");
+
+  // Copies outside 1 to 99 say why and disable Print label.
+  const copies = bar.getByLabel("Copies");
+  const printOne = bar.getByRole("button", { name: "Print label" });
+  await copies.fill("0");
+  await expect(bar.locator("[data-input-error-slot]")).toHaveText("Enter a whole number of copies from 1 to 99.");
+  await expect(copies).toHaveAttribute("aria-invalid", "true");
+  await expect(printOne).toHaveAttribute("aria-disabled", "true");
+  await copies.fill("4");
+  await expect(printOne).not.toHaveAttribute("aria-disabled", "true");
+
+  // Print label fetches the labels again, then prints only the chosen label, 4 times.
+  await page.evaluate(() => {
+    const target = window as unknown as { __onePrints: string[][] };
+    target.__onePrints = [];
+    window.print = () => {
+      const cards = [...document.querySelectorAll("[data-paper-one] [data-label]")];
+      target.__onePrints.push(cards.map((el) => `${el.getAttribute("data-label")} ${el.getAttribute("data-label-part")}`));
+    };
+  });
+  const fetched = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/plans/${planId}/labels`) && response.request().method() === "GET",
+  );
+  await printOne.click();
+  await fetched;
+  const one = `${third.location.code} ${third.part}`;
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __onePrints: string[][] }).__onePrints))
+    .toEqual([[one, one, one, one]]);
+
+  // In print media only the copies show, as part labels; the aisle's paper is hidden.
+  await page.emulateMedia({ media: "print" });
+  await expect(main.locator("[data-paper]")).toBeHidden();
+  const printed = main.locator("[data-paper-one] [data-label]");
+  await expect(printed).toHaveCount(4);
+  await expect(printed.first()).toBeVisible();
+  await expect(printed.first().locator("[data-label-part-number]")).toHaveText(third.part);
+  await expect(bar).toBeHidden();
+
+  // After printing, the page prints the aisle again.
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(main.locator("[data-paper-one]")).toHaveCount(0);
+  await expect(main.locator("[data-paper]")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+
+  // Clear forgets the choice.
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(card(third)).toHaveAttribute("aria-pressed", "false");
+});

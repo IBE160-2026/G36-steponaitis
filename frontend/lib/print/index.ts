@@ -28,11 +28,11 @@ export function createPrintFlow(print: () => void, failedMessage: string) {
       awaitedAt = result.dataUpdatedAt;
       return null;
     },
-    /** After a commit that rendered data updated at `renderedAt`: print if a print awaits it. */
-    committed(renderedAt: number): void {
+    /** After a commit that rendered data updated at `renderedAt`: print (with `printNow`) if a print awaits it. */
+    committed(renderedAt: number, printNow: () => void = print): void {
       if (awaitedAt === null || renderedAt < awaitedAt) return;
       awaitedAt = null;
-      print();
+      printNow();
     },
   };
 }
@@ -40,20 +40,22 @@ export function createPrintFlow(print: () => void, failedMessage: string) {
 /**
  * `print()` refetches with `refetch` and prints after the render that shows the new data;
  * `renderedAt` is the `dataUpdatedAt` of the data on screen (0 while none is shown). `busy` is
- * true from the click until the refetch has settled.
+ * true from the click until the refetch has settled. `onPrint` (default `window.print()`) is what
+ * printing does; the one of the render that shows the new data is called, so it can look at it.
  */
 export function usePrintAfterRender(
   refetch: () => Promise<PrintRefetchResult>,
   renderedAt: number,
   failedMessage: string,
+  onPrint?: () => void,
 ) {
   const [flow] = useState(() => createPrintFlow(() => window.print(), failedMessage));
   const [busy, setBusy] = useState(false);
   // Bumped when a print refetch settles, so the effect below runs after that render commits too.
   const [settled, setSettled] = useState(0);
   useEffect(() => {
-    flow.committed(renderedAt);
-  }, [flow, renderedAt, settled]);
+    flow.committed(renderedAt, onPrint);
+  }, [flow, renderedAt, settled, onPrint]);
   async function print() {
     if (busy) return;
     setBusy(true);

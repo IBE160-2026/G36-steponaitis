@@ -1485,6 +1485,27 @@ export function labelsFoundLine(target: LabelTarget, count: number, aisle: strin
   return `${what} ${target.value}: ${plural(count, "label", "labels")} in aisle ${aisle}.`;
 }
 
+/** The most copies of one label a print of it makes. */
+export const MAX_LABEL_COPIES = 99;
+/** Printing one label (decided 2026-12-06): a label is chosen on the paper or with Search. */
+export const CHOOSE_LABEL_HINT = "To print one label, click it on the paper or find it with Search.";
+export const LABEL_COPIES = "Copies";
+export const PRINT_ONE_LABEL = "Print label";
+export const CLEAR_CHOSEN_LABEL = "Clear";
+/** The chosen label left the plan's stock (another planner moved its part): nothing prints. */
+export const CHOSEN_LABEL_GONE = "The chosen label is no longer in the plan. Choose another label.";
+export const LABEL_COPIES_INVALID = `Enter a whole number of copies from 1 to ${MAX_LABEL_COPIES}.`;
+
+/** "Chosen label: part 70455 in A-19-03-01". */
+export function chosenLabelLine(part: string, code: string): string {
+  return `Chosen label: part ${part} in ${code}`;
+}
+
+/** A label card's accessible name: "Label A-19-03-01, part 70455". */
+export function labelCardName(code: string, part: string): string {
+  return `Label ${code}, part ${part}`;
+}
+
 /** Why a search result has no label: an unstocked part, or a location that holds no part. */
 export function noLabelLine(target: LabelTarget): string {
   return target.kind === "part"
