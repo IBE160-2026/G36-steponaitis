@@ -25,6 +25,7 @@ from swp.domain.ordering import (
 from swp.domain.planning import (
     PlanningCopy,
     aisle_of,
+    best_counts,
     current_aisle,
     current_location,
     current_round,
@@ -111,7 +112,13 @@ def rule_1(
 
     Parts with no current location and kept parts are skipped. No location is offered
     twice, and none that a move of this run frees. The medium-moving parts get what rules
-    2 and 3 leave of the best locations, last in the run (`rule_1_fill`)."""
+    2 and 3 leave of the best locations, last in the run (`rule_1_fill`).
+
+    Rule 1 does not apply while the planning copy has no best location (FR-27, epic-5
+    retro item 39): no move and no "no space", so rule 3 still considers the fast-moving
+    parts ("Rule 3 runs without them" on the Recommendations page)."""
+    if best_counts(copy, state.best_marks).best == 0:
+        return [], []
     keep = set(state.keep_marks)
     listed = listed_parts(data, analysis)
     outside: dict[str, PartAnalysis] = {}

@@ -398,7 +398,7 @@ Rule 1 fills the empty best locations starting from column 1: first with fast-mo
 **Consequences (testable):**
 - A column is a location's place along its aisle as the warehouse view shows it (FR-42), counted from the aisle's start and on through the second run.
 - Empty best locations are offered by column, lowest first, over all aisles: column 1 of every aisle before column 2 of any aisle; within a column by aisle, then by level (user decision 2026-12-04).
-- Fast-moving parts whose current location is not a best location go first, most picks first; parts with the same picks in part-number order. One without a location left is listed as "no space" under rule 1.
+- Fast-moving parts whose current location is not a best location go first, most picks first; parts with the same picks in part-number order. One without a location left is listed as "no space" under rule 1, but only while the planning copy has a best location (FR-27).
 - Then a fast-moving part whose current location is a best location moves only to a location in a lower column than its own. The part in the highest column moves first; on the same column the part with the most picks, then part-number order. Such a part can move again in a later run, when a location in a still lower column has become empty (accepted by the user 2026-12-05); the move list then has one line for it in each round it moves in.
 - Medium-moving parts whose current location is not a best location take what is left, most picks first, then in part-number order, but only after rules 2 and 3 of the same run, so rule 3 keeps its moves into best locations (user decision 2026-12-04). A run goes: rule 1 for the fast-moving parts, rule 2, rule 3, rule 1 for the medium-moving parts; recommendations are numbered in that order (FR-27).
 - Pick groups come first (user decision 2026-12-05): a fast-moving part in a best location that shares its aisle with a pick-group partner is not moved closer, and only medium-moving parts that are in no pick group fill; rule 3 handles the others. Measured on the sample data, without this 36 of 127 pick groups ended in one aisle, with it 59. A medium-moving part, or a fast-moving part already in a best location, is never "no space".
@@ -441,6 +441,7 @@ The rules are applied in the order rule 1, rule 2, rule 3, with fixed limits. Ru
 - A part gets at most one recommendation per run; a part that already has one gets none from a later rule, nor from its other pick groups under rule 3. Such a pick group is skipped silently: no block and no "no space" (decision 2026-11-11).
 - Each empty location is suggested to at most one part per run.
 - When a rule applies to a part but no empty location fits, the part is listed once as "no space" with that rule, and later rules skip it in the same run; for example, a part that is "no space" under rule 1 gets no rule 3 entry (decision 2026-11-11).
+- Rule 1 applies only while the planning copy has at least one best location: without any, it lists no part as "no space", and rule 3 takes the fast-moving parts like any other (decision 2026-12-07, epic-5 retro item 39).
 - The answer-key test dataset gets exactly its expected recommendations and "no space" parts, in round 1 and round 2.
 
 #### FR-28: Explain each recommendation

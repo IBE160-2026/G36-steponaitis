@@ -494,11 +494,6 @@ def test_fr24_fr27_medium_and_fast_in_best_are_never_no_space() -> None:
     data, analysis = _plan({"A": 3, "Z": 2}, {"M": ("Z-1", 20), "Q": ("A-3", 30)})
 
     assert _rule_1_and_fill(data, analysis, PlanState(best_marks=A)) == ([], [])
-    # Without any best location the medium-moving part still gets nothing.
-    assert _rule_1_and_fill(data, analysis, PlanState()) == (
-        [],
-        [NoSpace(part="Q", rule="rule_1")],
-    )
 
 
 def test_fr24_fr27_kept_parts_and_parts_without_a_location_are_skipped() -> None:

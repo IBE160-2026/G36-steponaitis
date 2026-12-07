@@ -435,7 +435,7 @@ action_items:
       no best location exists, so Rule 3 runs without them holds; add a best_marks=[]
       answer-key test (R2, L5)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-5-retro-2026-11-22.md"
   - id: "epic-5-retro-item-40-decide-whether-an-applied-recommendation"
     epic: 5

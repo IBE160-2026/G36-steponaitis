@@ -19,6 +19,7 @@ from swp.domain.rules import RuleMove, rule_1, rule_2, rule_3
 from swp.domain.state import (
     AisleMark,
     LevelMark,
+    LocationMark,
     NoSpace,
     PlanState,
     Recommendation,
@@ -121,15 +122,15 @@ def test_fr27_no_current_location_skipped(data: ImportData, analysis: Analysis) 
         assert "1008614-00" not in {entry.part for entry in no_space}
 
 
-def test_fr24_no_best_marks_gives_no_space(data: ImportData, analysis: Analysis) -> None:
-    moves, no_space = _rule_1(data, analysis, PlanState())
-
-    assert moves == []
-    # Fast parts with a current location, most picks first (5000 is in a best location
-    # only when aisle A is marked).
-    assert no_space == [
-        NoSpace(part=part, rule="rule_1") for part in ["5000", "1100", "1200", "10240", "2400"]
-    ]
+def test_fr24_fr27_no_best_location_rule_1_does_not_apply(
+    data: ImportData, analysis: Analysis
+) -> None:
+    # Without any best location rule 1 does not apply (epic-5 retro item 39): no move and
+    # no "no space", so rule 3 still sees the fast-moving parts.
+    assert _rule_1(data, analysis, PlanState()) == ([], [])
+    # A mark that covers no location counts as no best location too.
+    nowhere = PlanState(best_marks=[LocationMark(location="Z-99-99-99")])
+    assert _rule_1(data, analysis, nowhere) == ([], [])
 
 
 def test_fr27_each_location_once_and_never_virtual(data: ImportData, analysis: Analysis) -> None:

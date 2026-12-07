@@ -197,6 +197,29 @@ def test_fr32_kept_part_skipped_in_run_2(key: dict[str, Any], played: list[Scena
     assert "0500" not in {n.part for n in run.no_space}
 
 
+def test_fr26_fr27_answer_key_rule_3_runs_without_best_marks(
+    data: ImportData, analysis: Analysis
+) -> None:
+    # Epic-5 retro item 39: with best_marks=[] rule 1 lists no fast part as "no space", so
+    # rule 3 moves 2400 into its partner 5000's aisle, and 0600 (in A, blocked only while A
+    # is marked) into its partner 2300's aisle. Rules 1 and 2 give nothing.
+    run = run_command(data, analysis, PlanState(best_marks=[])).state.runs[-1]
+
+    assert run_outcome(run) == (
+        [
+            (1, "rule_3", "8100", "B-01-02-01", "C-01-03-01"),
+            (2, "rule_3", "8500", "B-01-02-02", "D-01-03-01"),
+            (3, "rule_3", "2400", "C-01-01-02", "A-01-01-03"),
+            (4, "rule_3", "0600", "A-01-02-02", "C-01-03-02"),
+            (5, "rule_3", "3050", "B-01-02-03", "D-01-03-02"),
+        ],
+        [("6600", "rule_3")],
+    )
+    # With aisle A marked, 0600 sits in a best location and rule 3 leaves it (blocked).
+    marked = run_command(data, analysis, PlanState(best_marks=MARKS)).state.runs[-1]
+    assert "0600" not in {r.part for r in marked.recommendations}
+
+
 UNDONE = Outdated(cause="undo")
 MOVE_NUMBERS = {2: 1, 3: 2, 4: 3, 5: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 9, 12: 10, 14: 11, 17: 12}
 """The move number each apply or manual step takes (step 6 is a mark, step 18 is combined)."""
