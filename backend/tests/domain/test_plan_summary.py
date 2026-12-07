@@ -9,10 +9,19 @@ from swp.domain.analysis import (
     PickGroup,
     build_analysis,
 )
+from swp.domain.commands import ApplyAll
 from swp.domain.planning import replay
 from swp.domain.state import AisleMark, LevelMark, Outdated, PlanState, Recommendation, Run, Step
 from swp.domain.views.summary import STEP_KEYS, PlanSummary, build_summary
-from tests.domain.answer_key import answer_key_import
+from tests.domain.answer_key import (
+    MARKS,
+    answer_key_analysis,
+    answer_key_import,
+    apply_recommendation,
+    command,
+    run_command,
+    undo_step,
+)
 
 SETTINGS = AnalysisSettings(
     period_months=12,
@@ -274,6 +283,48 @@ def test_fr7_recommendations_checked_when_none_open() -> None:
 
     assert _recommendations_step(_summary(state)) == (True, None)
     assert _recommendations_step(_summary(PlanState(runs=[_run_with()]))) == (True, None)
+
+
+def test_fr7_fr35_recommendations_unchecked_after_undo_outdates_the_run() -> None:
+    """Epic-7 retro item 59: an undo that outdates the latest run asks for a new run, so the
+    step is not done, even when every other recommendation is applied."""
+    run = _run_with("open", "open")
+    undone = run.recommendations[1].model_copy(
+        update={"status": "outdated", "outdated": Outdated(cause="undo")}
+    )
+    run = run.model_copy(update={"recommendations": [run.recommendations[0], undone]})
+    state = PlanState(runs=[run], steps=[_applied("run-1:1", 1)], next_move_number=2)
+
+    assert _recommendations_step(_summary(state)) == (False, None)
+    # Only the latest run counts: a new round without an undo-outdated row is done.
+    later = PlanState(runs=[run, _run_with(round=2)], steps=state.steps, next_move_number=2)
+    assert _recommendations_step(_summary(later)) == (True, None)
+
+
+def test_fr7_fr35_answer_key_undo_then_run_and_apply_all() -> None:
+    data, analysis = answer_key_import().data, answer_key_analysis()
+    state = run_command(data, analysis, PlanState(best_marks=MARKS)).state
+    state = apply_recommendation(state, "1100", data, analysis)  # move 1, round 1
+    state = run_command(data, analysis, state).state  # round 2
+    applied = command(state, ApplyAll(command_id=uuid.uuid4(), base_version=1), data, analysis)
+    assert len(applied.state.steps) > 1  # round 2 applied moves after move 1
+    assert _recommendations_step(_summary(applied.state)) == (True, None)
+
+    # Undoing round 2's moves (made after its run) reopens their recommendations; undoing
+    # move 1, made before round 2's run, outdates every open one of that run.
+    state = applied.state
+    while len(state.steps) > 1:
+        state = undo_step(state, data, analysis).state
+    assert _recommendations_step(_summary(state)) == (False, None)
+    undone = undo_step(state, data, analysis)
+    state = undone.state
+    assert [e for e in undone.events if e.type == "recommendations_outdated"]  # the toast's
+    assert all(r.outdated == Outdated(cause="undo") for r in state.runs[-1].recommendations)
+    assert _recommendations_step(_summary(state)) == (False, None)
+
+    state = run_command(data, analysis, state).state  # round 3 clears it
+    applied = command(state, ApplyAll(command_id=uuid.uuid4(), base_version=1), data, analysis)
+    assert _recommendations_step(_summary(applied.state)) == (True, None)
 
 
 def test_ad5_undo_preview_in_summary_from_last_step() -> None:

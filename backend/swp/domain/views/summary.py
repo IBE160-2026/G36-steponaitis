@@ -1,9 +1,10 @@
 """The plan summary view behind GET /api/plans/{id} (FR-7, FR-9, FR-18, AD-3, AD-13).
 
 Pure: built from the stored plan's fields; it never writes. Recommendations is checked
-when the latest run has no open recommendation left (UX-DR6). Categories and move list are
-never checked and carry no count: the category rules are shared by every plan, and the move
-list is the flow's output. Overview and before/after are plan views, not flow steps.
+when the latest run has no open recommendation left and none that an undo outdated
+(`recommendations_done`, UX-DR6). Categories and move list are never checked and carry no
+count: the category rules are shared by every plan, and the move list is the flow's output.
+Overview and before/after are plan views, not flow steps.
 """
 
 import uuid
@@ -100,6 +101,19 @@ def apply_all_count(state: PlanState) -> int:
     return sum(1 for rec in open_recommendations(state) if rec.part not in state.keep_marks)
 
 
+def recommendations_done(state: PlanState) -> bool:
+    """The Recommendations check (UX-DR6, epic-7 retro item 59): the latest run exists, has
+    no open recommendation (kept ones included) and none outdated by an undo. Undoing a move
+    older than the latest run outdates that run, and the undo toast asks for a new run; the
+    other outdated causes settle a recommendation."""
+    latest = latest_run(state)
+    if latest is None or open_recommendations(state):
+        return False
+    return not any(
+        rec.outdated is not None and rec.outdated.cause == "undo" for rec in latest.recommendations
+    )
+
+
 def steps(
     analysis: Analysis,
     state: PlanState,
@@ -108,12 +122,13 @@ def steps(
     part_count: int,
     best_count: int,
 ) -> list[StepSummary]:
-    """The seven flow steps in order with their check state and count (M1 rules). Best
+    """The seven flow steps in order with their check state and count (M1 rules;
+    Recommendations by `recommendations_done`). Best
     locations is checked when the marks cover at least one location (`best_count`, FR-21)."""
     checked: dict[StepKey, bool] = {
         "locations": True,
         "best-locations": best_count > 0,
-        "recommendations": latest_run(state) is not None and not open_recommendations(state),
+        "recommendations": recommendations_done(state),
         "pick-groups": True,
         "parts": True,
     }

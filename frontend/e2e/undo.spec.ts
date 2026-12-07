@@ -13,7 +13,11 @@ import { createSamplePlan } from "./support/sample-plan";
 
 type Row = { id: string; number: number; rule: string; part: string; from_location: string; to_location: string; status: string };
 type View = { recommendations: Row[] };
-type Summary = { undo_preview: { move_number: number } | null; current_round: number };
+type Summary = {
+  undo_preview: { move_number: number } | null;
+  current_round: number;
+  steps: { key: string; checked: boolean }[];
+};
 
 async function command(request: APIRequestContext, planId: string, body: Record<string, unknown>) {
   const response = await request.post(`/api/plans/${planId}/commands`, {
@@ -105,4 +109,8 @@ test("uj3 undoes the last move", async ({ page, request }) => {
   const summary = await getJson<Summary>(request, `/api/plans/${planId}`);
   expect(summary.undo_preview).toBeNull();
   expect(summary.current_round).toBe(2);
+  // Epic-7 retro item 59: the run is outdated by the undo, so Recommendations is not done.
+  expect(summary.steps.find((step) => step.key === "recommendations")?.checked).toBe(false);
+  const nav = page.getByRole("navigation", { name: "Plan steps" });
+  await expect(nav.getByRole("link", { name: /^Recommendations\s*, step 3/ })).not.toHaveAccessibleName(/, done$/);
 });

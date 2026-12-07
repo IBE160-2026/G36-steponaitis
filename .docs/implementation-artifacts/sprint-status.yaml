@@ -597,7 +597,7 @@ action_items:
     action: "Stop the flow bar showing Recommendations as done after an undo outdates
       the run; add a summary test and update the EXPERIENCE.md check rule (R1)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-7-retro-2026-11-23.md"
   - id: "epic-7-retro-item-60-make-the-toast-undo-safe-handle-the-busy"
     epic: 7

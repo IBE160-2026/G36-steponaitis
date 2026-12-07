@@ -53,3 +53,6 @@
   summary: Update UX-DR21/22, EXPERIENCE.md's Plan overview row and the Story 1.9 acceptance text in epics.md to describe the design-B Overview (figures, Settings panel with Edit/View settings on the heading line, classes beside their rules).
   evidence: The planning docs still list the old fact list and the Settings link under it; the user picked design B on 2026-12-05.
   resolved: 2026-12-05 — UX-DR21 and the Story 1.9 overview criterion in `epics.md`, the Plan overview and Settings rows in `EXPERIENCE.md`, and a Plan overview component entry in `DESIGN.md` now describe design B and link `mockups/overview-b.html`.
+- source_spec: `.docs/implementation-artifacts/spec-recommendations-step-not-done-after-undo.md`
+  summary: Decide whether a best-location marks change that outdates recommendations of the latest run should also leave the Recommendations step unchecked until the next run, as an undo now does.
+  evidence: Unverified as a defect (a design choice; would be medium if wanted). `recommendations_done` treats `outdated(marks)` as settled, so right after the "N recommendations are now outdated" marks toast the flow bar reads "done", while the run was based on marks that no longer hold. Item 59 covered only the undo cause; `test_fr7_recommendations_checked_when_none_open` pins `marks` as settled.
