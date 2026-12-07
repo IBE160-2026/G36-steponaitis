@@ -2,17 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import { type APIRequestContext, expect, type Locator, type Page, pressTab, test, toasts } from "./support/test";
 
-import { type Detail, enterTarget, getJson, locationRows, planVersion, type RosterRow } from "./support/plan-api";
+import { type Detail, enterTarget, getJson, locationRows, planVersion, postCommand, type RosterRow } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1 and UJ-7: the planner makes a manual move from the part panel and moves it back, keyboard
 // only from the search field; a part with no stock cannot be moved; a part opens from the
 // Locations table. AD-12: a bare proxy 500 and a 503 after the server applied the command both
 // retry to one change (Story 4.3; FR-15, FR-33, FR-34, NFR-10, UX-DR24, UX-DR26, AD-12). A manual
-// move to an occupied location asks Swap or Put together, as a drop on the wall does (FR-51).
+// move to an occupied location asks Swap or Put together, as a drop on the wall does (FR-51). A
+// move rejected after an allowed preview shows the toast and the refetched part (AD-12 4xx).
 
 const NO_STOCK = "No current location (no stock above zero)";
 const RETRYING = "The last change was not saved yet. Trying again.";
+const IS_FROM = "This is the from-location. Choose another.";
 
 /** A part with stock in exactly one location (so the dialog shows "From …" as text). */
 async function singleLocationPart(request: APIRequestContext, planId: string, skip: string[] = []): Promise<Detail> {
@@ -95,7 +97,7 @@ test("uj1 makes a manual move from the part panel and moves it back", async ({ p
 
   // The from-location itself is refused with the server's sentence.
   await page.keyboard.type(from);
-  const fromError = "This is the from-location. Choose another.";
+  const fromError = IS_FROM;
   // The sentence shows under the field (the disabled Move button's tooltip repeats it, hidden).
   await expect(dialog.getByText(fromError, { exact: true }).first()).toBeVisible();
   await expect(to).toHaveAttribute("aria-invalid", "true");
@@ -376,6 +378,62 @@ test("uj7 opens a part from the locations table and moves it", async ({ page, re
   const targetRow = table.locator("tbody tr").filter({ has: page.getByText(target.code, { exact: true }) });
   await expect(targetRow.locator(`[data-open-part="${part}"]`)).toBeVisible();
   await expect(targetRow).toContainText("Occupied");
+});
+
+test("uj1 ad12 a move rejected after an allowed preview shows the refreshed part", async ({ page, request }) => {
+  // Epic-4 retro item 27: after a 409 the dialog's From choices follow the refetched part instead
+  // of staying on the location it opened with.
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Rejected ${randomUUID().slice(0, 8)}`)).id;
+  const detail = await singleLocationPart(request, planId);
+  const part = detail.part;
+  const from = detail.current_location!.code;
+  const target = await emptyTarget(request, planId);
+  const noStock = `${part} has no stock at ${from}.`;
+
+  // A real stale command gets plan_changed first (FR-41), so the page's first move command is
+  // answered with the command_rejected the server gives for this state once it is current.
+  let posts = 0;
+  await page.route(`**/api/plans/${planId}/commands`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "command_rejected", message: noStock, details: [] } }),
+    });
+  });
+
+  const dialog = await openDialog(page, planId, part);
+  await enterTarget(page, dialog, target.code, "to an empty location");
+  await expect(dialog.locator(`[data-location-option="${target.code}"]`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog.locator(`[data-location-option="${target.code}"]`)).toHaveCount(0);
+  const confirm = dialog.getByRole("button", { name: "Move", exact: true });
+  await expect(dialog.locator(`[data-move-from="${from}"]`)).toBeVisible();
+  await expect(confirm).not.toHaveAttribute("aria-disabled");
+
+  // Another planner moves the part to the target before this page presses Move.
+  await postCommand(request, planId, { type: "manual_move", part, from, to: target.code });
+  await page.keyboard.press("Enter");
+
+  await expect(toasts(page).getByText(noStock, { exact: true })).toBeVisible();
+  expect(posts).toBe(1);
+  // The dialog stays open on the refetched part: From is the target now, so the preview refuses
+  // the move as a move to its own from-location, and Move is disabled with that reason.
+  const refusal = IS_FROM;
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(`[data-move-from="${target.code}"]`)).toBeVisible();
+  await expect(dialog.locator(`[data-move-from="${from}"]`)).toHaveCount(0);
+  // Shown under the To field; the Move button's tooltip repeats it (checked as its description).
+  await expect(dialog.getByText(refusal, { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByText(noStock, { exact: true })).toHaveCount(0);
+  await expect(confirm).toHaveAttribute("aria-disabled", "true");
+  await expect(confirm).toHaveAccessibleDescription(refusal);
+  // The refetch reached the page behind the dialog too.
+  const panel = page.getByRole("complementary", { name: part, includeHidden: true });
+  await expect(panel.locator(`[data-location-chip="${target.code}"]`)).toBeVisible();
 });
 
 test("ad12 retries a command after a proxy 500 without the error envelope", async ({ page, request }) => {

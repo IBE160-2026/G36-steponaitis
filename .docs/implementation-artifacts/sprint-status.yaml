@@ -349,7 +349,7 @@ action_items:
       on every render and add a Playwright test for a 409 command_rejected after an
       allowed preview"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-4-retro-2026-11-22.md"
   - id: "epic-4-retro-item-28-add-an-api-test-that-summary-empty_best_"
     epic: 4
