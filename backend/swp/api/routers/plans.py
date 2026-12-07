@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from swp.api.errors import INVALID_REQUEST, error_responses
 from swp.api.schemas.plans import SavedPlanRow
 from swp.api.session_guard import current_user
-from swp.app import plans
+from swp.app import limits, plans
 from swp.app.imports import UploadedFile, read_import
 from swp.domain.errors import DomainError
 from swp.domain.import_ import FileRole
@@ -75,6 +75,8 @@ def create_plan(
         upload = uploads[role]
         assert upload is not None
         files[role] = _uploaded(upload)
+    # The files' bytes together, exactly as the frontend checks them, before any is parsed (AD-18).
+    limits.ensure_upload_fits(len(file.data) for file in files.values())
     imported = read_import(files, uploaded_on=now.date())
     return plans.created(plans.create(plan_name, imported, now=now, user=user))
 

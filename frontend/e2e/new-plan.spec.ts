@@ -164,6 +164,59 @@ test.describe("uj1 new plan", () => {
     await expect(newPlanButton(page)).not.toHaveAttribute("aria-disabled");
   });
 
+  test("uj1 accepts files that add up to exactly the upload limit", async ({ page }) => {
+    // The one upload rule (AD-18): the three files' bytes together are at most 4,000,000; the
+    // multipart framing of the request does not count. Small valid CSVs, the locations file padded
+    // with filler columns (ignored by the import) so the three add up to exactly the limit.
+    const limit = 4_000_000;
+    const inventory = Buffer.from("Part,Part Description,Quantity,Location\nP1,Bolt,2,A-01\n");
+    const transactions = Buffer.from(
+      "Transaction Type,Part,Location,Transaction Code,Date\nIssue Part,P1,FLSKRS,7,2026-09-30\n",
+    );
+    const locations = (size: number) => {
+      // Each filler cell stays under Python csv's 131,072-character field limit.
+      const columns = Math.ceil(size / 100_000);
+      const names = Array.from({ length: columns }, (_, i) => `Filler ${i + 1}`);
+      const head = `Location,Walk Path,Aisle,Level,${names.join(",")}\nA-01,0,A,1,`;
+      const filler = size - head.length - (columns - 1) - 1; // commas between cells, final newline
+      const cells = names.map((_, i) => "x".repeat(Math.floor(filler / columns) + (i < filler % columns ? 1 : 0)));
+      const text = `${head}${cells.join(",")}\n`;
+      expect(text.length).toBe(size);
+      return { name: "locations.csv", mimeType: "text/csv", buffer: Buffer.from(text) };
+    };
+    const fit = limit - inventory.length - transactions.length;
+
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/plans") posts.push(request.url());
+    });
+    await openNewPlan(page);
+    await page.getByLabel("Plan name").fill("Exact limit");
+    await page.getByLabel("Inventory", { exact: true }).setInputFiles({ name: "inventory.csv", mimeType: "text/csv", buffer: inventory });
+    await page
+      .getByLabel("Transactions", { exact: true })
+      .setInputFiles({ name: "transactions.csv", mimeType: "text/csv", buffer: transactions });
+
+    // One byte more is over the limit: the message shows and nothing is posted.
+    await page.getByLabel("Locations", { exact: true }).setInputFiles(locations(fit + 1));
+    const message = "These files are 4.1 MB together. One New Plan can upload at most 4 MB.";
+    await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
+    await expect(newPlanButton(page)).toHaveAttribute("aria-disabled", "true");
+    await newPlanButton(page).click({ force: true });
+    expect(posts).toEqual([]);
+
+    // Exactly the limit: no over-size message, and New Plan creates the plan.
+    await page.getByLabel("Locations", { exact: true }).setInputFiles(locations(fit));
+    await expect(page.getByText(message, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/One New Plan can upload at most/)).toHaveCount(0);
+    await expect(newPlanButton(page)).not.toHaveAttribute("aria-disabled");
+    await newPlanButton(page).click();
+
+    await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}\/overview$/, { timeout: 30_000 });
+    await expect(page.getByText("Exact limit created. Data as of 2026-09-30.")).toBeVisible();
+    expect(posts).toHaveLength(1);
+  });
+
   test("uj1 cancels the upload and keeps the chosen files", async ({ page }) => {
     // Hold the upload in stage 1: send() reports progress but never finishes, so Cancel stays.
     await page.addInitScript(() => {

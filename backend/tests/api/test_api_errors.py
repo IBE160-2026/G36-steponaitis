@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from swp.api.app import create_app
+from swp.app.limits import MULTIPART_ALLOWANCE, upload_too_large
 from swp.store.db import get_engine
 from swp.store.models import ImportRow, PlanRow, UserRow
 from tests.app.test_import_readers import INV_CSV, LOC_CSV, TX_CSV
@@ -168,8 +169,9 @@ def test_nfr_upload_streamed_past_limit_rejected(database_path: Path, monkeypatc
     monkeypatch.setenv("MAX_UPLOAD_BYTES", "1000")
     _clear_caches()
 
+    # Past the limit plus the multipart allowance (1,000 + 65,536), so the middleware stops it.
     def chunks() -> Iterator[bytes]:
-        for _ in range(5):
+        for _ in range((1000 + MULTIPART_ALLOWANCE) // 400 + 1):
             yield b"x" * 400
 
     with TestClient(create_app()) as client:
@@ -182,9 +184,62 @@ def test_nfr_upload_streamed_past_limit_rejected(database_path: Path, monkeypatc
         assert _error(response)["code"] == "limit_reached"
 
 
-def test_nfr_upload_limit_message_uses_default_4_mb() -> None:
-    from swp.app.limits import upload_too_large
+FILES_BYTES = sum(len(data) for _, data in FILES.values())
 
+
+def test_fr1_upload_exact_limit_accepted(database_path: Path, monkeypatch) -> None:
+    # The limit is the files' bytes together; the multipart framing does not count (AD-18).
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", str(FILES_BYTES))
+    _clear_caches()
+    with TestClient(create_app()) as client:
+        response = _post(client)
+        assert response.status_code == 201
+        assert _counts() == (1, 1)
+
+
+def test_fr1_upload_one_byte_over_rejected(database_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", str(FILES_BYTES - 1))
+    _clear_caches()
+
+    def read_import(*args: object, **kwargs: object) -> None:
+        raise AssertionError("read_import called")
+
+    # Never parsed as a spreadsheet: the size check runs first.
+    monkeypatch.setattr("swp.api.routers.plans.read_import", read_import)
+    with TestClient(create_app()) as client:
+        response = _post(client)
+        assert response.status_code == 413
+        assert _error(response) == {
+            "code": "limit_reached",
+            "message": upload_too_large(FILES_BYTES - 1).message,
+            "details": [],
+        }
+        assert _counts() == (0, 0)
+
+
+def test_fr1_upload_body_over_allowance_rejected_before_route(
+    database_path: Path, monkeypatch
+) -> None:
+    # The files fit exactly, but a plan name past the 64 KiB multipart allowance makes the
+    # body too large: the middleware answers before the route runs.
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", str(FILES_BYTES))
+    _clear_caches()
+    calls: list[object] = []
+    monkeypatch.setattr("swp.app.limits.ensure_upload_fits", lambda sizes: calls.append(sizes))
+    monkeypatch.setattr("swp.app.plans.ensure_plan_room", lambda: calls.append("room"))
+    with TestClient(create_app()) as client:
+        response = _post(client, name="x" * (MULTIPART_ALLOWANCE + 1))
+        assert response.status_code == 413
+        assert _error(response) == {
+            "code": "limit_reached",
+            "message": upload_too_large(FILES_BYTES).message,
+            "details": [],
+        }
+        assert calls == []
+        assert _counts() == (0, 0)
+
+
+def test_nfr_upload_limit_message_uses_default_4_mb() -> None:
     assert upload_too_large(4_000_000).message == (
         "The files are larger than 4 MB together. One New Plan can upload at most 4 MB."
     )
@@ -284,7 +339,12 @@ def test_nfr6_origin_guard_runs_before_upload_limit(database_path: Path, monkeyp
     monkeypatch.setenv("MAX_UPLOAD_BYTES", "100")
     _clear_caches()
     with TestClient(create_app()) as client:
-        response = _post(client, headers={"Sec-Fetch-Site": "cross-site"})
+        # Over the middleware's ceiling (limit + allowance): a swapped order would answer 413.
+        response = _post(
+            client,
+            name="x" * (MULTIPART_ALLOWANCE + 200),
+            headers={"Sec-Fetch-Site": "cross-site"},
+        )
 
     assert response.status_code == 403
     assert _error(response)["code"] == "forbidden_origin"

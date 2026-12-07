@@ -305,7 +305,7 @@ flowchart LR
 
     | Limit | Default | Applies |
     | --- | --- | --- |
-    | `MAX_UPLOAD_BYTES` (one New Plan request) | 4,000,000 | always; the frontend checks the total before uploading |
+    | `MAX_UPLOAD_BYTES` (one New Plan request) | 4,000,000 | always; one rule on both sides: the three files' bytes added together are at most the limit. The frontend checks it before uploading; `swp.app.limits.ensure_upload_fits` checks it exactly after the form is parsed and before any file is read as a spreadsheet. The `UploadLimit` middleware only stops a body over the limit plus `MULTIPART_ALLOWANCE` (64 KiB for boundaries, part headers, file names and the plan name; 4,065,536 bytes by default, under Vercel's 4.5 MB) before parsing. Both answer 413 `limit_reached` with the same message (decided 2026-12-07, epic-1 retro item 3) |
     | `MAX_ROWS_PER_FILE` | 25,000 | always; a test on a generated max-size import keeps every view under 4 MB |
     | `MAX_PLANS` | 50 | only when `FEATURE_DEMO` is on |
     | `MAX_ACCOUNTS` | 200 | only when `FEATURE_DEMO` is on |

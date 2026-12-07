@@ -179,7 +179,7 @@ action_items:
     action: "Make the New Plan size pre-check and the server UploadLimit use the same
       rule and test the exact-limit case end to end"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-1-retro-2026-11-21.md"
   - id: "epic-1-retro-item-4-map-a-non-uuid-plan-id-on-get-api-plans"
     epic: 1
