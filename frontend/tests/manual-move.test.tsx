@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   asksOccupied,
@@ -11,11 +11,15 @@ import {
   locationCode,
   matchLocations,
   moveToast,
+  previewTarget,
+  sendShown,
+  type SentPreview,
   ToLocationField,
 } from "@/components/common/manual-move-dialog";
 import { MANUAL_MOVE_LABEL, ManualMoveButton, manualMoveReason, NO_CURRENT_LOCATION } from "@/components/common/part-panel";
 import type { CommandEvent, LocationRef, MovePreview, PartDetail, TargetPart } from "@/lib/api/plans";
-import { SAVING_REASON } from "@/lib/commands";
+import { SAVING_REASON, type SendOutcome } from "@/lib/commands";
+import type { CommandBody } from "@/lib/commands/client";
 
 // Story 4.3: the manual move dialog and the part panel's Manual move… (FR-15, FR-33, FR-34,
 // UX-DR24, UX-DR26). Pure helpers plus static markup; Vitest has no DOM, keyboard journeys are in
@@ -205,6 +209,88 @@ describe("fr33 preview drives the dialog", () => {
   });
 });
 
+describe("fr33 retro32 dialog sends", () => {
+  const MOVE = { type: "manual_move", part: "9300", from: "B-01-03-02", to: "C-01-01-01" } as const;
+  const open = () => true;
+
+  function sentPreview(initial: MovePreview | null): SentPreview & { history: (MovePreview | null)[] } {
+    let value = initial;
+    const history: (MovePreview | null)[] = [];
+    return {
+      history,
+      get: () => value,
+      set: (next) => {
+        value = next;
+        history.push(next);
+      },
+    };
+  }
+
+  function answering(outcome: SendOutcome) {
+    return vi.fn(async () => ({ outcome, events: [] }));
+  }
+
+  it("fr33_retro32_preview_target_is_the_debounced_field_as_a_locations_code", () => {
+    const codes = ["C-01-01-01", "FLSKRS"];
+    expect(previewTarget(codes, "c-01-01-01", "c-01-01-01")).toEqual({ code: "C-01-01-01", settled: true });
+    // While the field runs ahead of the debounce, the code is still the previewed one (not settled).
+    expect(previewTarget(codes, "c-01-01-0", "c-01-01-01")).toEqual({ code: "C-01-01-01", settled: false });
+    expect(previewTarget(codes, " ", " ")).toEqual({ code: "", settled: false });
+  });
+
+  it("fr33_retro32_refusal_from_the_dialog_is_quiet_and_clears_the_sent_preview", async () => {
+    const shown = preview({});
+    const sent = sentPreview(null);
+    const send = answering("dropped");
+    expect((await sendShown(send, MOVE, shown, sent, open)).outcome).toBe("dropped");
+    expect(send).toHaveBeenCalledWith(MOVE, { quietRejection: open });
+    expect(sent.history).toEqual([shown, null]);
+    expect(sent.get()).toBeNull();
+  });
+
+  it("fr33_retro32_busy_puts_back_the_sent_preview_from_before_the_press", async () => {
+    const first = preview({ version: 3 });
+    const second = preview({ version: 4 });
+    const pressedWhileSending = sentPreview(first);
+    expect((await sendShown(answering("busy"), MOVE, second, pressedWhileSending, open)).outcome).toBe("busy");
+    expect(pressedWhileSending.get()).toBe(first);
+    const pressedIdle = sentPreview(null);
+    await sendShown(answering("busy"), MOVE, second, pressedIdle, open);
+    expect(pressedIdle.get()).toBeNull();
+  });
+
+  it("fr33_retro32_busy_keeps_what_the_first_send_set_when_it_settled_meanwhile", async () => {
+    const first = preview({ version: 3 });
+    const second = preview({ version: 4 });
+    const sent = sentPreview(first);
+    // The first press's send is dropped (and clears the sent preview) while the second press waits.
+    const busy = vi.fn(async () => {
+      sent.set(null);
+      return { outcome: "busy" as const, events: [] };
+    });
+    await sendShown(busy, MOVE, second, sent, open);
+    expect(sent.get()).toBeNull();
+  });
+
+  it("fr33_retro32_swap_and_put_together_from_the_dialog_keep_their_refusal_toast", async () => {
+    const shown = preview({});
+    const swap: CommandBody = { type: "swap", from: "B-01-03-02", to: "C-01-01-01", parts: ["9300"], back_parts: [] };
+    const together: CommandBody = { type: "put_together", from: "B-01-03-02", to: "C-01-01-01", parts: ["9300"] };
+    for (const command of [swap, together]) {
+      const send = answering("dropped");
+      await sendShown(send, command, shown, sentPreview(null), open);
+      expect(send).toHaveBeenCalledWith(command, { quietRejection: false });
+    }
+  });
+
+  it("fr33_retro32_confirmed_keeps_the_sent_preview_while_the_dialog_closes", async () => {
+    const shown = preview({});
+    const sent = sentPreview(null);
+    expect((await sendShown(answering("confirmed"), MOVE, shown, sent, open)).outcome).toBe("confirmed");
+    expect(sent.get()).toBe(shown);
+  });
+});
+
 describe("fr34 move toasts", () => {
   const made: CommandEvent = {
     type: "move_made",
@@ -238,7 +324,7 @@ describe("fr34 move toasts", () => {
   });
 
   it("fr34_moves_combined_toast", () => {
-    expect(moveToast([combined])).toBe("Combined into one move: G-14-04-02 → A-02-01-01 (Manual).");
+    expect(moveToast([combined])).toBe("Combined into one move: 0100 G-14-04-02 → A-02-01-01 (Manual).");
   });
 
   it("fr34_move_removed_toast", () => {

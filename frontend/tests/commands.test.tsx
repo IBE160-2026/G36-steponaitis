@@ -433,6 +433,51 @@ describe("ad12 retries and failures", () => {
     expect(h.client.getState(PLAN).notice).toBeNull();
   });
 
+  it("fr33_retro32_quiet_send_gives_no_toast_for_a_refusal_but_still_refetches", async () => {
+    const h = setup();
+    mockFetch(envelope(409, "command_rejected", "C-01-01-01 is a virtual location, not a shelf."));
+    expect(await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: true })).toEqual({
+      outcome: "dropped",
+      events: [],
+    });
+    expect(h.effects.notify).not.toHaveBeenCalled();
+    expect(h.summaryFn).toHaveBeenCalledTimes(1);
+    expect(h.client.getState(PLAN)).toEqual({ pending: false, notice: null, saved: false });
+  });
+
+  it("fr33_retro32_quiet_send_still_toasts_other_4xx", async () => {
+    const h = setup();
+    mockFetch(envelope(422, "validation_failed", "X"), envelope(404, "plan_not_found", "Plan not found."));
+    expect((await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: true })).outcome).toBe("dropped");
+    expect(h.effects.notify).toHaveBeenCalledWith("X");
+    expect((await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: true })).outcome).toBe("dropped");
+    expect(h.effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+  });
+
+  it("fr33_retro32_quiet_function_is_asked_when_the_refusal_arrives", async () => {
+    const h = setup();
+    mockFetch(envelope(409, "command_rejected", "Gone."), envelope(409, "command_rejected", "Still here."));
+    // The dialog closed while the send was in flight: nothing shows the refusal inline, so it toasts.
+    const closed = vi.fn(() => false);
+    expect((await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: closed })).outcome).toBe("dropped");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(h.effects.notify).toHaveBeenCalledWith("Gone.");
+    // The dialog is still open: it shows the refusal inline, so no toast.
+    const open = vi.fn(() => true);
+    expect((await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: open })).outcome).toBe("dropped");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(h.effects.notify).not.toHaveBeenCalledWith("Still here.");
+    expect(h.summaryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("fr33_retro32_a_refusal_sent_elsewhere_still_toasts", async () => {
+    const h = setup();
+    mockFetch(envelope(409, "command_rejected", "No."));
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [] });
+    expect(h.effects.notify).toHaveBeenCalledWith("No.");
+    expect(h.summaryFn).toHaveBeenCalledTimes(1);
+  });
+
   it("fr21_issue102_mark_covering_nothing_toasts_the_server_message", async () => {
     const h = setup();
     mockFetch(envelope(422, "validation_failed", "Aisle ZZ has no locations."));

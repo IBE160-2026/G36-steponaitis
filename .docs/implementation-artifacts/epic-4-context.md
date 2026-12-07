@@ -77,12 +77,13 @@ The planner moves parts by hand in the planning copy while the import never chan
 - **Manual move dialog**, opened from the part panel's **Manual move…**:
   - The from-location is preselected when the part has one location. Otherwise the planner chooses one.
   - The to-location field autocompletes over the Locations file.
-  - The server preview drives the dialog. A refusal shows as an input error: red boundary, warning icon, the server's sentence, `aria-invalid="true"` and `aria-describedby`. Confirm stays disabled while the preview refuses.
+  - The server preview drives the dialog. A refusal shows as an input error: red boundary, warning icon, the server's sentence, `aria-invalid="true"` and `aria-describedby`. Confirm stays disabled while the preview refuses. A virtual location typed in another case is refused naming the code as the import spells it.
+  - A Move the server refuses (409) while the dialog is open gives no toast: the dialog shows the current (refetched) refusal inline, if any. Swap and Put together keep their toast (epic-4 retro item 32).
   - When the occupied target already holds the part, the dialog says "to an occupied location: stock is added together".
   - For `removes_move(n)`, the dialog says "This undoes move 4: 4410281 returns to G-14-04-02 and the move is removed." and the confirm button reads **Remove move**.
 - **Toasts:**
   - a move: "Moved 9300: B-01-03-02 → C-01-01-01 (Manual, round 0)."
-  - a merge: "Combined into one move: G-14-04-02 → A-02-01-01 (Manual)."
+  - a merge: "Combined into one move: 4410281 G-14-04-02 → A-02-01-01 (Manual)."
 
   While a command is unconfirmed, every plan-changing control is `aria-disabled` with "Saving the last change…".
 - **No stock:** the part panel shows "No current location (no stock above zero)". Manual move… is disabled with that reason, stays focusable, and shows the reason on hover and focus.

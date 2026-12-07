@@ -1074,7 +1074,7 @@ So that I can try my own placements in the planning copy.
 
 **Given** a to-location that is the from-location, a virtual location, or not in the Locations file, or a part with no stock at the from-location
 **When** the command is sent
-**Then** it is rejected with `command_rejected` and a final English message such as "This is the from-location. Choose another." or "FLSKRS is a virtual location, not a shelf." (AD-11), and the plan `version` is unchanged.
+**Then** it is rejected with `command_rejected` and a final English message such as "This is the from-location. Choose another." or "FLSKRS is a virtual location, not a shelf." (AD-11; a virtual location typed in another case, such as `flskrs`, is refused naming the code as the import spells it, epic-4 retro item 32), and the plan `version` is unchanged.
 
 **Given** `GET /api/plans/{id}/moves/preview?part=&from=&to=`
 **When** it is called
@@ -1109,8 +1109,9 @@ So that I can make a move with the keyboard and without surprises.
 
 **Given** a confirmed move
 **When** the command succeeds
-**Then** a toast names the move ("Moved 9300: B-01-03-02 → C-01-01-01 (Manual, round 0)."), or for an FR-34 merge "Combined into one move: G-14-04-02 → A-02-01-01 (Manual).", and the parts, locations and pick-groups views refetch through `lib/commands` (AD-3, AD-12)
-**And** while the command is unconfirmed, every plan-changing control is `aria-disabled` with "Saving the last change…".
+**Then** a toast names the move ("Moved 9300: B-01-03-02 → C-01-01-01 (Manual, round 0)."), or for an FR-34 merge "Combined into one move: 4410281 G-14-04-02 → A-02-01-01 (Manual).", and the parts, locations and pick-groups views refetch through `lib/commands` (AD-3, AD-12)
+**And** while the command is unconfirmed, every plan-changing control is `aria-disabled` with "Saving the last change…"
+**And** a Move the server refuses (409 `command_rejected`) while the dialog is open gives no toast: the dialog stays open and shows the current refusal, if any, from the refetched preview (not the 409's sentence) inline under the field, with Move disabled by it; a refused Swap or Put together keeps its toast, with the dialog open on the refetched preview; other errors keep their toasts (epic-4 retro item 32).
 
 **Given** a part with no stock above zero anywhere
 **When** its part panel opens

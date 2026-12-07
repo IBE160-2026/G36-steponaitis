@@ -385,7 +385,7 @@ action_items:
       send the previewed code, part in moves_combined toast, case-insensitive virtual
       locations"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-4-retro-2026-11-22.md"
   - id: "epic-4-retro-item-33-decide-whether-manual_move-is-rejected-w"
     epic: 4

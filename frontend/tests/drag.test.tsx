@@ -158,7 +158,7 @@ describe("fr51 drop toast", () => {
       step_move_number: 9,
       round: 1,
     };
-    expect(dragMoveToast([combined], drop)).toBe("Combined into one move: G-14-04-02 → G-14-01-05 (Manual).");
+    expect(dragMoveToast([combined], drop)).toBe("Combined into one move: 4410281 G-14-04-02 → G-14-01-05 (Manual).");
     expect(dragMoveToast([removed], drop)).toBe("Removed move 3: 4410281 returns to G-14-04-02.");
   });
 

@@ -46,7 +46,7 @@ import {
   usePlanPart,
 } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
-import type { CommandBody } from "@/lib/commands/client";
+import type { CommandBody, SendOptions, SendResult } from "@/lib/commands/client";
 import { LOADING_PART, RULE_LABELS } from "@/lib/copy";
 import { moveEventStep, moveUndoAction } from "@/lib/commands/undo";
 import { cn } from "@/lib/utils";
@@ -97,6 +97,41 @@ export function locationCode(codes: readonly string[], typed: string): string {
   return codes.find((code) => code.toUpperCase() === upper) ?? trimmed;
 }
 
+/**
+ * The code the preview checks (the debounced field as a Locations code), which Move, Swap and Put
+ * together send, and whether that preview answers the field's value now (`settled`).
+ */
+export function previewTarget(codes: readonly string[], to: string, debounced: string): { code: string; settled: boolean } {
+  return { code: locationCode(codes, debounced), settled: to.trim() !== "" && debounced.trim() === to.trim() };
+}
+
+/** The dialog's "sent" preview: shown while its command is in flight. */
+export type SentPreview = { get: () => MovePreview | null; set: (preview: MovePreview | null) => void };
+
+/**
+ * Sends a command from the dialog with `shown` as its sent preview. A refused Move gives no toast
+ * while the dialog is still open (`isOpen`, asked when the refusal arrives): the refetched preview
+ * shows its refusal inline (epic-4 retro item 32). Swap and Put together keep their refusal toast,
+ * as the server refuses them for reasons the move preview never shows. A
+ * dropped send clears the sent preview; a `busy` one sent nothing and puts back what was there
+ * before (a first press's pending send), unless that send has settled and changed it meanwhile.
+ */
+export async function sendShown(
+  sendWithEvents: (body: CommandBody, options?: SendOptions) => Promise<SendResult>,
+  command: CommandBody,
+  shown: MovePreview,
+  sent: SentPreview,
+  isOpen: () => boolean,
+): Promise<SendResult> {
+  const before = sent.get();
+  sent.set(shown);
+  const result = await sendWithEvents(command, { quietRejection: command.type === "manual_move" ? isOpen : false });
+  if (result.outcome === "busy") {
+    if (sent.get() === shown) sent.set(before);
+  } else if (result.outcome === "dropped") sent.set(null);
+  return result;
+}
+
 /** Whether an allowed move goes to an occupied location: the dialog then asks Swap or Put together. */
 export function asksOccupied(preview: MovePreview | null): preview is MovePreview {
   return preview !== null && preview.allowed && preview.target === "occupied";
@@ -128,7 +163,7 @@ export function moveToast(events: readonly CommandEvent[]): string | null {
       case "move_made":
         return `Moved ${event.part}: ${event.from_location} → ${event.to_location} (${RULE_LABELS[event.rule]}, round ${event.round}).`;
       case "moves_combined":
-        return `Combined into one move: ${event.from_location} → ${event.to_location} (Manual).`;
+        return `Combined into one move: ${event.part} ${event.from_location} → ${event.to_location} (Manual).`;
       case "move_removed":
         return `Removed move ${event.move_number}: ${event.part} returns to ${event.location}.`;
     }
@@ -348,10 +383,28 @@ function ManualMoveForm({
   const [debounced, setDebounced] = useState("");
   const [listOpen, setListOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
-  // While a confirmed move refetches the plan, keep showing the preview it was sent with.
+  // While a confirmed move refetches the plan, keep showing the preview it was sent with. The ref
+  // mirrors it for the press handlers, so a `busy` press puts back what was there before it.
   const [sentWith, setSentWith] = useState<MovePreview | null>(null);
+  const sentWithRef = useRef<MovePreview | null>(null);
+  const sent: SentPreview = {
+    get: () => sentWithRef.current,
+    set: (value) => {
+      sentWithRef.current = value;
+      setSentWith(value);
+    },
+  };
   const fromSelect = useId();
   const choice = useRef<HTMLDivElement>(null);
+  // Whether the dialog is still open: closing it unmounts this form, and a Move refused after that
+  // has no inline line left to show it, so it toasts.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const { sendWithEvents, disabledReason: savingReason } = usePlanCommands(planId);
   const locations = usePlanLocations(planId);
@@ -363,10 +416,10 @@ function ManualMoveForm({
     return () => clearTimeout(timer);
   }, [to]);
 
-  const target = locationCode(codes, to);
-  const preview = useMovePreview(planId, part, from, locationCode(codes, debounced));
-  // The preview counts only once it answers the value in the field (not a debounced or kept one).
-  const settled = to.trim() !== "" && debounced.trim() === to.trim();
+  // `target` is the code the preview checks, and the one Move, Swap and Put together send. The
+  // preview counts only once it answers the value in the field (not a debounced or kept one).
+  const { code: target, settled } = previewTarget(codes, to, debounced);
+  const preview = useMovePreview(planId, part, from, target);
   // A cached preview invalidated by an earlier command does not count while it refetches.
   const current = settled && !preview.isPlaceholderData && !preview.isFetching ? (preview.data ?? null) : null;
   const previewError =
@@ -403,22 +456,21 @@ function ManualMoveForm({
     setHighlight(-1);
   }
 
-  /** Sends the move's command; a confirmed one closes the dialog and toasts with the Undo of its last move. */
+  /**
+   * Sends the move's command; a confirmed one closes the dialog and toasts with the Undo of its last
+   * move. A refused Move gives no toast: the dialog shows it inline (epic-4 retro item 32).
+   */
   async function send(command: CommandBody, toast: (events: readonly CommandEvent[]) => string | null) {
     if (shown === null) return;
-    setSentWith(shown);
-    const result = await sendWithEvents(command);
-    // A second press while the first send is pending: leave the first send's state alone.
-    if (result.outcome === "busy") return;
-    if (result.outcome === "confirmed") {
-      onDone();
-      const message = toast(result.events);
-      const last = result.events.filter((event) => moveEventStep(event) !== undefined).at(-1);
-      if (message) showToast(message, { action: last && moveUndoAction(last, sendWithEvents, showToast) });
-    } else {
-      // The flow already toasted and refetched; the dialog stays open on the new preview.
-      setSentWith(null);
-    }
+    // Dropped: the flow refetched the plan (and toasted any error but a Move's refusal); the dialog
+    // stays open on the refetched preview, which shows a refusal inline next to a disabled Move.
+    // Busy: nothing was sent; a first press's send keeps its state.
+    const result = await sendShown(sendWithEvents, command, shown, sent, () => mounted.current);
+    if (result.outcome !== "confirmed") return;
+    onDone();
+    const message = toast(result.events);
+    const last = result.events.filter((event) => moveEventStep(event) !== undefined).at(-1);
+    if (message) showToast(message, { action: last && moveUndoAction(last, sendWithEvents, showToast) });
   }
 
   async function confirm() {

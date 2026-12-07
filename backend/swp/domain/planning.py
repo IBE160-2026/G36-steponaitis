@@ -879,6 +879,12 @@ def _refusal(
     if to_location in data.virtual_locations:
         return f"{to_location} is a virtual location, not a shelf."
     if to_location not in data.locations:
+        # A virtual code typed in another case is still the virtual location, named as the import
+        # spells it; only when the typed code is no Locations shelf (epic-4 retro item 32).
+        upper = to_location.upper()
+        virtual = next((code for code in data.virtual_locations if code.upper() == upper), None)
+        if virtual is not None:
+            return f"{virtual} is a virtual location, not a shelf."
         return f"{to_location} is not in the Locations file."
     if stock_at(copy, part, from_location) <= 0:
         return f"{part} has no stock at {from_location}."

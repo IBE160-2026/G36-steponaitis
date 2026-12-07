@@ -382,7 +382,8 @@ test("uj7 opens a part from the locations table and moves it", async ({ page, re
 
 test("uj1 ad12 a move rejected after an allowed preview shows the refreshed part", async ({ page, request }) => {
   // Epic-4 retro item 27: after a 409 the dialog's From choices follow the refetched part instead
-  // of staying on the location it opened with.
+  // of staying on the location it opened with. Epic-4 retro item 32: the refusal is shown inline
+  // only, from the refetched preview; no toast repeats the 409's sentence.
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const planId = (await createSamplePlan(request, `Rejected ${randomUUID().slice(0, 8)}`)).id;
@@ -418,8 +419,6 @@ test("uj1 ad12 a move rejected after an allowed preview shows the refreshed part
   await postCommand(request, planId, { type: "manual_move", part, from, to: target.code });
   await page.keyboard.press("Enter");
 
-  await expect(toasts(page).getByText(noStock, { exact: true })).toBeVisible();
-  expect(posts).toBe(1);
   // The dialog stays open on the refetched part: From is the target now, so the preview refuses
   // the move as a move to its own from-location, and Move is disabled with that reason.
   const refusal = IS_FROM;
@@ -431,6 +430,12 @@ test("uj1 ad12 a move rejected after an allowed preview shows the refreshed part
   await expect(dialog.getByText(noStock, { exact: true })).toHaveCount(0);
   await expect(confirm).toHaveAttribute("aria-disabled", "true");
   await expect(confirm).toHaveAccessibleDescription(refusal);
+  expect(posts).toBe(1);
+  // No toast. These checks run once the refetched refusal is visible, and they hold because the
+  // flow would `notify` a refusal before it refetches the plan (`CommandClient.reject`), so a toast
+  // would already be showing by now.
+  await expect(toasts(page).getByText(noStock, { exact: true })).toHaveCount(0);
+  await expect(toasts(page).locator("[data-sonner-toast]")).toHaveCount(0);
   // The refetch reached the page behind the dialog too.
   const panel = page.getByRole("complementary", { name: part, includeHidden: true });
   await expect(panel.locator(`[data-location-chip="${target.code}"]`)).toBeVisible();

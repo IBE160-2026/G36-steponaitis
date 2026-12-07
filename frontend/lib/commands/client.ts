@@ -21,6 +21,16 @@ export type SendOutcome = "confirmed" | "dropped" | "busy";
 /** The outcome plus the confirmed response's events (`[]` unless confirmed). */
 export type SendResult = { outcome: SendOutcome; events: CommandEvent[] };
 export type SaveNotice = null | "retrying" | "failed";
+/** Per-send options of the command flow. */
+export type SendOptions = {
+  /**
+   * No toast for a `command_rejected` refusal: the caller shows the refusal itself (the Manual move
+   * dialog, inline from its refetched preview). A function is asked when the refusal arrives (the
+   * dialog may have closed meanwhile). The command is still dropped and the plan refetched; every
+   * other error keeps its toast.
+   */
+  quietRejection?: boolean | (() => boolean);
+};
 export type PlanCommandState = { pending: boolean; notice: SaveNotice; saved: boolean };
 
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000] as const;
@@ -146,7 +156,7 @@ export class CommandClient {
   }
 
   /** Like `send`, plus the events of the confirmed response (`[]` for any other outcome). */
-  async sendWithEvents(planId: string, body: CommandBody): Promise<SendResult> {
+  async sendWithEvents(planId: string, body: CommandBody, options: SendOptions = {}): Promise<SendResult> {
     if (this.getState(planId).pending) return { outcome: "busy", events: [] };
     // A new send clears a previous "failed" notice when it starts; the change is not saved yet.
     this.update(planId, { pending: true, notice: null, saved: false });
@@ -197,7 +207,7 @@ export class CommandClient {
         await this.sleep(RETRY_DELAYS_MS[attempt]);
         attempt++;
       }
-      if (outcome instanceof ApiError) return { outcome: await this.reject(planId, outcome), events: [] };
+      if (outcome instanceof ApiError) return { outcome: await this.reject(planId, outcome, options), events: [] };
       this.see(planId, outcome.ok.version);
       await this.refetchConsistent(planId, outcome.ok.version);
       this.update(planId, { pending: false, notice: null, saved: true });
@@ -273,14 +283,15 @@ export class CommandClient {
     return "dropped";
   }
 
-  private async reject(planId: string, error: ApiError): Promise<"dropped"> {
+  private async reject(planId: string, error: ApiError, options: SendOptions): Promise<"dropped"> {
     if (error.status === 500) return this.fail(planId);
     if (error.code === "plan_not_found") {
       this.update(planId, { pending: false, notice: null, saved: false });
       handleQueryError(error, this.effects);
       return "dropped";
     }
-    this.effects.notify(error.message);
+    const quiet = typeof options.quietRejection === "function" ? options.quietRejection() : options.quietRejection;
+    if (!(quiet && error.code === "command_rejected")) this.effects.notify(error.message);
     await this.refetchPlan(planId);
     this.update(planId, { pending: false, notice: null, saved: false });
     return "dropped";

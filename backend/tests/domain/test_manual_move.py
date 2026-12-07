@@ -285,6 +285,8 @@ def test_fr34_move_back_removes_move(data: ImportData, analysis: Analysis) -> No
         ("9300", "B-01-03-02", "   ", "Enter a to-location."),
         ("9300", "B-01-03-02", "B-01-03-02", "This is the from-location. Choose another."),
         ("9300", "B-01-03-02", "FLSKRS", "FLSKRS is a virtual location, not a shelf."),
+        # Epic-4 retro item 32: a virtual code in another case is still refused as virtual.
+        ("9300", "B-01-03-02", "flskrs", "FLSKRS is a virtual location, not a shelf."),
         ("9300", "B-01-03-02", "ZZ-99", "ZZ-99 is not in the Locations file."),
         ("1008614-00", "A-01-01-03", "C-01-03-02", "1008614-00 has no stock at A-01-01-03."),
         # Epic-4 retro item 30: a part the plan does not list, refused as the part panel does.
@@ -316,6 +318,47 @@ def test_fr33_refusals_agree_in_command_and_preview(
     assert preview.allowed is False
     assert preview.refusal_message == message
     assert preview.effect is None
+
+
+def _assert_refused(
+    data: ImportData, analysis: Analysis, part: str, a: str, b: str, message: str
+) -> None:
+    state = PlanState.new()
+    preview = _preview(data, analysis, state, part, a, b)
+    with pytest.raises(DomainError) as raised:
+        _do(data, state, part, a, b)
+    assert raised.value.code == "command_rejected"
+    assert raised.value.message == message
+    assert preview.allowed is False
+    assert preview.refusal_message == message
+
+
+def test_fr33_virtual_refusal_prefers_the_exact_code(data: ImportData, analysis: Analysis) -> None:
+    # Epic-4 retro item 32: of two virtual codes differing only in case, the typed one is named.
+    both = data.model_copy(update={"virtual_locations": ["FLSKRS", "Flskrs"]})
+    for typed, named in (("Flskrs", "Flskrs"), ("FLSKRS", "FLSKRS"), ("flskrs", "FLSKRS")):
+        message = f"{named} is a virtual location, not a shelf."
+        _assert_refused(both, analysis, "9300", "B-01-03-02", typed, message)
+
+
+def test_fr33_real_shelf_beats_a_virtual_code_in_another_case(
+    data: ImportData, analysis: Analysis
+) -> None:
+    # Epic-4 retro item 32: a Transactions code that is a shelf in another case is virtual (it is
+    # not exactly in Locations); the shelf itself stays a valid target.
+    state = PlanState.new()
+    shelf = _empty_location(data, state)
+    virtual = shelf.lower()
+    assert virtual != shelf
+    both = data.model_copy(update={"virtual_locations": [*data.virtual_locations, virtual]})
+
+    preview = _preview(both, analysis, state, "9300", "B-01-03-02", shelf)
+    applied = _do(both, state, "9300", "B-01-03-02", shelf)
+    assert preview.allowed is True
+    assert applied.state.steps[-1].to_location == shelf
+
+    message = f"{virtual} is a virtual location, not a shelf."
+    _assert_refused(both, analysis, "9300", "B-01-03-02", virtual, message)
 
 
 def test_fr33_plan_parts_are_the_listed_parts(data: ImportData, analysis: Analysis) -> None:
