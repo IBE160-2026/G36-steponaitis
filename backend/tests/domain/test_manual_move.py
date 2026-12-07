@@ -27,6 +27,7 @@ from swp.domain.planning import (
     RemovesMove,
     current_location,
     is_empty,
+    listed_parts,
     planning_copy,
     replay,
     stock_at,
@@ -286,11 +287,14 @@ def test_fr34_move_back_removes_move(data: ImportData, analysis: Analysis) -> No
         ("9300", "B-01-03-02", "FLSKRS", "FLSKRS is a virtual location, not a shelf."),
         ("9300", "B-01-03-02", "ZZ-99", "ZZ-99 is not in the Locations file."),
         ("1008614-00", "A-01-01-03", "C-01-03-02", "1008614-00 has no stock at A-01-01-03."),
-        ("NOPE", "B-01-03-02", "C-01-03-02", "NOPE has no stock at B-01-03-02."),
+        # Epic-4 retro item 30: a part the plan does not list, refused as the part panel does.
+        ("NOPE", "B-01-03-02", "C-01-03-02", "No part NOPE in this plan."),
         ("9300", "A-01-01-01", "C-01-03-02", "9300 has no stock at A-01-01-01."),
-        # Order: a blank to-location is reported before anything else.
-        ("NOPE", "NOWHERE", "", "Enter a to-location."),
-        ("NOPE", "FLSKRS", "FLSKRS", "This is the from-location. Choose another."),
+        # Order: a part not in the plan first, then a blank to-location, then the rest.
+        ("NOPE", "NOWHERE", "", "No part NOPE in this plan."),
+        ("NOPE", "FLSKRS", "FLSKRS", "No part NOPE in this plan."),
+        ("9300", "NOWHERE", "", "Enter a to-location."),
+        ("9300", "FLSKRS", "FLSKRS", "This is the from-location. Choose another."),
     ],
 )
 def test_fr33_refusals_agree_in_command_and_preview(
@@ -312,6 +316,12 @@ def test_fr33_refusals_agree_in_command_and_preview(
     assert preview.allowed is False
     assert preview.refusal_message == message
     assert preview.effect is None
+
+
+def test_fr33_plan_parts_are_the_listed_parts(data: ImportData, analysis: Analysis) -> None:
+    # The manual-move refusal checks `data.parts`; keep and the part panel check
+    # `listed_parts`. They agree because every Inventory part has an analysis entry.
+    assert list(listed_parts(data, analysis)) == list(data.parts)
 
 
 def test_ad3_preview_target_none_for_unknown_code(data: ImportData, analysis: Analysis) -> None:

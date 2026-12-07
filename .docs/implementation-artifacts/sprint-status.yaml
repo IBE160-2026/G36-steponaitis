@@ -369,7 +369,7 @@ action_items:
     epic: 4
     action: "Refuse manual_move and the move preview for a part not in listed_parts"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-4-retro-2026-11-22.md"
   - id: "epic-4-retro-item-31-base-the-before-after-no-moves-note-on-w"
     epic: 4

@@ -16,7 +16,7 @@ from swp.domain.commands import (
 )
 from swp.domain.errors import DomainError
 from swp.domain.import_data import ImportData
-from swp.domain.planning import listed_parts
+from swp.domain.planning import listed_parts, not_in_plan
 from swp.domain.state import PlanState
 
 
@@ -30,7 +30,7 @@ def set_keep(
     """Keep the part in place; a part that is already kept is a no-op. A part the plan does
     not list is rejected."""
     if command.part not in listed_parts(data, analysis):
-        raise DomainError("command_rejected", f"No part {command.part} in this plan.")
+        raise DomainError("command_rejected", not_in_plan(command.part))
     if command.part in state.keep_marks:
         return Applied(state=state)
     return Applied(

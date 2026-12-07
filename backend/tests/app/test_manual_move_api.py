@@ -109,6 +109,35 @@ def test_fr33_refused_move_is_409_with_preview_sentence(empty_tables: str) -> No
     assert _row(uuid.UUID(plan_id)) == before
 
 
+def test_fr33_unlisted_part_is_409_with_preview_sentence(empty_tables: str) -> None:
+    # Epic-4 retro item 30: a part number the plan does not list, through the API.
+    with TestClient(create_app()) as client:
+        plan_id = _sample_plan(client)
+        _, source = _single_location_part(client, plan_id)
+        target = _empty_location(client, plan_id)
+        before = _row(uuid.UUID(plan_id))
+
+        # A real source and an empty target: before the fix this was "NOPE has no stock at …".
+        preview = _preview(client, plan_id, "NOPE", source, target)
+        response = client.post(
+            f"/api/plans/{plan_id}/commands",
+            json=_move("NOPE", source, target),
+            headers=SAME_ORIGIN,
+        )
+
+    message = "No part NOPE in this plan."
+    assert response.status_code == 409, response.text
+    assert response.json() == {
+        "error": {"code": "command_rejected", "message": message, "details": []}
+    }
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["allowed"] is False
+    assert preview.json()["refusal_message"] == message
+    assert preview.json()["effect"] is None
+    assert preview.json()["target"] == "empty"
+    assert _row(uuid.UUID(plan_id)) == before
+
+
 def test_ad3_preview_allowed_and_read_only(empty_tables: str) -> None:
     with TestClient(create_app()) as client:
         plan_id = _sample_plan(client)

@@ -696,6 +696,11 @@ def listed_parts(data: ImportData, analysis: Analysis) -> dict[str, PartAnalysis
     return {part: analysis.parts[part] for part in data.parts if part in analysis.parts}
 
 
+def not_in_plan(part: str) -> str:
+    """The sentence for a part number that is not one of the plan's `listed_parts`."""
+    return f"No part {part} in this plan."
+
+
 def covering_marks(copy: PlanningCopy, location: str, marks: Sequence[BestMark]) -> list[BestMark]:
     """The marks, in the given order, that cover `location` (none for an unknown code).
 
@@ -861,7 +866,12 @@ class ManualMoveCheck:
 def _refusal(
     data: ImportData, copy: PlanningCopy, part: str, from_location: str, to_location: str
 ) -> str | None:
-    """The first rule a manual move breaks, as a final English sentence; None if allowed."""
+    """The first rule a manual move breaks, as a final English sentence; None if allowed.
+
+    A part not in `data.parts` comes first: it is exactly a part `listed_parts` leaves out,
+    since every Inventory part has an analysis entry (`classify.classify_parts`)."""
+    if part not in data.parts:
+        return not_in_plan(part)
     if not to_location.strip():
         return ENTER_TO_LOCATION
     if to_location == from_location:

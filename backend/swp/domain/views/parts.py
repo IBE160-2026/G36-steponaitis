@@ -20,6 +20,7 @@ from swp.domain.planning import (
     current_location,
     listed_parts,
     location_ref,
+    not_in_plan,
     other_locations,
     planning_copy,
     stock_at,
@@ -129,7 +130,7 @@ def build_part_detail(
     part has no analysis entry (unknown, or only in Transactions)."""
     facts = listed_parts(data, analysis).get(part)
     if facts is None:
-        raise DomainError("not_found", f"No part {part} in this plan.")
+        raise DomainError("not_found", not_in_plan(part))
     copy = planning_copy(data, state)
     marks = state.best_marks
     current = current_location(copy, part)
