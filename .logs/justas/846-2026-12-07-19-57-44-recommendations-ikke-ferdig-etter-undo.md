@@ -25,7 +25,7 @@ Justas ba om å pushe arbeidet med punkt 39 og fortsette med retro-punkt 59 (`ep
   - e2e i Chromium: `recommendations-outdated`, `apply-all`, `reset`, `recommendations-page` og `user-journeys` 17/17, `undo` 1/1.
   - Firenettleser-porten er ikke kjørt.
 - Review: 10 funn. 7 er rettet eller lukket, 1 avvist, 1 godtatt som kjent kanttilfelle og 1 utsatt (se specen).
-- Ikke pushet.
+- Pushet til `main` (`387a864` og loggen).
 
 ### Åpne punkter
 - Avgjør om en endring av best-location-merker som gjør anbefalinger i siste kjøring utdatert også skal la Recommendations stå ufullført til neste kjøring, slik undo nå gjør (ført i `deferred-work.md`).
