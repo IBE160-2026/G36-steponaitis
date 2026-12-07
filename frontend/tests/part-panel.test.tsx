@@ -208,15 +208,15 @@ describe("fr32 keep in place in the part panel", () => {
     expect(keepToastText([])).toBeUndefined();
 
     const notify = vi.fn();
-    const send = vi.fn(async () => ({ outcome: "confirmed" as const, events: [{ type: "keep_set" as const, part: "0500" }] }));
+    const send = vi.fn(async () => ({ outcome: "confirmed" as const, events: [{ type: "keep_set" as const, part: "0500" }], notified: false }));
     await sendKeep(send, "0500", false, notify);
     expect(send).toHaveBeenCalledWith({ type: "set_keep", part: "0500" });
     // A mark toast is a message only: no Undo action is passed.
     expect(notify).toHaveBeenCalledWith("0500 is kept in place. Remove the mark from the part or the Kept in place tab.");
     expect(notify.mock.calls[0]).toHaveLength(1);
     const noop = vi.fn();
-    await sendKeep(async () => ({ outcome: "confirmed", events: [] }), "0500", true, noop);
-    await sendKeep(async () => ({ outcome: "dropped", events: [] }), "0500", true, noop);
+    await sendKeep(async () => ({ outcome: "confirmed", events: [], notified: false }), "0500", true, noop);
+    await sendKeep(async () => ({ outcome: "dropped", events: [], notified: false }), "0500", true, noop);
     expect(noop).not.toHaveBeenCalled();
   });
 });

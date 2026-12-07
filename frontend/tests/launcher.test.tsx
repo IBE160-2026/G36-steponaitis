@@ -76,7 +76,7 @@ function context(fields: Partial<LauncherContext> = {}): LauncherContext {
     planId: PLAN,
     summary: summary(),
     navigate: vi.fn(),
-    send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [] })),
+    send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [], notified: false })),
     notify: vi.fn(),
     ...fields,
   };
@@ -305,7 +305,7 @@ describe("ux_dr7 registered actions", () => {
 
   it("ux_dr7_fr23_run_navigates_sends_and_announces", async () => {
     const event = { type: "run_done", round: 2, recommendations: 13, no_space: 4 } as CommandEvent;
-    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event] })) });
+    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event], notified: false })) });
     await RUN.run(ctx);
     expect(ctx.navigate).toHaveBeenCalledWith(planStepHref(PLAN, "recommendations"));
     expect(ctx.send).toHaveBeenCalledWith({ type: "run" });
@@ -329,11 +329,17 @@ describe("ux_dr7 registered actions", () => {
 
   it("ux_dr16_fr30_apply_all_sends_and_toasts", async () => {
     const event = { type: "apply_all_done", applied: [1, 2], skipped: [] } as unknown as CommandEvent;
-    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event] })) });
+    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event], notified: false })) });
     await APPLY_ALL.run(ctx);
     expect(ctx.navigate).toHaveBeenCalledWith(planStepHref(PLAN, "recommendations"));
     expect(ctx.send).toHaveBeenCalledWith({ type: "apply_all" });
     expect(ctx.notify).toHaveBeenCalledWith("Applied 2 recommendations from round 1.");
+  });
+
+  it("ux_dr16_fr30_retro42_apply_all_that_applies_nothing_toasts_it", async () => {
+    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [], notified: false })) });
+    await APPLY_ALL.run(ctx);
+    expect(ctx.notify).toHaveBeenCalledWith("Nothing applied: the recommendations are outdated or kept in place.");
   });
 
   it("fr35_uxdr38_reset_label_confirm_and_saving_reason", () => {
@@ -359,7 +365,7 @@ describe("ux_dr7 registered actions", () => {
 
   it("fr35_uxdr38_reset_navigates_sends_and_toasts", async () => {
     const event = { type: "plan_reset", moves_removed: 2 } as CommandEvent;
-    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event] })) });
+    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event], notified: false })) });
     await RESET_ACTION.run(ctx);
     expect(ctx.navigate).toHaveBeenCalledWith(planStepHref(PLAN, "recommendations"));
     expect(ctx.send).toHaveBeenCalledWith({ type: "reset" });

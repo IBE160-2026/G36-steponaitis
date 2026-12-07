@@ -227,7 +227,7 @@ describe("fr33 retro32 dialog sends", () => {
   }
 
   function answering(outcome: SendOutcome) {
-    return vi.fn(async () => ({ outcome, events: [] }));
+    return vi.fn(async () => ({ outcome, events: [], notified: false }));
   }
 
   it("fr33_retro32_preview_target_is_the_debounced_field_as_a_locations_code", () => {
@@ -266,7 +266,7 @@ describe("fr33 retro32 dialog sends", () => {
     // The first press's send is dropped (and clears the sent preview) while the second press waits.
     const busy = vi.fn(async () => {
       sent.set(null);
-      return { outcome: "busy" as const, events: [] };
+      return { outcome: "busy" as const, events: [], notified: false };
     });
     await sendShown(busy, MOVE, second, sent, open);
     expect(sent.get()).toBeNull();

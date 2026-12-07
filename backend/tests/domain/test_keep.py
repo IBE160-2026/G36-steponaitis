@@ -13,7 +13,6 @@ from swp.domain.analysis import Analysis
 from swp.domain.apply import apply
 from swp.domain.commands import (
     ApplyAll,
-    ApplyAllSkipped,
     Command,
     KeepRemoved,
     KeepSet,
@@ -182,7 +181,9 @@ def test_fr32_kept_open_recommendation(data: ImportData, analysis: Analysis) -> 
         apply(state, apply_command(rec.id), CTX, data, analysis)
     assert error.value.message == "0500 is kept in place."
     applied = apply(state, ApplyAll(command_id=uuid.uuid4(), base_version=1), CTX, data, analysis)
-    assert ApplyAllSkipped(number=5, cause="kept") in applied.events[0].skipped  # type: ignore[union-attr]
+    # Retro item 42 (R7): kept before the press, so neither applied nor listed as skipped.
+    assert applied.events[0].skipped == []  # type: ignore[union-attr]
+    assert 5 not in applied.events[0].applied  # type: ignore[union-attr]
 
 
 def test_fr32_unkeep_returns_open(data: ImportData, analysis: Analysis) -> None:

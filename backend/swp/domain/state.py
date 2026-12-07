@@ -4,9 +4,16 @@
 older stored document validates after `state_migrations.upcast`.
 """
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class AisleMark(BaseModel):
@@ -85,7 +92,9 @@ class Outdated(BaseModel):
 
 class Recommendation(BaseModel):
     """One recommendation of a run (FR-24): move `part` from `from_location` to
-    `to_location`. `id` is `"<run_id>:<number>"`; numbers are never reassigned (AD-14)."""
+    `to_location`. `id` is `"<run_id>:<number>"`; numbers are never reassigned (AD-14).
+    `status` is `"outdated"` exactly when `outdated` is set: `outdated` wins on load and on
+    construction, so a stored row with one and not the other is read consistently."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -99,6 +108,15 @@ class Recommendation(BaseModel):
     outdated: Outdated | None = None
     partner: str | None = None
     """Rule 3 only: the partner of the pick group the move serves (None before v2)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _status_from_outdated(cls, data: Any) -> Any:
+        """Epic-5 retro item 42 (L4): derive `status` from `outdated`, never fail on it."""
+        if isinstance(data, dict):
+            outdated = data.get("outdated")
+            return {**data, "status": "outdated" if outdated is not None else "open"}
+        return data
 
 
 class NoSpace(BaseModel):

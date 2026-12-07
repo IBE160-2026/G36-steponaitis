@@ -236,8 +236,16 @@ export function applyAllQuestion(count: number, round: number): string {
   return `Apply ${recommendationsCount(count)} from round ${formatNumber(round)}? Undo reverses them one move at a time.`;
 }
 
-/** The toast after Apply all: "Applied 4 recommendations from round 2." plus " 1 skipped." when any were. */
-export function applyAllToast(event: ApplyAllDoneEvent, round: number): string {
+/** The toast after a confirmed Apply all that applied nothing: every row was outdated or kept at the server. */
+export const APPLY_ALL_NOTHING_APPLIED = "Nothing applied: the recommendations are outdated or kept in place.";
+
+/**
+ * The toast after a confirmed Apply all: "Applied 4 recommendations from round 2." plus " 1 skipped."
+ * when any were. Without an `apply_all_done` (the server applied nothing: every row was outdated or
+ * kept by then), `APPLY_ALL_NOTHING_APPLIED` (retro item 42).
+ */
+export function applyAllToast(event: ApplyAllDoneEvent | undefined, round: number): string {
+  if (event === undefined) return APPLY_ALL_NOTHING_APPLIED;
   const applied = `Applied ${recommendationsCount(event.applied.length)} from round ${formatNumber(round)}.`;
   return event.skipped.length > 0 ? `${applied} ${formatNumber(event.skipped.length)} skipped.` : applied;
 }

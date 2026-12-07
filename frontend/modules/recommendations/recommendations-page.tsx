@@ -119,6 +119,24 @@ function findEvent<T extends CommandEvent["type"]>(events: readonly CommandEvent
   return events.find((event): event is Extract<CommandEvent, { type: T }> => event.type === type);
 }
 
+/** The toast after a confirmed Apply all: its `apply_all_done`, else "Nothing applied: …" (retro item 42). */
+export function applyAllResultToast(result: SendResult, round: number): string {
+  return applyAllToast(findEvent(result.events, "apply_all_done"), round);
+}
+
+/** After a run, focus goes back to Run when it was dropped or showed nothing; else to the first row. */
+export function runRefocusesRun(result: SendResult): boolean {
+  if (result.outcome === "dropped") return true;
+  if (result.outcome !== "confirmed") return false;
+  const done = findEvent(result.events, "run_done");
+  return done !== undefined && done.recommendations === 0 && done.no_space === 0;
+}
+
+/** A dropped run shows the inline "The run stopped…" alert only when the flow did not toast it. */
+export function showsRunStopped(result: SendResult): boolean {
+  return result.outcome === "dropped" && !result.notified;
+}
+
 const HATCH = {
   backgroundImage:
     "repeating-linear-gradient(135deg, var(--color-hatch-stripe) 0 1px, transparent 1px 7px)",
@@ -496,16 +514,17 @@ export function RecommendationsView({
     } finally {
       setRunning(false);
     }
+    if (showsRunStopped(result)) setFailedRound(round);
+    // A drop, or a run with nothing to show (no row to focus), focuses Run, never <body>.
+    const refocus = runRefocusesRun(result);
+    if (refocus) refocusRun.current = true;
     if (result.outcome === "confirmed") {
       const done = findEvent(result.events, "run_done");
       if (done) setAnnouncement(runAnnouncement(done));
       setChosenId(undefined);
       setExpanded(new Set());
       onTabChange("open");
-      requestFocus(before + 1, "open");
-    } else if (result.outcome === "dropped") {
-      setFailedRound(round);
-      refocusRun.current = true;
+      if (!refocus) requestFocus(before + 1, "open");
     }
   }
 
@@ -541,8 +560,7 @@ export function RecommendationsView({
   async function applyAll() {
     const result = await onSend({ type: "apply_all" });
     if (result.outcome !== "confirmed") return;
-    const done = findEvent(result.events, "apply_all_done");
-    if (done) notify(applyAllToast(done, round));
+    notify(applyAllResultToast(result, round));
   }
 
   async function reset() {

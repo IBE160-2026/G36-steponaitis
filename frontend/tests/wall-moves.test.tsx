@@ -497,7 +497,7 @@ describe("uxdr46 moves drawer", () => {
     onSelect: () => {},
     version: 3,
     savingReason: undefined,
-    onSend: async () => ({ outcome: "dropped" as const, events: [] }),
+    onSend: async () => ({ outcome: "dropped" as const, events: [], notified: false }),
   };
 
   it("uxdr46_drawer_heading_counts_entries_and_open_ones", () => {

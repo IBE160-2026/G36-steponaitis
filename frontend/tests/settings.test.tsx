@@ -277,7 +277,7 @@ describe("fr18 settings command", () => {
       pick_group_min_shared_jobs: 5,
     });
     const events: CommandEvent[] = [{ type: "settings_changed", parts_reclassified: 36, pick_groups: 127 }];
-    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events }));
+    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events, notified: false }));
     const notify = vi.fn();
     const result = await sendSettings(send, numbers, notify);
     expect(send).toHaveBeenCalledExactlyOnceWith(settingsCommand(numbers));
@@ -301,7 +301,7 @@ describe("fr18 settings command", () => {
     const numbers = checkSettings(STORED).numbers!;
     const notify = vi.fn();
     for (const outcome of ["dropped", "busy"] as const) {
-      const send = vi.fn(async (): Promise<SendResult> => ({ outcome, events: [] }));
+      const send = vi.fn(async (): Promise<SendResult> => ({ outcome, events: [], notified: false }));
       expect((await sendSettings(send, numbers, notify)).outcome).toBe(outcome);
     }
     expect(notify).not.toHaveBeenCalled();
@@ -312,7 +312,7 @@ describe("fr18 settings draft", () => {
   const THIRTY = typed({ fast_min_picks: "30" });
   const NUMBERS = checkSettings(THIRTY).numbers!;
   const answers = (outcome: SendResult["outcome"], events: CommandEvent[] = []) =>
-    vi.fn(async (): Promise<SendResult> => ({ outcome, events }));
+    vi.fn(async (): Promise<SendResult> => ({ outcome, events, notified: false }));
 
   it("fr18_typed_numbers_are_kept_per_plan_outside_the_page", () => {
     expect(getSettingsDraft(PLAN_ID)).toBeNull();

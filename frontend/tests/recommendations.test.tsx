@@ -14,7 +14,7 @@ import type {
   RunMeta,
 } from "@/lib/api/plans";
 import { type CommandBody, SAVING_REASON, type SendResult } from "@/lib/commands";
-import { NO_OPEN_TO_APPLY } from "@/lib/copy";
+import { APPLY_ALL_NOTHING_APPLIED, applyAllToast, NO_OPEN_TO_APPLY } from "@/lib/copy";
 import { parseRecommendationsTab, type RecommendationsTab } from "@/lib/view-state/urls";
 import {
   bandViews,
@@ -39,12 +39,15 @@ import {
 } from "@/components/common/other-location";
 import { applyReason } from "@/lib/commands/apply";
 import {
+  applyAllResultToast,
   emptyRunText,
   eyebrowText,
   failedRunText,
   NO_BEST_NOTE,
   NO_RUN,
   RecommendationsView as View,
+  runRefocusesRun,
+  showsRunStopped,
 } from "@/modules/recommendations/recommendations-page";
 
 // Story 5.7 (FR-23–FR-30, UX-DR31–35): the Recommendations page. Rendered to static markup; Vitest
@@ -117,7 +120,7 @@ function render(
       tab={tab}
       onTabChange={() => {}}
       disabledReason={props.disabledReason}
-      onSend={async () => ({ outcome: "confirmed", events: [] })}
+      onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
     />,
   );
 }
@@ -338,6 +341,51 @@ describe("ux_dr34 header and edge states", () => {
     );
   });
 
+  it("fr30_retro42_apply_all_toast_without_an_event_says_nothing_applied", () => {
+    // A confirmed Apply all the server turned into a no-op (every row outdated or kept) has no event.
+    expect(applyAllToast(undefined, 1)).toBe(APPLY_ALL_NOTHING_APPLIED);
+    expect(APPLY_ALL_NOTHING_APPLIED).toBe("Nothing applied: the recommendations are outdated or kept in place.");
+    expect(applyAllToast({ type: "apply_all_done", applied: [1, 2], skipped: [] }, 2)).toBe(
+      "Applied 2 recommendations from round 2.",
+    );
+    expect(applyAllToast({ type: "apply_all_done", applied: [2], skipped: [{ number: 1, cause: "filled" }] }, 1)).toBe(
+      "Applied 1 recommendation from round 1. 1 skipped.",
+    );
+  });
+
+  it("fr30_retro42_page_apply_all_toast_from_the_confirmed_result", () => {
+    expect(applyAllResultToast({ outcome: "confirmed", events: [], notified: false }, 1)).toBe(
+      "Nothing applied: the recommendations are outdated or kept in place.",
+    );
+    expect(
+      applyAllResultToast(
+        { outcome: "confirmed", events: [{ type: "apply_all_done", applied: [1, 2, 3], skipped: [] }], notified: false },
+        2,
+      ),
+    ).toBe("Applied 3 recommendations from round 2.");
+  });
+
+  it("fr23_retro42_run_stopped_alert_only_when_the_flow_did_not_toast", () => {
+    expect(showsRunStopped({ outcome: "dropped", events: [], notified: false })).toBe(true); // 500, retries
+    expect(showsRunStopped({ outcome: "dropped", events: [], notified: true })).toBe(false); // toasted 4xx
+    expect(showsRunStopped({ outcome: "confirmed", events: [], notified: false })).toBe(false);
+    expect(showsRunStopped({ outcome: "busy", events: [], notified: false })).toBe(false);
+  });
+
+  it("fr23_retro42_empty_run_and_drop_focus_run", () => {
+    const done = (recommendations: number, no_space: number): SendResult => ({
+      outcome: "confirmed",
+      events: [{ type: "run_done", round: 1, recommendations, no_space }],
+      notified: false,
+    });
+    expect(runRefocusesRun(done(0, 0))).toBe(true);
+    expect(runRefocusesRun(done(3, 0))).toBe(false);
+    expect(runRefocusesRun(done(0, 2))).toBe(false);
+    expect(runRefocusesRun({ outcome: "dropped", events: [], notified: true })).toBe(true);
+    expect(runRefocusesRun({ outcome: "dropped", events: [], notified: false })).toBe(true);
+    expect(runRefocusesRun({ outcome: "busy", events: [], notified: false })).toBe(false);
+  });
+
   it("ux_dr13_saving_disables_plan_changing_buttons", () => {
     const markup = render(view([rec()]), "open", { disabledReason: SAVING_REASON });
     expect(markup.match(new RegExp(SAVING_REASON, "g"))?.length).toBeGreaterThanOrEqual(3);
@@ -483,6 +531,7 @@ function renderOther(data: RecommendationsView, tab: RecommendationsTab = "open"
           round: 1,
         },
       ],
+      notified: false,
     };
   };
   const markup = renderToStaticMarkup(

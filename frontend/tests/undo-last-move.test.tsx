@@ -31,7 +31,7 @@ function sender(events: CommandEvent[] = UNDONE) {
   const sent: CommandBody[] = [];
   const send = vi.fn(async (body: CommandBody): Promise<SendResult> => {
     sent.push(body);
-    return { outcome: "confirmed", events };
+    return { outcome: "confirmed", events, notified: false };
   });
   return { send, sent };
 }
@@ -97,7 +97,7 @@ describe("fr35 undo last move control", () => {
   });
 
   it("fr35_send_undo_does_not_toast_when_rejected", async () => {
-    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "dropped", events: [] }));
+    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "dropped", events: [], notified: false }));
     const notify = vi.fn();
     await sendUndo(send, 3, notify);
     expect(notify).not.toHaveBeenCalled();

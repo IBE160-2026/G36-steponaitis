@@ -718,7 +718,10 @@ export interface components {
         };
         /**
          * ApplyAllSkipped
-         * @description A recommendation apply all left out: outdated (with its cause) or kept in place.
+         * @description A recommendation the press counted that apply all did not apply: outdated by its own
+         *     revalidate or by an earlier apply of the fold, with the cause. Rows already outdated or
+         *     kept in place before the press are left out. `kept` is no longer emitted; it stays in the
+         *     type for command results stored before 2026-12-07.
          */
         ApplyAllSkipped: {
             /**

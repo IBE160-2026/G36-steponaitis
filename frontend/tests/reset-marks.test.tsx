@@ -149,7 +149,7 @@ describe("fr21 reset best locations", () => {
       { type: "mark_removed", mark: { kind: "aisle", aisle: "A" } },
       { type: "mark_removed", mark: { kind: "location", location: "A-01-01-02" } },
     ] as CommandEvent[];
-    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events }));
+    const send = vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events, notified: false }));
     const notify = vi.fn();
     await sendMarkChange(send, { type: "clear_best_marks", aisle: "A" }, notify);
     expect(send).toHaveBeenCalledExactlyOnceWith({ type: "clear_best_marks", aisle: "A" });

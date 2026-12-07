@@ -15,6 +15,7 @@ import {
   CommandClient,
   CommandsProvider,
   FAILED_TEXT,
+  HELD_CHANGE_DROPPED,
   IDLE_STATE,
   isConsistent,
   latestConsistent,
@@ -382,7 +383,7 @@ describe("ad12 retries and failures", () => {
     expect(await client.send(PLAN, MARK_A)).toBe("dropped");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(client.getState(PLAN)).toEqual({ pending: false, notice: "failed", saved: false });
-    expect(await client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [] });
+    expect(await client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: false });
   });
 
   it("ad12_uuid_fallback_without_random_uuid", () => {
@@ -408,8 +409,8 @@ describe("ad12 retries and failures", () => {
       round: 0,
     } as const;
     mockFetch(json(200, { version: 5, events: [event] }), envelope(409, "command_rejected", "No."));
-    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "confirmed", events: [event] });
-    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [] });
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "confirmed", events: [event], notified: false });
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
   });
 
   it("ad12_plan_not_found_uses_the_shared_handling_without_refetch", async () => {
@@ -439,6 +440,7 @@ describe("ad12 retries and failures", () => {
     expect(await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: true })).toEqual({
       outcome: "dropped",
       events: [],
+      notified: false,
     });
     expect(h.effects.notify).not.toHaveBeenCalled();
     expect(h.summaryFn).toHaveBeenCalledTimes(1);
@@ -473,7 +475,7 @@ describe("ad12 retries and failures", () => {
   it("fr33_retro32_a_refusal_sent_elsewhere_still_toasts", async () => {
     const h = setup();
     mockFetch(envelope(409, "command_rejected", "No."));
-    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [] });
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
     expect(h.effects.notify).toHaveBeenCalledWith("No.");
     expect(h.summaryFn).toHaveBeenCalledTimes(1);
   });
@@ -819,5 +821,64 @@ describe("fr10 save status and plan plate", () => {
     const failedShell = shellFor(failed, failedQc);
     expect(statusOf(failedShell)).toContain(FAILED_TEXT);
     expect(tooltipOf(failedShell)).not.toContain(SAVED_TEXT);
+  });
+});
+
+// Epic-5 retro item 42 (L2): `notified` tells the caller whether the flow toasted a dropped command,
+// so a page shows no inline failure on top of the toast.
+describe("retro42 send result notified", () => {
+  it("ad12_retro42_notified_true_when_the_flow_toasted", async () => {
+    const h = setup();
+    mockFetch(
+      envelope(409, "command_rejected", "No."),
+      envelope(422, "validation_failed", "X"),
+      envelope(404, "plan_not_found", "Plan not found."),
+    );
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(true);
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(true);
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(true);
+    expect(h.effects.notify.mock.calls).toEqual([["No."], ["X"], [PLAN_DELETED]]);
+  });
+
+  it("ad12_retro42_notified_true_when_a_held_change_is_dropped_for_another_user", async () => {
+    const h = setup();
+    h.client.setEffects({ ...h.effects, sessionExpired: vi.fn(async () => "other-user" as const) });
+    mockFetch(envelope(401, "unauthenticated", "Log in again."));
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
+    expect(h.effects.notify).toHaveBeenCalledWith(HELD_CHANGE_DROPPED);
+  });
+
+  it("fr41_retro42_notified_on_plan_changed_reload_and_keep_going", async () => {
+    const h = setup({ summary: [6], locations: [6] });
+    const choices: ("reload" | "keep")[] = ["reload", "keep"];
+    h.client.setEffects({ ...h.effects, planChanged: vi.fn(async () => choices.shift() ?? "reload") });
+    const changed = () =>
+      json(409, { error: { code: "plan_changed", message: "Someone saved this plan after you opened it.", details: [{ current_version: 6 }] } });
+    mockFetch(changed(), changed(), envelope(409, "command_rejected", "Recommendation #1 is outdated."));
+    // Reload plan drops the command without a toast.
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: false });
+    expect(h.effects.notify).not.toHaveBeenCalled();
+    // Keep going whose resend is refused toasts the refusal.
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
+    expect(h.effects.notify).toHaveBeenCalledWith("Recommendation #1 is outdated.");
+  });
+
+  it("ad12_retro42_notified_false_without_a_toast", async () => {
+    const h = setup();
+    mockFetch(
+      envelope(500, "internal", INTERNAL_MESSAGE),
+      new TypeError("network"),
+      new TypeError("network"),
+      new TypeError("network"),
+      new TypeError("network"),
+      new TypeError("network"),
+      envelope(409, "command_rejected", "Shown inline."),
+      json(200, { version: 5, events: [] }),
+    );
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(false); // 500
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(false); // retries exhausted
+    expect((await h.client.sendWithEvents(PLAN, MARK_A, { quietRejection: true })).notified).toBe(false);
+    expect((await h.client.sendWithEvents(PLAN, MARK_A)).notified).toBe(false); // confirmed
+    expect(h.effects.notify).not.toHaveBeenCalled();
   });
 });

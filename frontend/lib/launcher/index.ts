@@ -136,8 +136,7 @@ const APPLY_ALL: LauncherAction = {
     ctx.navigate(planStepHref(ctx.planId, "recommendations"));
     const result = await ctx.send({ type: "apply_all" });
     if (result.outcome !== "confirmed") return;
-    const done = findEvent(result.events, "apply_all_done");
-    if (done) ctx.notify(applyAllToast(done, round));
+    ctx.notify(applyAllToast(findEvent(result.events, "apply_all_done"), round));
   },
 };
 

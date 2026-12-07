@@ -451,7 +451,7 @@ describe("fr42 show on the Locations wall and recent moves (UX-DR57)", () => {
         view={view}
         tab={kept ? "kept" : noSpace ? "no-space" : row?.status === "outdated" ? "outdated" : "open"}
         onTabChange={() => {}}
-        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
         crops={(r) => <div data-test-crops={r.id} />}
         showOnWall={(r) => <a href={`/wall/${r.id}`}>{SHOW_ON_LOCATIONS_WALL}</a>}
       />,

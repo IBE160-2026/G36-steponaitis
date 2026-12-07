@@ -1372,7 +1372,7 @@ So that I don't have to click through a long round one by one.
 
 **Given** "no space" entries and kept-in-place parts
 **When** Apply all runs
-**Then** they are skipped (FR-30).
+**Then** they are not applied and `skipped` leaves them out: it lists only the rows the press counted (open and not kept before it) that went outdated while it ran (FR-30, epic-5 retro item 42).
 
 **Given** the plan summary
 **When** it is built

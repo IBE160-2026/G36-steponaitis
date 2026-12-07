@@ -154,7 +154,7 @@ function renderWall(props: { marks?: BestMark[]; mode?: string; disabledReason?:
       onSelect={() => {}}
       onOpenList={() => {}}
       disabledReason={props.disabledReason}
-      onSend={async () => ({ outcome: "confirmed", events: [] })}
+      onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
     />,
   );
 }
@@ -469,7 +469,7 @@ describe("fr21 marking wall step", () => {
         selected="B"
         onSelect={() => {}}
         onOpenList={() => {}}
-        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
       />,
     );
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-level-mark="1"/);
@@ -490,7 +490,7 @@ describe("fr21 marking wall step", () => {
         selected="A"
         onSelect={() => {}}
         onOpenList={() => {}}
-        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
         aisleCategories={CATEGORY_NAMES}
       />,
     );
@@ -559,7 +559,7 @@ describe("fr21 list mode", () => {
         view={VIEW}
         initialAisle={initialAisle}
         onOpenWall={() => {}}
-        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
       />,
     );
   }
@@ -579,7 +579,7 @@ describe("fr21 list mode", () => {
         summary={SUMMARY}
         view={VIEW}
         initialAisle="A"
-        onSend={async () => ({ outcome: "confirmed", events: [] })}
+        onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
         aisleCategories={CATEGORY_NAMES}
       />,
     );

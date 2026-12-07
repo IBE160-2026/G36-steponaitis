@@ -14,7 +14,7 @@ from swp.domain.commands import (
 from swp.domain.import_data import ImportData
 from swp.domain.planning import applied_step, latest_run, open_recommendations
 from swp.domain.recommendations import revalidate
-from swp.domain.state import Outdated, PlanState, Step
+from swp.domain.state import Outdated, PlanState, Recommendation, Step
 from tests.domain.answer_key import (
     CTX,
     MARKS,
@@ -101,22 +101,20 @@ def test_fr30_apply_all_after_run_1(data: ImportData, analysis: Analysis) -> Non
     assert all(applied_step(applied.state, ids[n]) is not None for n in ids)
 
 
-def test_fr30_apply_all_kept_part_skipped(data: ImportData, analysis: Analysis) -> None:
+def test_fr30_apply_all_kept_before_press_not_skipped(data: ImportData, analysis: Analysis) -> None:
+    """Retro item 42 (R7): a row kept before the press was never counted, so not skipped."""
     state, _ = after_run_1(data, analysis)
     state = keep_step(state, "0500", data, analysis)  # rec #5
 
     applied = _apply_all(state, data, analysis)
 
-    assert applied.events == [
-        ApplyAllDone(
-            applied=[1, 2, 3, 4, 6, 7, 8], skipped=[ApplyAllSkipped(number=5, cause="kept")]
-        )
-    ]
+    assert applied.events == [ApplyAllDone(applied=[1, 2, 3, 4, 6, 7, 8], skipped=[])]
     assert applied_step(applied.state, _numbers(state)[5]) is None
     assert "0500" not in {s.part for s in applied.state.steps}
 
 
-def test_fr30_apply_all_already_outdated_skipped(data: ImportData, analysis: Analysis) -> None:
+def test_fr30_apply_all_already_outdated_not_skipped(data: ImportData, analysis: Analysis) -> None:
+    """Retro item 42 (R7): a row stored outdated before the press was never counted."""
     state, _ = after_run_1(data, analysis)
     state = do(state, manual_command("9100", "D-01-02-02", "A-01-01-03"), data, analysis)
     state = revalidate(data, analysis, state).state  # as the service does after the move
@@ -124,12 +122,41 @@ def test_fr30_apply_all_already_outdated_skipped(data: ImportData, analysis: Ana
 
     applied = _apply_all(state, data, analysis)
 
-    assert applied.events == [
-        ApplyAllDone(
-            applied=[2, 3, 4, 5, 6, 7, 8], skipped=[ApplyAllSkipped(number=1, cause="filled")]
-        )
-    ]
+    assert applied.events == [ApplyAllDone(applied=[2, 3, 4, 5, 6, 7, 8], skipped=[])]
     assert "1100" not in {s.part for s in applied.state.steps}
+
+
+def test_fr30_apply_all_corrupt_outdated_row_is_open(data: ImportData, analysis: Analysis) -> None:
+    """Retro item 42 (L4): a stored `status="outdated"` with `outdated=None` loads as open,
+    and Apply all applies it instead of rejecting the whole command."""
+    state, rec_1 = after_run_1(data, analysis)
+    doc = state.model_dump(mode="json")
+    doc["runs"][0]["recommendations"][0].update(status="outdated", outdated=None)
+
+    loaded = PlanState.model_validate(doc)
+    applied = _apply_all(loaded, data, analysis)
+
+    assert latest_run(loaded).recommendations[0].status == "open"  # type: ignore[union-attr]
+    assert applied.events == [ApplyAllDone(applied=list(range(1, 9)), skipped=[])]
+    assert applied_step(applied.state, rec_1) is not None
+
+
+def test_fr30_recommendation_status_follows_outdated() -> None:
+    """Retro item 42 (L4): `outdated` wins on construction, both ways."""
+    fields = {
+        "id": "r:1",
+        "number": 1,
+        "rule": "rule_1",
+        "part": "P",
+        "from_location": "B-01-01-01",
+        "to_location": "A-01-01-01",
+    }
+
+    assert Recommendation.model_validate({**fields, "status": "outdated"}).status == "open"
+    assert Recommendation(**fields, outdated=Outdated(cause="marks")).status == "outdated"
+    assert Recommendation(**fields, status="open", outdated=Outdated(cause="marks")).status == (
+        "outdated"
+    )
 
 
 def test_fr30_apply_all_revalidates_first(data: ImportData, analysis: Analysis) -> None:
@@ -210,9 +237,12 @@ def test_fr30_apply_all_nothing_left_is_noop(data: ImportData, analysis: Analysi
     assert again.events == []
 
 
-def test_fr30_apply_all_only_kept_or_outdated_is_noop(data: ImportData, analysis: Analysis) -> None:
-    """Every open rec kept and the rest outdated: nothing applied, the input state returned
-    (even the fold's own revalidate is dropped)."""
+def test_fr30_apply_all_nothing_applied_keeps_its_revalidate(
+    data: ImportData, analysis: Analysis
+) -> None:
+    """Retro item 42: every row kept but #1, which the press's own revalidate outdates.
+    Nothing is applied and there is no `apply_all_done`, but #1 is stored outdated (with the
+    revalidate's event, so the service saves it) instead of staying open for every press."""
     state, _ = after_run_1(data, analysis)
     parts = [rec.part for rec in latest_run(state).recommendations]  # type: ignore[union-attr]
     state = state.model_copy(update={"keep_marks": parts[1:]})
@@ -220,8 +250,28 @@ def test_fr30_apply_all_only_kept_or_outdated_is_noop(data: ImportData, analysis
 
     applied = _apply_all(state, data, analysis)
 
-    assert applied.state is state
-    assert applied.events == []
+    assert applied.events == [RecommendationsOutdated(count=1, cause="filled", round=1)]
+    assert applied.state.steps == state.steps
+    assert latest_run(applied.state).recommendations[0].status == "outdated"  # type: ignore[union-attr]
+    assert _apply_all(applied.state, data, analysis).events == []  # the next press is a no-op
+
+
+def test_fr30_apply_all_kept_and_outdated_by_press_not_skipped(
+    data: ImportData, analysis: Analysis
+) -> None:
+    """Retro item 42 (R7): a row kept before the press is not counted, even when the press's
+    own revalidate outdates it."""
+    state, _ = after_run_1(data, analysis)
+    state = keep_step(state, "1100", data, analysis)  # rec #1
+    state = do(state, manual_command("9100", "D-01-02-02", "A-01-01-03"), data, analysis)
+
+    applied = _apply_all(state, data, analysis)
+
+    assert applied.events == [
+        ApplyAllDone(applied=[2, 3, 4, 5, 6, 7, 8], skipped=[]),
+        RecommendationsOutdated(count=1, cause="filled", round=1),
+    ]
+    assert applied_step(applied.state, _numbers(state)[1]) is None
 
 
 def test_fr30_apply_all_is_deterministic(data: ImportData, analysis: Analysis) -> None:

@@ -8,9 +8,15 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from swp.api.app import create_app
-from tests.app.test_apply_command import _answer_key_after_run, _command, _state
+from tests.app.test_apply_command import (
+    _answer_key_after_run,
+    _command,
+    _manual_body,
+    _state,
+)
 from tests.app.test_parts_api import _sample_plan
 from tests.app.test_plan_summary import _create, _row
+from tests.app.test_reopen import _raw_state, _write_state
 
 CREATED = datetime(2026, 11, 22, 9, 0, tzinfo=UTC)
 
@@ -56,6 +62,59 @@ def test_fr30_apply_all_over_http(empty_tables: str) -> None:
     state = _state(plan_id)
     assert [s.recommendation_id for s in state.steps] == [r["id"] for r in rows]
     assert {s.round for s in state.steps} == {1}
+
+
+def test_fr30_corrupt_outdated_row_loads_open_and_applies(empty_tables: str) -> None:
+    """Retro item 42 (L4): a stored row with `status="outdated"` and `outdated=None` opens
+    (no 500), shows open, and Apply all applies it."""
+    with TestClient(create_app()) as client:
+        plan_id, rec_1 = _answer_key_after_run(client)
+        doc = _raw_state(plan_id)
+        doc["runs"][0]["recommendations"][0].update(status="outdated", outdated=None)
+        _write_state(plan_id, doc)
+
+        view = client.get(f"/api/plans/{plan_id}/recommendations")
+        summary = client.get(f"/api/plans/{plan_id}")
+        response = _command(client, plan_id, _apply_all_body(3))
+
+    assert view.status_code == 200, view.text
+    assert summary.status_code == 200, summary.text
+    assert view.json()["recommendations"][0]["status"] == "open"
+    assert summary.json()["apply_all_count"] == 8
+    assert response.status_code == 200, response.text
+    assert response.json()["events"] == [
+        {"type": "apply_all_done", "applied": [1, 2, 3, 4, 5, 6, 7, 8], "skipped": []}
+    ]
+    assert rec_1 in {s.recommendation_id for s in _state(plan_id).steps}
+
+
+def test_fr30_apply_all_saves_its_revalidate_when_nothing_applies(empty_tables: str) -> None:
+    """Retro item 42: a repaired corrupt row (stored open, its cause holds) is the only
+    counted row. Apply all applies nothing, but saves it outdated, so the next press is a
+    no-op and the page no longer lists it as Open."""
+    with TestClient(create_app()) as client:
+        plan_id, _ = _answer_key_after_run(client)
+        moved = _command(client, plan_id, _manual_body("9100", "D-01-02-02", "A-01-01-03", 3))
+        assert moved.status_code == 200, moved.text
+        doc = _raw_state(plan_id)
+        recs = doc["runs"][0]["recommendations"]
+        assert recs[0]["status"] == "outdated"
+        recs[0].update(outdated=None)  # corrupt: loads open
+        doc["keep_marks"] = [rec["part"] for rec in recs[1:]]
+        _write_state(plan_id, doc)
+
+        response = _command(client, plan_id, _apply_all_body(4))
+        again = _command(client, plan_id, _apply_all_body(5))
+        view = client.get(f"/api/plans/{plan_id}/recommendations").json()
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "version": 5,
+        "events": [{"type": "recommendations_outdated", "count": 1, "cause": "filled", "round": 1}],
+    }
+    assert again.json() == {"version": 5, "events": []}
+    assert view["recommendations"][0]["status"] == "outdated"
+    assert not _state(plan_id).steps[1:]  # only the manual move
 
 
 def test_ad6_repeated_apply_all_returns_stored_result(empty_tables: str) -> None:

@@ -123,6 +123,19 @@ def test_ad7_apply_twice_rejected(data: ImportData, analysis: Analysis) -> None:
     assert error.message == "Recommendation #1 is already applied."
 
 
+def test_fr29_apply_moved_back_rejected_as_outdated(data: ImportData, analysis: Analysis) -> None:
+    """Retro item 42 (L3): an applied move that was moved back shows Outdated, so applying
+    it again is refused as outdated, not as already applied."""
+    state, rec_id = after_run_1(data, analysis)
+    state = do(state, apply_command(rec_id), data, analysis)
+    state = do(state, manual_command("1100", "A-01-01-03", "C-01-01-01"), data, analysis)
+
+    error = _rejected(state, rec_id, data, analysis)
+
+    assert error.message == "Recommendation #1 is outdated."
+    assert error.details == [{"cause": "moved_back"}]
+
+
 def test_fr29_apply_moved_rejected(data: ImportData, analysis: Analysis) -> None:
     state, rec_id = after_run_1(data, analysis)
     state = do(state, manual_command("1100", "C-01-01-01", "B-01-04-01"), data, analysis)

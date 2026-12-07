@@ -66,7 +66,7 @@ function render(
       summary={props.summary ?? SUMMARY}
       view={view(props.marks, props.locations)}
       disabledReason={props.disabledReason}
-      onSend={async () => ({ outcome: "confirmed", events: [] })}
+      onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
     />,
   );
 }
@@ -294,7 +294,7 @@ describe("uxdr best locations step", () => {
       ["busy", [], []],
     ] as const) {
       const notify = vi.fn();
-      const result = { outcome, events: [...events] };
+      const result = { outcome, events: [...events], notified: false };
       const send = vi.fn(async () => result);
       expect(await sendMarkChange(send, body, notify)).toBe(result);
       expect(send).toHaveBeenCalledWith(body);
@@ -317,7 +317,7 @@ describe("uxdr best locations step", () => {
       [[removed], MARKS_CHANGED, false],
     ] as const) {
       const notify = vi.fn();
-      const send = vi.fn(async () => ({ outcome: "confirmed" as const, events: [...events] }));
+      const send = vi.fn(async () => ({ outcome: "confirmed" as const, events: [...events], notified: false }));
       await sendMarkChange(send, body, notify, onView);
       expect(notify).toHaveBeenCalledTimes(1);
       const [text, options] = notify.mock.calls[0];

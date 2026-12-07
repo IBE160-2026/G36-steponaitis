@@ -56,6 +56,24 @@ test("uj1 runs, reads and applies recommendations", async ({ page, request }) =>
   await expect(runButton).toBeFocused();
   await expect(chip).toHaveText("Round 0");
 
+  // Retro item 42 (L2): a run the server refuses with a message toasts it, without the inline alert.
+  const refusal = "The run was refused for this test.";
+  await page.route(
+    `**/api/plans/${planId}/commands`,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        json: { error: { code: "command_rejected", message: refusal, details: [] } },
+      }),
+    { times: 1 },
+  );
+  await runButton.click();
+  await expect(toasts(page).getByText(refusal, { exact: true })).toBeVisible();
+  await expect(runButton).toBeFocused();
+  await expect(main.getByText(/^The run stopped before it finished\./)).toHaveCount(0);
+  await expect(chip).toHaveText("Round 0");
+
   // Run: round 1, Open tab, focus on the first row, the polite announcement.
   await runButton.click();
   await expect(chip).toHaveText("Round 1");

@@ -44,7 +44,7 @@ function menu(fields: Partial<ResetPlanMenuViewProps> = {}) {
 }
 
 function confirmed(events: CommandEvent[]) {
-  return vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events }));
+  return vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events, notified: false }));
 }
 
 describe("fr35 reset menu", () => {
@@ -131,7 +131,7 @@ describe("fr35 reset command flow", () => {
   it("fr35_dropped_reset_does_not_toast", async () => {
     const notify = vi.fn();
     await sendReset(
-      vi.fn(async (): Promise<SendResult> => ({ outcome: "dropped", events: [] })),
+      vi.fn(async (): Promise<SendResult> => ({ outcome: "dropped", events: [], notified: false })),
       notify,
     );
     expect(notify).not.toHaveBeenCalled();

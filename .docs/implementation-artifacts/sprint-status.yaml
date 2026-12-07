@@ -458,7 +458,7 @@ action_items:
       toast, toast on no-op Apply all, one message for a rejected run, focus after
       empty run, moved-back re-apply as outdated, stored status consistency (R7, R9)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-5-retro-2026-11-22.md"
   - id: "epic-5-retro-item-43-make-the-answer-key-gate-helpers-run-app"
     epic: 5

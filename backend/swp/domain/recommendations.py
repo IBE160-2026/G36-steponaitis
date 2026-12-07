@@ -219,16 +219,27 @@ def _applicable(
 ) -> tuple[Run, Recommendation]:
     """The latest run and its recommendation `recommendation_id` when it can be applied, or
     raise `command_rejected` for the first check that fails, in order: not in the latest
-    run, already applied, outdated (stored, or a cause of AD-7 now holds), kept in place.
-    The one implementation of the checks of `apply` and `apply_other_location`."""
+    run, already applied, outdated (moved back: applied but no effective move carries it;
+    stored; or a cause of AD-7 now holds), kept in place. The one implementation of the
+    checks of `apply` and `apply_other_location`."""
     latest = latest_run(state)
     rec = None
     if latest is not None:
         rec = next((r for r in latest.recommendations if r.id == recommendation_id), None)
     if latest is None or rec is None:
         raise DomainError("command_rejected", "This recommendation is not in the latest run.")
+    if replayed is None:
+        replayed = replay(data, state.steps)
     if applied_step(state, rec.id) is not None:
-        raise DomainError("command_rejected", f"Recommendation #{rec.number} is already applied.")
+        if recommendation_status(state, replayed.moves, rec).status == "applied":
+            raise DomainError(
+                "command_rejected", f"Recommendation #{rec.number} is already applied."
+            )
+        raise DomainError(  # moved back (FR-34): its row shows Outdated
+            "command_rejected",
+            f"Recommendation #{rec.number} is outdated.",
+            details=[{"cause": "moved_back"}],
+        )
     cause = outdated_cause(data, analysis, state, latest, rec, replayed)
     if rec.status != "open" or cause is not None:
         raise DomainError(
@@ -376,9 +387,13 @@ def apply_all(
     `number` order, revalidating before the fold and after each apply (FR-30, AD-6, AD-7).
 
     Each apply is exactly `apply_recommendation`'s. Recommendations applied before this
-    command are ignored; outdated ones (stored, or outdated by an earlier apply of the fold)
-    and kept ones are skipped with their cause; "no space" entries are never touched. A
-    no-op (input state, no events) when nothing gets applied. Otherwise the events are
+    command are ignored, and so are those already outdated or kept in the stored state
+    before it (the press never counted them, epic-5 retro item 42). `skipped` lists, with
+    their cause, only the rows the press counted that it did not apply: outdated by the
+    command's own revalidate or by an earlier apply of the fold. "No space" entries are
+    never touched. When nothing gets applied there is no `apply_all_done`: the state its
+    first revalidate stored, with that revalidate's `recommendations_outdated` (a no-op,
+    input state and no events, when it outdated nothing). Otherwise the events are
     `apply_all_done` and the fold's `recommendations_outdated`, one per cause in cause order.
     """
     latest = latest_run(state)
@@ -394,6 +409,11 @@ def apply_all(
                 counts[event.cause] += event.count
         return result.state
 
+    not_counted = {  # already outdated or kept before the press: never in `skipped`
+        rec.id
+        for rec in latest.recommendations
+        if rec.status == "outdated" or rec.part in state.keep_marks
+    }
     replayed = fold.replay()
     current = _revalidate(state, replayed)
     applied: list[int] = []
@@ -405,10 +425,10 @@ def apply_all(
         if applied_step(current, rec.id) is not None:
             continue
         if rec.status == "outdated" and rec.outdated is not None:
-            skipped.append(ApplyAllSkipped(number=rec.number, cause=rec.outdated.cause))
+            if rec.id not in not_counted:
+                skipped.append(ApplyAllSkipped(number=rec.number, cause=rec.outdated.cause))
             continue
-        if rec.part in current.keep_marks:
-            skipped.append(ApplyAllSkipped(number=rec.number, cause="kept"))
+        if rec.part in current.keep_marks:  # kept before the press: the fold keeps no part
             continue
         single = ApplyRecommendation(
             command_id=command.command_id,
@@ -420,17 +440,17 @@ def apply_all(
         replayed = fold.replay()
         current = _revalidate(current, replayed)
         applied.append(rec.number)
-    if not applied:
-        return Applied(state=state)
-    events: list[Event] = [
-        ApplyAllDone(applied=applied, skipped=skipped),
-        *(
-            RecommendationsOutdated(count=counts[cause], cause=cause, round=latest.round)
-            for cause in CAUSE_ORDER
-            if counts[cause]
-        ),
+    outdated: list[Event] = [
+        RecommendationsOutdated(count=counts[cause], cause=cause, round=latest.round)
+        for cause in CAUSE_ORDER
+        if counts[cause]
     ]
-    return Applied(state=current, events=events)
+    if not applied:
+        # Nothing applied: the press's own revalidate is still kept (its events make the
+        # service save it); with nothing outdated either, `current` is the input state.
+        return Applied(state=current, events=outdated)
+    done = ApplyAllDone(applied=applied, skipped=skipped)
+    return Applied(state=current, events=[done, *outdated])
 
 
 # --- The recommendations view: GET /api/plans/{id}/recommendations (FR-28, FR-29, AD-3) ---

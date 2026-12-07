@@ -18,8 +18,12 @@ export type CommandBody = DistributiveOmit<Command, "command_id" | "base_version
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 export type SendOutcome = "confirmed" | "dropped" | "busy";
-/** The outcome plus the confirmed response's events (`[]` unless confirmed). */
-export type SendResult = { outcome: SendOutcome; events: CommandEvent[] };
+/**
+ * The outcome plus the confirmed response's events (`[]` unless confirmed). `notified` is true when
+ * the flow showed a toast for a dropped command (a refusal, a deleted plan, a held change dropped
+ * after another user logged in), so the caller shows no inline failure of its own (retro item 42).
+ */
+export type SendResult = { outcome: SendOutcome; events: CommandEvent[]; notified: boolean };
 export type SaveNotice = null | "retrying" | "failed";
 /** Per-send options of the command flow. */
 export type SendOptions = {
@@ -157,7 +161,7 @@ export class CommandClient {
 
   /** Like `send`, plus the events of the confirmed response (`[]` for any other outcome). */
   async sendWithEvents(planId: string, body: CommandBody, options: SendOptions = {}): Promise<SendResult> {
-    if (this.getState(planId).pending) return { outcome: "busy", events: [] };
+    if (this.getState(planId).pending) return { outcome: "busy", events: [], notified: false };
     // A new send clears a previous "failed" notice when it starts; the change is not saved yet.
     this.update(planId, { pending: true, notice: null, saved: false });
     try {
@@ -170,7 +174,7 @@ export class CommandClient {
           base_version: this.baseFor(planId),
         } as Command;
       } catch {
-        return { outcome: await this.fail(planId), events: [] };
+        return { outcome: await this.fail(planId), events: [], notified: false };
       }
       let outcome: PostOutcome;
       for (let attempt = 0; ; ) {
@@ -182,7 +186,7 @@ export class CommandClient {
           this.update(planId, { notice: null });
           if ((await this.effects.sessionExpired()) === "other-user") {
             this.effects.notify(HELD_CHANGE_DROPPED);
-            return { outcome: await this.dropForReload(planId), events: [] };
+            return { outcome: await this.dropForReload(planId), events: [], notified: true };
           }
           continue;
         }
@@ -194,7 +198,7 @@ export class CommandClient {
           if (current !== undefined) this.see(planId, current);
           this.update(planId, { notice: null });
           if ((await this.askPlanChanged()) !== "keep") {
-            return { outcome: await this.dropForReload(planId), events: [] };
+            return { outcome: await this.dropForReload(planId), events: [], notified: false };
           }
           await this.refetchPlan(planId);
           command = { ...command, base_version: this.baseFor(planId) } as Command;
@@ -202,16 +206,22 @@ export class CommandClient {
           continue;
         }
         if (outcome !== "transient") break;
-        if (attempt === RETRY_DELAYS_MS.length) return { outcome: await this.fail(planId), events: [] };
+        if (attempt === RETRY_DELAYS_MS.length) return { outcome: await this.fail(planId), events: [], notified: false };
         this.update(planId, { notice: "retrying" });
         await this.sleep(RETRY_DELAYS_MS[attempt]);
         attempt++;
       }
-      if (outcome instanceof ApiError) return { outcome: await this.reject(planId, outcome, options), events: [] };
+      if (outcome instanceof ApiError) {
+        return { outcome: "dropped", events: [], notified: await this.reject(planId, outcome, options) };
+      }
       this.see(planId, outcome.ok.version);
       await this.refetchConsistent(planId, outcome.ok.version);
       this.update(planId, { pending: false, notice: null, saved: true });
-      return { outcome: "confirmed", events: Array.isArray(outcome.ok.events) ? outcome.ok.events : [] };
+      return {
+        outcome: "confirmed",
+        events: Array.isArray(outcome.ok.events) ? outcome.ok.events : [],
+        notified: false,
+      };
     } finally {
       // Whatever happened, the plan is no longer waiting on this command.
       if (this.getState(planId).pending) this.update(planId, { pending: false });
@@ -283,18 +293,23 @@ export class CommandClient {
     return "dropped";
   }
 
-  private async reject(planId: string, error: ApiError, options: SendOptions): Promise<"dropped"> {
-    if (error.status === 500) return this.fail(planId);
+  /** Drop a refused command; true when it toasted (every refusal but a 500 or a quiet one). */
+  private async reject(planId: string, error: ApiError, options: SendOptions): Promise<boolean> {
+    if (error.status === 500) {
+      await this.fail(planId);
+      return false;
+    }
     if (error.code === "plan_not_found") {
       this.update(planId, { pending: false, notice: null, saved: false });
-      handleQueryError(error, this.effects);
-      return "dropped";
+      handleQueryError(error, this.effects); // toasts "This plan was deleted."
+      return true;
     }
     const quiet = typeof options.quietRejection === "function" ? options.quietRejection() : options.quietRejection;
-    if (!(quiet && error.code === "command_rejected")) this.effects.notify(error.message);
+    const notified = !(quiet && error.code === "command_rejected");
+    if (notified) this.effects.notify(error.message);
     await this.refetchPlan(planId);
     this.update(planId, { pending: false, notice: null, saved: false });
-    return "dropped";
+    return notified;
   }
 
   private refetchPlan(planId: string): Promise<void> {
