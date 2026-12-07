@@ -1,5 +1,6 @@
 """FR-3/FR-4: header, required columns and value checks of one import file (domain only)."""
 
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -181,12 +182,45 @@ def test_fr4_quantity_not_a_number_or_negative() -> None:
 
 
 def test_fr4_thousands_separator_rejected() -> None:
-    for value in ("1,234.5", "1 234", "1.234,5"):
+    for value in ("1,234.5", "1 234", "1.234,5", "1,234,567"):
         assert _messages(_quantity(value)) == [
             f"Inventory.xlsx · row 2 · column Quantity: “{value}” uses a thousands separator."
         ]
 
 
+_AMBIGUOUS = "is ambiguous: use no thousands separator, or fewer or more than three decimals."
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1,234",
+        "12,500",
+        "999,000",
+        "1.500",
+        "100.000",
+        "-1,234",
+        "-1.500",
+        "-12,000",
+        "１,234",
+        " 1,234 ",
+        "\u00a01,234\u00a0",
+    ],
+)
+def test_fr4_ambiguous_one_group_number_rejected(value: str) -> None:
+    # The message shows the cell as given, padding included.
+    assert _messages(_quantity(value)) == [
+        f"Inventory.xlsx · row 2 · column Quantity: “{value}” {_AMBIGUOUS}"
+    ]
+    assert _messages(_walk_path(value)) == [
+        f"Locations.xlsx · row 2 · column Walk Path: “{value}” {_AMBIGUOUS}"
+    ]
+
+
+_NUMBER_COLUMNS = [(_quantity, "Quantity"), (_walk_path, "Walk Path")]
+
+
+@pytest.mark.parametrize(("make", "column"), _NUMBER_COLUMNS)
 @pytest.mark.parametrize(
     ("cell", "expected"),
     [
@@ -194,21 +228,33 @@ def test_fr4_thousands_separator_rejected() -> None:
         ("10", Decimal("10")),
         (Decimal("2.5"), Decimal("2.5")),
         (" 7 ", Decimal("7")),
-        ("1,234", Decimal("1.234")),
+        ("0,125", Decimal("0.125")),
+        ("0.500", Decimal("0.5")),
+        ("1,23", Decimal("1.23")),
+        ("1,2345", Decimal("1.2345")),
+        ("1234,567", Decimal("1234.567")),
+        ("1,2340", Decimal("1.234")),
+        (Decimal("1.234"), Decimal("1.234")),
+        (1234, Decimal("1234")),
     ],
 )
-def test_fr4_numbers_accepted(cell: Cell, expected: Decimal) -> None:
-    checked = _quantity(cell)
+def test_fr4_numbers_accepted(
+    make: Callable[[Cell], CheckedFile], column: str, cell: Cell, expected: Decimal
+) -> None:
+    checked = make(cell)
 
     assert checked.check.status == "passed"
-    assert checked.rows[0].values["Quantity"] == expected
+    assert checked.rows[0].values[column] == expected
 
 
-def test_fr4_walk_path_may_be_negative() -> None:
-    checked = _walk_path("-3")
+@pytest.mark.parametrize(
+    ("cell", "expected"), [("-3", Decimal("-3")), ("-0,250", Decimal("-0.25"))]
+)
+def test_fr4_walk_path_may_be_negative(cell: str, expected: Decimal) -> None:
+    checked = _walk_path(cell)
 
     assert checked.check.status == "passed"
-    assert checked.rows[0].values["Walk Path"] == Decimal("-3")
+    assert checked.rows[0].values["Walk Path"] == expected
 
 
 def test_fr4_walk_path_not_a_number() -> None:

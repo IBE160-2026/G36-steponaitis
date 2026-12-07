@@ -118,6 +118,9 @@ class _BadValue(Exception):
 
 
 _PLAIN_NUMBER = re.compile(r"-?\d+([.,]\d+)?")
+# One group of three digits after `,` or `.` could be a decimal or a thousands
+# group ("1,234"); a leading 0 can't start a thousands group (epic-1 retro item 1).
+_AMBIGUOUS_GROUP = re.compile(r"-?[^\D0]\d{0,2}[.,]\d{3}")
 _THOUSANDS = re.compile(r"-?\d{1,3}([ ,. ']\d{3})+([.,]\d+)?")
 _TIME_SUFFIX = r"(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
 _ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})" + _TIME_SUFFIX)
@@ -162,6 +165,10 @@ def _parse_number(cell: Cell) -> Decimal:
         return cell
     assert isinstance(cell, str)
     text = cell.strip()
+    if _AMBIGUOUS_GROUP.fullmatch(text):
+        raise _BadValue(
+            "is ambiguous: use no thousands separator, or fewer or more than three decimals"
+        )
     if _PLAIN_NUMBER.fullmatch(text):
         return Decimal(text.replace(",", "."))
     if _THOUSANDS.fullmatch(text):

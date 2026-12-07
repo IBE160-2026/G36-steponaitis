@@ -165,7 +165,7 @@ action_items:
     action: "Reject ambiguous one-group numbers like 1,234 or 1.500 in _parse_number
       (or record in AD-8 that they are decimals), with test_fr4 coverage"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-1-retro-2026-11-21.md"
   - id: "epic-1-retro-item-2-bound-parsed-dates-in-_parse_date-and-re"
     epic: 1

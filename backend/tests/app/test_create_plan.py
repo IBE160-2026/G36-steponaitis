@@ -26,6 +26,7 @@ from tests.app.test_import_readers import (
     TX_CSV,
     _data_files,
     _transactions_dated,
+    _xlsx,
 )
 from tests.conftest import _clear_caches
 from tests.domain.answer_key import CLASS_NAMES, expected
@@ -204,6 +205,34 @@ def test_fr4_date_outside_the_range_is_import_invalid_not_500(
             "row": 2,
             "column": "Date",
             "message": f"transactions.csv · row 2 · column Date: “{day}” {reason}.",
+        }
+    ]
+    assert _counts() == (0, 0)
+
+
+def test_fr4_ambiguous_one_group_quantity_saves_nothing(empty_tables: str) -> None:
+    # Epic 1 retro item 1: the text "1,234" was stored as 1.234 with no error.
+    files = _small_files()
+    files["inventory"] = UploadedFile(
+        "Inventory.xlsx",
+        _xlsx(
+            [["Part", "Part Description", "Quantity", "Location"], ["P1", "Bolt", "1,234", "A-01"]]
+        ),
+    )
+    with TestClient(create_app()) as client:
+        response = client.post(
+            "/api/plans", data={"name": "Bad"}, files=_multipart(files), headers=SAME_ORIGIN
+        )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "import_invalid"
+    assert error["details"][1]["errors"] == [
+        {
+            "row": 2,
+            "column": "Quantity",
+            "message": "Inventory.xlsx · row 2 · column Quantity: “1,234” is ambiguous: use no"
+            " thousands separator, or fewer or more than three decimals.",
         }
     ]
     assert _counts() == (0, 0)
