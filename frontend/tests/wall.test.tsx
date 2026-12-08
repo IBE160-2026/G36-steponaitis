@@ -344,7 +344,8 @@ describe("fr42 wall copy", () => {
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"[^>]*data-wall-panel="A"/);
     expect(markup).toContain('role="grid" aria-label="Aisle A bin wall"');
     expect(markup).toMatch(/<div role="region" aria-label="Aisle A wall, scrollable"/);
-    expect(markup).not.toMatch(/role="region"[^>]*tabindex/);
+    // The scroll region is never a tab stop (Firefox makes an overflowing scroll box one).
+    expect(markup).toMatch(/<div role="region" aria-label="Aisle A wall, scrollable" tabindex="-1"/);
     expect(markup.indexOf("data-wall-panel")).toBeLessThan(markup.indexOf("data-wall-key"));
     expect(markup).toMatch(/role="tabpanel" id="([^"]+)" aria-labelledby="[^"]+-tab-A"/);
   });

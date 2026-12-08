@@ -70,16 +70,6 @@ async function expectSaved(page: Page) {
   await expect(page.getByRole("main").getByText("Saving the last change…")).toHaveCount(0);
 }
 
-/**
- * Firefox puts the wall's scroll region in the tab order, before the wall, when the wall overflows
- * (Chromium, Edge and WebKit skip it). There, a Tab that lands on the region takes one more Tab.
- */
-async function tabPastWallRegion(page: Page, browserName: string) {
-  if (browserName !== "firefox") return;
-  const onRegion = await page.evaluate(() => document.activeElement?.hasAttribute("data-wall-scroll") ?? false);
-  if (onRegion) await pressTab(page);
-}
-
 async function railLevels(picture: Locator): Promise<string[]> {
   const values = await picture.locator("[data-rail]").evaluateAll((rails) =>
     rails.map((rail) => rail.getAttribute("data-rail") ?? ""),
@@ -119,7 +109,6 @@ test("uj1 edit best-location marks opens the marking wall on the same aisle", as
 test("uj1 step 4 retro87 marks aisle A and level 1 in all aisles on the wall by keyboard, then a single location", async ({
   page,
   request,
-  browserName,
 }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -183,14 +172,18 @@ test("uj1 step 4 retro87 marks aisle A and level 1 in all aisles on the wall by 
   await expect(levelButtons).toHaveCount(names.length);
   for (const [index, name] of names.entries()) await expect(levelButtons.nth(index)).toHaveAccessibleName(name);
 
-  // Tab order: from the Level scope control to Reset, then exactly one level button, then one cell
-  // (in Firefox the wall's scroll region comes between Reset and the button, and nothing else).
+  // Tab order: from the Level scope control to Reset, then exactly one level button, then one
+  // cell; the wall's scroll region is no tab stop in any browser, also when the wall overflows
+  // (Firefox makes an overflowing scroll box a stop unless it says otherwise).
+  const overflows = await main
+    .locator("[data-wall-scroll]")
+    .evaluate((box) => box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth);
+  expect(overflows).toBe(true);
   const cellStop = grid.locator('[data-grid-cell][tabindex="0"]');
   await allAisles.focus();
   await pressTab(page);
   await expect(reset).toBeFocused();
   await pressTab(page);
-  await tabPastWallRegion(page, browserName);
   await expect(levelButtons.first()).toBeFocused();
   await expect(toolbar.locator('[tabindex="0"]')).toHaveCount(1);
   await pressTab(page);
@@ -293,7 +286,6 @@ test("uj1 step 4 retro87 marks aisle A and level 1 in all aisles on the wall by 
   await pressTab(page);
   await expect(reset).toBeFocused();
   await pressTab(page);
-  await tabPastWallRegion(page, browserName);
   await expect(targetCell).toBeFocused();
   await expect(preview).toHaveText(`Mark ${target.code}`);
   await page.keyboard.press("Enter");

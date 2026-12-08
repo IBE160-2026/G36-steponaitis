@@ -93,6 +93,9 @@ export function AisleWall({
       ref={ref}
       role="region"
       aria-label={wallScrollLabel(layout.aisle)}
+      // Never a tab stop: Firefox makes an overflowing scroll box one, before the grid, which is
+      // the wall's one tab stop (UX-DR42); the grid's arrow keys scroll the focused cell into view.
+      tabIndex={-1}
       className="max-h-[70vh] overflow-auto rounded-lg [scrollbar-gutter:stable]"
       data-wall-scroll=""
     >
