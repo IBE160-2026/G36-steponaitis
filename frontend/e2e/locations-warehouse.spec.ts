@@ -131,6 +131,30 @@ test("uj1 whole warehouse shows four figures, nine aisle cards and the selected 
   await expect(main.locator("[data-warehouse-route]")).toHaveCount(0);
   await expect(main.locator("[data-selected-move]")).toHaveCount(0);
 
+  // Epic-10 retro item 85 (R1, V3): with the stored aisle away from the selected move, One aisle
+  // opens the move's from aisle with the move still selected, and Whole warehouse keeps `?rec=`.
+  const fromAisle = cross.from_location.aisle;
+  const away = view.aisles.map((entry) => entry.aisle).find((aisle) => aisle !== fromAisle && aisle !== toAisle)!;
+  await page.goto(`/plans/${planId}/locations?aisle=${away}`);
+  await expect(main.getByRole("grid", { name: `Aisle ${away} bin wall` })).toBeVisible();
+  await main.locator("[data-whole-warehouse]").click();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+  const selectedLine = `Selected move: ${cross.part} · ${cross.from_location.code} → ${cross.to_location.code}`;
+  await page.goto(`/plans/${planId}/locations?rec=${encodeURIComponent(recId)}`);
+  await expect(main.locator("[data-selected-move]")).toHaveText(selectedLine);
+  await control.getByRole("radio", { name: "One aisle" }).click();
+  await expect(main.getByRole("grid", { name: `Aisle ${fromAisle} bin wall` })).toBeVisible();
+  await expect(main.locator(`[data-aisle-tab="${fromAisle}"]`)).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(new RegExp(`[?&]aisle=${fromAisle}(&|$)`));
+  await expect(page).toHaveURL(new RegExp(`[?&]rec=${encodeURIComponent(recId)}(&|$)`));
+  await expect(main.locator(`[data-moves-drawer="${fromAisle}"] [data-selected-move="${recId}"]`)).toContainText(
+    cross.part,
+  );
+  await main.locator("[data-whole-warehouse]").click();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+  await expect(page).toHaveURL(new RegExp(`/locations\\?rec=${encodeURIComponent(recId)}$`));
+  await expect(main.locator("[data-selected-move]")).toHaveText(selectedLine);
+
   // Two columns at 1100px, one at 900px, and never a sideways page scroll.
   for (const [width, expected] of [
     [1100, 2],

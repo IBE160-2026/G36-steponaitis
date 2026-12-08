@@ -14,7 +14,16 @@ import {
   warehouseRunFigure,
 } from "@/lib/copy";
 import { planWallStorageKey } from "@/lib/view-state/storage";
-import { chooseScope, readStoredWall, storeAisle, storeWall } from "@/modules/locations/aisle-choice";
+import { isSelectedWallMove, planStepHref } from "@/lib/view-state/urls";
+import {
+  aisleForMove,
+  chooseScope,
+  moveTouchesAisle,
+  readStoredWall,
+  selectMoveHref,
+  storeAisle,
+  storeWall,
+} from "@/modules/locations/aisle-choice";
 import { LocationsWall } from "@/modules/locations/locations-wall";
 import { MiniWall } from "@/modules/locations/mini-wall";
 import { type MiniWallBox, warehouseRoute, WholeWarehouse } from "@/modules/locations/warehouse-view";
@@ -308,5 +317,92 @@ describe("fr42 warehouse view (UX-DR45/58)", () => {
     expect(markup).toMatch(/role="radio" aria-checked="false"[^>]*>Whole warehouse</);
     expect(markup).toMatch(/<button type="button"[^>]*data-whole-warehouse="">79.2% whole warehouse/);
     expect(markup.indexOf('aria-label="Locations view"')).toBeLessThan(markup.indexOf('role="tablist"'));
+  });
+});
+
+// Epic-10 retro item 85 (R1, R2, R14): One aisle from Whole warehouse opens the selected move's
+// aisle; a move clicked and Edit best-location marks use the chosen aisle, also while the previous
+// aisle's wall is still shown. The round trip and the click while loading run in a browser in
+// e2e/locations-warehouse.spec.ts and e2e/locations-wall.spec.ts.
+describe("fr42 retro 85 keep the selected move and the chosen aisle", () => {
+  const moveBetween = (from: string, to: string): WallMove => ({
+    ...MOVE,
+    from_location: ref(`${from}-01-01-02`, from, "1"),
+    to_location: ref(`${to}-01-01-01`, to, "1"),
+  });
+  const wallOf = (aisle: string) => ({
+    version: 3,
+    aisle,
+    round: 1,
+    moves: [],
+    marks: [],
+    rail_levels: [],
+    locations: [],
+    aisles: VIEW.aisles,
+    warehouse: VIEW.warehouse,
+  });
+
+  it("fr42_retro85_one_aisle_opens_the_moves_from_aisle_when_it_misses_the_stored_one", () => {
+    expect(aisleForMove(moveBetween("C", "D"), "A")).toBe("C");
+  });
+
+  it("fr42_retro85_one_aisle_keeps_the_stored_aisle_the_move_touches", () => {
+    expect(aisleForMove(moveBetween("C", "A"), "A")).toBe("A");
+    expect(aisleForMove(moveBetween("A", "C"), "A")).toBe("A");
+  });
+
+  it("fr42_retro85_one_aisle_without_a_selected_move_opens_the_stored_aisle", () => {
+    expect(aisleForMove(undefined, "A")).toBe("A");
+    // The layout not here yet: no stored or first aisle, and no move either.
+    expect(aisleForMove(undefined, undefined)).toBeUndefined();
+  });
+
+  it("fr42_retro85_a_selected_move_without_a_stored_aisle_opens_its_from_aisle", () => {
+    expect(aisleForMove(moveBetween("C", "D"), undefined)).toBe("C");
+  });
+
+  it("fr42_retro85_an_unknown_id_selects_nothing_and_opens_the_stored_aisle", () => {
+    const selected = VIEW.moves.find((move) => isSelectedWallMove(move, { rec: "999" }));
+    expect(selected).toBeUndefined();
+    expect(aisleForMove(selected, "A")).toBe("A");
+    // A known id on the same warehouse opens its own aisle.
+    const known = VIEW.moves.find((move) => isSelectedWallMove(move, { rec: "run-1:1" }));
+    expect(aisleForMove(known, "C")).toBe("G");
+  });
+
+  it("fr42_retro85_a_move_clicked_while_the_next_aisle_loads_keeps_the_chosen_aisle", () => {
+    // Aisle A's wall is still shown, tab B is chosen: a move touching B is selected on B, not A.
+    expect(selectMoveHref("p1", "B", undefined, moveBetween("A", "B"))).toBe(
+      planStepHref("p1", "locations", { aisle: "B", rec: "run-1:1" }),
+    );
+    const manual: WallMove = { ...moveBetween("B", "A"), kind: "manual", recommendation_id: null, move_number: 4 };
+    expect(selectMoveHref("p1", "B", "4410281", manual)).toBe("/plans/p1/locations?aisle=B&part=4410281&move=4");
+    // A move inside A selects nothing: the URL keeps `aisle=B` with no `rec` B's wall does not list.
+    expect(moveTouchesAisle(moveBetween("A", "A"), "B")).toBe(false);
+    expect(selectMoveHref("p1", "B", undefined, moveBetween("A", "A"))).toBeUndefined();
+  });
+
+  function editMarksHref(view: ReturnType<typeof wallOf>, selected: string): string | undefined {
+    const markup = renderToStaticMarkup(
+      <LocationsWall
+        planId="p1"
+        view={view}
+        layout={{ aisles: LAYOUTS }}
+        selected={selected}
+        onSelect={() => {}}
+        onOpenList={() => {}}
+      />,
+    );
+    return /<a [^>]*href="([^"]*)"[^>]*>Edit best-location marks<\/a>/.exec(markup)?.[1];
+  }
+
+  it("fr42_retro85_edit_marks_while_the_next_aisle_loads_links_the_chosen_aisle", () => {
+    expect(editMarksHref(wallOf("A"), "G")).toBe("/plans/p1/best-locations?aisle=G");
+  });
+
+  it("fr42_retro85_edit_marks_links_the_aisle_without_part", () => {
+    const href = editMarksHref(wallOf("A"), "A");
+    expect(href).toBe("/plans/p1/best-locations?aisle=A");
+    expect(href).not.toContain("part=");
   });
 });

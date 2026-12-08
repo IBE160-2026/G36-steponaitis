@@ -811,7 +811,7 @@ action_items:
       toAisle opens the move's aisle, selectMove and Edit best-location marks use
       the chosen aisle, drop the dead ?part=, with tests (R1, R2, R14, V3)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-10-retro-2026-11-23.md"
   - id: "epic-10-retro-item-86-fix-locations-loading-deep-link-and-focu"
     epic: 10

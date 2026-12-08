@@ -30,7 +30,7 @@ import {
   wallMoveQuery,
 } from "@/lib/view-state/urls";
 
-import { storeAisle } from "./aisle-choice";
+import { selectMoveHref, storeAisle } from "./aisle-choice";
 import { WallDragProvider } from "./drag/drag-context";
 import { LocationsWall } from "./locations-wall";
 import { useHiddenMarkers } from "./marker-choice";
@@ -143,6 +143,8 @@ export function AisleMode({
     panel.part !== undefined && data.detail?.part === panel.part ? data.detail.current_location?.code : undefined;
   const recRows = recommendationsAtVersion(recommendations.data, data.view.version);
   const view = data.view;
+  // The chosen aisle (defined from here on); `view` may still be the previous aisle while it loads.
+  const chosen = aisle;
   // `?rec=` / `?move=` select an entry of the open aisle; any other id selects nothing.
   const selectedMove = view.moves.find((move) => isSelectedWallMove(move, params));
   const selectedMoveKey = selectedMove ? moveKey(selectedMove) : undefined;
@@ -152,11 +154,10 @@ export function AisleMode({
   function selectMove(key: string, from: "wall" | "drawer" | "dialog") {
     const move = view.moves.find((candidate) => moveKey(candidate) === key);
     if (!move) return;
-    window.history.replaceState(
-      null,
-      "",
-      planStepHref(planId, "locations", { aisle: view.aisle, part: panel.part, ...wallMoveQuery(move) }),
-    );
+    // The chosen aisle; a move on the previous aisle's still-shown wall that misses it selects nothing.
+    const href = selectMoveHref(planId, chosen, panel.part, move);
+    if (href === undefined) return;
+    window.history.replaceState(null, "", href);
     if (from !== "drawer") {
       setDrawerScroll((current) => ({ key, seq: (current?.seq ?? 0) + 1, reveal: from === "dialog" }));
     } else {
@@ -200,7 +201,6 @@ export function AisleMode({
             aisleCategories={aisleCategories}
             hiddenMarkers={hiddenMarkers}
             onHiddenMarkersChange={setHiddenMarkers}
-            part={panel.part}
             search={
               <SearchField
                 planId={planId}

@@ -69,7 +69,7 @@ import {
   planStepHref,
 } from "@/lib/view-state/urls";
 
-import { chooseAisle, chooseScope, readStoredWall, storeWall, type WallScope } from "./aisle-choice";
+import { aisleForMove, chooseAisle, chooseScope, readStoredWall, storeWall, type WallScope } from "./aisle-choice";
 import { AisleMode, type ScopeSwitch } from "./aisle-mode";
 import { LocationsHeader } from "./locations-wall";
 import { ScopeControl, WholeWarehouse } from "./warehouse-view";
@@ -216,7 +216,7 @@ function WarehouseMode({
   planId: string;
   params: LocationParams;
   layout: ReturnType<typeof useImportLayout>;
-  /** The aisle One aisle would open on (the stored one, else the first). */
+  /** The stored aisle, else the first; One aisle opens on it unless a selected move is elsewhere. */
   aisle: string | undefined;
   switchScope: ScopeSwitch;
 }) {
@@ -241,7 +241,8 @@ function WarehouseMode({
             <ScopeControl
               scope="warehouse"
               onChange={(next) => {
-                if (next === "aisle") switchScope.toAisle(aisle);
+                // The selected move's aisle, so One aisle keeps it selected (epic-10 retro item 85).
+                if (next === "aisle") switchScope.toAisle(aisleForMove(selectedMove, aisle));
               }}
               focusOnMount={switchScope.focusControl}
               onFocused={switchScope.onFocused}

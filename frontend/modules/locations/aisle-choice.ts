@@ -5,7 +5,7 @@
 // Storage may be blocked or hold anything; then it is ignored.
 
 import { planWallStorageKey, readStored, writeStored } from "@/lib/view-state/storage";
-import type { LocationParams } from "@/lib/view-state/urls";
+import { type LocationParams, planStepHref, wallMoveQuery } from "@/lib/view-state/urls";
 
 export type WallScope = "aisle" | "warehouse";
 
@@ -64,4 +64,39 @@ export function chooseAisle(
 export function chooseScope(params: LocationParams, storedScope: WallScope): WallScope {
   if (params.aisle !== undefined || params.loc !== undefined) return "aisle";
   return storedScope;
+}
+
+/** The aisles a move touches: where it starts and where it ends. */
+type MoveAisles = { from_location: { aisle: string }; to_location: { aisle: string } };
+
+/**
+ * The aisle One aisle opens from Whole warehouse (epic-10 retro item 85): with a selected move, the
+ * `stored` aisle when the move starts or ends there, else the aisle it starts in (both aisles' walls
+ * list a move that crosses aisles). With no selected move, the `stored` aisle.
+ */
+export function aisleForMove(move: MoveAisles | undefined, stored: string | undefined): string | undefined {
+  if (move === undefined) return stored;
+  if (stored !== undefined && moveTouchesAisle(move, stored)) return stored;
+  return move.from_location.aisle;
+}
+
+/** Whether `move` starts or ends in `aisle`, so that aisle's wall lists it. */
+export function moveTouchesAisle(move: MoveAisles, aisle: string): boolean {
+  return move.from_location.aisle === aisle || move.to_location.aisle === aisle;
+}
+
+/**
+ * The URL that selects `move` on the wall of `aisle`, the chosen aisle, or undefined when the move
+ * does not touch it: while the next aisle loads the previous aisle's wall is still shown, and a
+ * click there must neither send the planner back nor leave a `rec`/`move` the next wall does not
+ * list (epic-10 retro item 85).
+ */
+export function selectMoveHref(
+  planId: string,
+  aisle: string,
+  part: string | undefined,
+  move: MoveAisles & Parameters<typeof wallMoveQuery>[0],
+): string | undefined {
+  if (!moveTouchesAisle(move, aisle)) return undefined;
+  return planStepHref(planId, "locations", { aisle, part, ...wallMoveQuery(move) });
 }

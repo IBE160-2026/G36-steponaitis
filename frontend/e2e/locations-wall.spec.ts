@@ -752,6 +752,74 @@ test("uj1 moves on the wall: lifted bins, the drawer, linked selection and the d
   await expect(thirdRow).toContainText(/Applied · move \d+/);
 });
 
+// Epic-10 retro item 85 (R2, R14): while the next aisle loads, the previous aisle's wall is still
+// shown; a move there that misses the chosen aisle selects nothing, and Edit best-location marks
+// names the chosen aisle, without `part`.
+test("uj1 a move clicked on the shown wall while the next aisle loads keeps the chosen aisle", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall loading ${randomUUID().slice(0, 8)}`)).id;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "level", level: "1", aisle: null } });
+  await postCommand(request, planId, { type: "run" });
+  const { aisle, inner, wall } = await aisleWithInnerMoves(page, planId);
+  // A lifted bin inside `aisle` whose cell no move touching `next` marks: a click there picks only
+  // moves the next aisle's wall does not list.
+  const pick = wall.aisles
+    .filter((entry) => entry.aisle !== aisle)
+    .flatMap(({ aisle: next }) =>
+      inner
+        .filter((move) =>
+          wall.moves
+            .filter((other) => [other.from_location.code, other.to_location.code].includes(move.from_location.code))
+            .every((other) => other.from_location.aisle !== next && other.to_location.aisle !== next),
+        )
+        .map((move) => ({ next, move })),
+    )[0];
+  expect(pick).toBeDefined();
+  const { next, move } = pick;
+
+  await page.goto(`/plans/${planId}/locations?aisle=${aisle}`);
+  const main = page.getByRole("main");
+  const grid = main.getByRole("grid", { name: `Aisle ${aisle} bin wall` });
+  await expect(grid).toBeVisible();
+  const editMarks = main.getByRole("link", { name: "Edit best-location marks" });
+  await expect(editMarks).toHaveAttribute("href", `/plans/${planId}/best-locations?aisle=${aisle}`);
+
+  // Hold the next aisle's wall until the clicks below are done.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === `/api/plans/${planId}/wall` && url.searchParams.get("aisle") === next,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  await main.locator(`[data-aisle-tab="${next}"]`).click();
+  await expect(main.locator(`[data-aisle-tab="${next}"]`)).toHaveAttribute("aria-selected", "true");
+  const panel = main.getByRole("tabpanel");
+  await expect(panel).toHaveAttribute("aria-busy", "true");
+  await expect(panel).toHaveAttribute("data-wall-aisle", aisle);
+  await expect(editMarks).toHaveAttribute("href", `/plans/${planId}/best-locations?aisle=${next}`);
+
+  // A move inside `aisle` clicked on the still-shown wall selects nothing: the URL stays on the
+  // chosen aisle, with no `rec` the next wall does not list.
+  await grid.locator(`[data-grid-cell="${move.from_location.code}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/locations\\?aisle=${next}$`));
+  await expect(main.locator(`[data-aisle-tab="${next}"]`)).toHaveAttribute("aria-selected", "true");
+
+  release();
+  await expect(main.getByRole("grid", { name: `Aisle ${next} bin wall` })).toBeVisible();
+  await expect(panel).not.toHaveAttribute("aria-busy", "true");
+  await expect(panel).toHaveAttribute("data-wall-aisle", next);
+  await expect(page).toHaveURL(new RegExp(`/locations\\?aisle=${next}$`));
+});
+
 test("uj1 a manual move carries M on the wall and counts on its tab", async ({ page, request }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });

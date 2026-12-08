@@ -50,7 +50,6 @@ export function LocationsWall({
   selected,
   onSelect,
   onOpenList,
-  part,
   search,
   grid = {},
   drawer,
@@ -69,7 +68,6 @@ export function LocationsWall({
   selected: string;
   onSelect: (aisle: string) => void;
   onOpenList: () => void;
-  part?: string;
   search?: ReactNode;
   /** The wall grid's selection, `?loc=` pin, recommendations and actions. */
   grid?: Omit<AisleWallProps, "layout" | "wall">;
@@ -145,8 +143,10 @@ export function LocationsWall({
               {OPEN_AS_LIST}
             </Button>
             <MarkerMenu hidden={hiddenMarkers} onHiddenChange={onHiddenMarkersChange} />
+            {/* The chosen aisle, also while the previous aisle's wall is still shown; Best locations
+                reads no `part` (epic-10 retro item 85). */}
             <Link
-              href={planStepHref(planId, "best-locations", { aisle: view.aisle, part })}
+              href={planStepHref(planId, "best-locations", { aisle: selected })}
               className={buttonClassName("link", "md")}
             >
               {EDIT_BEST_MARKS}
