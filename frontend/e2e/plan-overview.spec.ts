@@ -529,9 +529,13 @@ test.describe("uj1 plan overview", () => {
     const moveList = nav.getByRole("link", { name: /^\d*Move list/ });
     await expect(moveList).toBeVisible();
     await expect(plate(page)).toHaveCount(0);
+    // Measured only once the web fonts have loaded: under load a late font narrowed the toolbar's
+    // text after the first measurement, and Move list moved left with no change from the plate.
+    await page.evaluate(() => document.fonts.ready);
     const before = await moveList.boundingBox();
     release();
     await expect(plate(page)).toContainText(plan.name);
+    await page.evaluate(() => document.fonts.ready);
     expect(await moveList.boundingBox()).toEqual(before);
 
     await moveList.click();
