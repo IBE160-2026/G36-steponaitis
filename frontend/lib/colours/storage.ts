@@ -94,6 +94,8 @@ type Listener = () => void;
 let values: ColourValues | null = null;
 let entries: Readonly<KeyColours> | null = null;
 let storageAvailable = true;
+/** Variables this page changed but could not store: laid over what is stored until a write succeeds. */
+let unsaved: Partial<ColourValues> = {};
 const listeners = new Set<Listener>();
 
 function inBrowser(): boolean {
@@ -163,13 +165,15 @@ function apply(next: Partial<ColourValues>): void {
   }
 }
 
-function store(next: ColourValues): void {
+/** Writes all eight values; true when storage took them. */
+function store(next: ColourValues): boolean {
   try {
     globalThis.localStorage.setItem(COLOURS_STORAGE_KEY, JSON.stringify(next));
     storageAvailable = true;
   } catch {
     storageAvailable = false;
   }
+  return storageAvailable;
 }
 
 /** The six Key colours now in use (a stable object until the next change). Defaults on the server. */
@@ -198,18 +202,25 @@ function changeFor(entry: KeyColourEntry, hex: string): Partial<ColourValues> {
 }
 
 /**
- * Sets one Key colour: the variable (and its derived partner for best and selection) changes on
- * `<html>` at once, all eight values are stored, and subscribers are told. A value that is not a
- * colour as `#RRGGBB` throws `RangeError` and changes nothing.
+ * Sets one Key colour (and its derived partner for best and selection): all eight variables are set
+ * on `<html>` at once, all eight values are stored when storage takes the write (otherwise the change
+ * is kept as unsaved for this page), and subscribers are told. A value that is not a colour as
+ * `#RRGGBB` throws `RangeError` and changes nothing.
+ *
+ * The change is merged into what is stored now (another tab may have changed it), with this page's
+ * unsaved changes laid over it, so a failed write never loses an earlier change. All eight
+ * variables are then set on `<html>`, so the wall always shows what memory holds (epic-11 retro
+ * item 93): a colour merged in from another tab shows at once, and a later preview restore
+ * (`previewKeyColour(entry, null)`) never repaints it.
  */
 export function setKeyColour(entry: KeyColourEntry, hex: string): void {
   requireEntry(entry);
   const change = changeFor(entry, hex);
-  const next: ColourValues = { ...latest(), ...change };
+  const next: ColourValues = { ...latest(), ...unsaved, ...change };
   values = next;
   entries = null;
-  apply(change);
-  store(next);
+  apply(next);
+  unsaved = store(next) ? {} : { ...unsaved, ...change };
   for (const listener of [...listeners]) listener();
 }
 

@@ -879,7 +879,7 @@ action_items:
       add Vitest for two tabs and two changes under failing writes, and an e2e Esc
       check (R1-R3, R6, R7)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-11-retro-2026-11-23.md"
   - id: "epic-11-retro-item-94-pin-key_colour_of-with-a-test-per-key-en"
     epic: 11

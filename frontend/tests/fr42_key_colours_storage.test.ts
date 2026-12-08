@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deriveBestOnLight, deriveSelectedTint } from "@/lib/colours/checks";
+
 // FR-42 (SM-7), Story 11.2: the Key colours kept in this browser. The store runs against a fake
 // localStorage and a fake `<html>` style; the boot script string runs with `new Function` against
 // the same fakes and must agree with `parseStoredColours`.
@@ -68,6 +70,38 @@ const DEFAULTS = {
   best: "#3DAE6B",
   selection: "#9466F0",
 };
+
+/** Another tab writes `swp:colours`: what is stored now, with `change` laid over it. */
+function otherTabStores(change: Record<string, string>) {
+  const raw = storage.items.get("swp:colours");
+  const stored = raw === undefined ? {} : JSON.parse(raw);
+  storage.items.set("swp:colours", JSON.stringify({ ...stored, ...change }));
+}
+
+/**
+ * Epic-11 retro item 93: every `--colour-*` on `<html>` is set and equals the store's memory (the six
+ * entries from `getKeyColours()`; all eight from `saved` when the values were stored, otherwise the
+ * two partners derived from best and selection).
+ */
+function expectHtmlMatchesMemory(store: Store, saved?: Record<string, string>) {
+  for (const name of store.COLOUR_VARIABLES) {
+    expect(style.getPropertyValue(`--colour-${name}`), name).not.toBe("");
+  }
+  const entries = store.getKeyColours();
+  for (const [entry, value] of Object.entries(entries)) {
+    expect(style.getPropertyValue(`--colour-${entry}`), entry).toBe(value);
+  }
+  if (saved !== undefined) {
+    for (const name of store.COLOUR_VARIABLES) {
+      expect(style.getPropertyValue(`--colour-${name}`), name).toBe(saved[name]);
+    }
+  } else {
+    // Nothing stored to compare with: the partners are the ones derived from this page's colours.
+    // (A stored pair from another tab is kept as stored, so it is checked through `saved` instead.)
+    expect(style.getPropertyValue("--colour-best-on-light")).toBe(deriveBestOnLight(entries.best));
+    expect(style.getPropertyValue("--colour-selected-tint")).toBe(deriveSelectedTint(entries.selection));
+  }
+}
 
 describe("fr42 parseStoredColours", () => {
   it("fr42 nothing stored gives no variable", async () => {
@@ -276,6 +310,104 @@ describe("fr42 key colours store", () => {
     const store = await freshStore();
     expect(store.isColourStorageAvailable()).toBe(true);
     expect([...storage.items.keys()]).toEqual([]);
+  });
+
+  it("fr42_retro93_two_tabs_memory_and_html_hold_both_tabs_colours", async () => {
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    otherTabStores({ fast: "#DB6024" });
+    store.setKeyColour("dead", "#798386");
+    const expected = { ...DEFAULTS, slow: "#378CBE", fast: "#DB6024", dead: "#798386" };
+    expect(store.getKeyColours()).toEqual(expected);
+    const saved = JSON.parse(storage.items.get("swp:colours")!);
+    expect(saved).toMatchObject(expected);
+    expectHtmlMatchesMemory(store, saved);
+  });
+
+  it("fr42_retro93_two_tabs_another_tabs_derived_pair_shows_on_html", async () => {
+    const store = await freshStore();
+    otherTabStores({ best: "#2F9A5C", "best-on-light": "#246F45" });
+    store.setKeyColour("slow", "#378CBE");
+    expect(style.getPropertyValue("--colour-best")).toBe("#2F9A5C");
+    expect(style.getPropertyValue("--colour-best-on-light")).toBe("#246F45");
+    expect(store.getKeyColours().best).toBe("#2F9A5C");
+    expectHtmlMatchesMemory(store, JSON.parse(storage.items.get("swp:colours")!));
+  });
+
+  it("fr42_retro93_esc_after_a_merge_does_not_repaint_another_tabs_colour", async () => {
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    otherTabStores({ fast: "#DB6024" });
+    store.setKeyColour("dead", "#798386");
+    // The wall already shows the other tab's fast, so Esc changes nothing on it.
+    expect(style.getPropertyValue("--colour-fast")).toBe("#DB6024");
+    store.previewKeyColour("fast", null);
+    expect(style.getPropertyValue("--colour-fast")).toBe("#DB6024");
+    expect(store.getKeyColours().fast).toBe("#DB6024");
+  });
+
+  it("fr42_retro93_failing_writes_keep_both_changes_in_memory_and_on_html", async () => {
+    storage.failWrite = true;
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    store.setKeyColour("dead", "#798386");
+    const expected = { ...DEFAULTS, slow: "#378CBE", dead: "#798386" };
+    expect(store.getKeyColours()).toEqual(expected);
+    expect(style.getPropertyValue("--colour-slow")).toBe("#378CBE");
+    expect(style.getPropertyValue("--colour-dead")).toBe("#798386");
+    expectHtmlMatchesMemory(store);
+    expect(storage.items.size).toBe(0);
+    expect(store.isColourStorageAvailable()).toBe(false);
+  });
+
+  it("fr42_retro93_failing_writes_keep_three_changes", async () => {
+    storage.failWrite = true;
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    store.setKeyColour("dead", "#798386");
+    store.setKeyColour("fast", "#DB6024");
+    expect(store.getKeyColours()).toEqual({ ...DEFAULTS, slow: "#378CBE", dead: "#798386", fast: "#DB6024" });
+    expectHtmlMatchesMemory(store);
+  });
+
+  it("fr42_retro93_failing_writes_esc_keeps_the_unsaved_colour", async () => {
+    storage.failWrite = true;
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    store.setKeyColour("dead", "#798386");
+    store.previewKeyColour("slow", null);
+    expect(style.getPropertyValue("--colour-slow")).toBe("#378CBE");
+    expect(store.getKeyColours().slow).toBe("#378CBE");
+  });
+
+  it("fr42_retro93_writes_recover_store_the_unsaved_change_and_forget_it", async () => {
+    storage.failWrite = true;
+    const store = await freshStore();
+    store.setKeyColour("slow", "#378CBE");
+    storage.failWrite = false;
+    store.setKeyColour("dead", "#798386");
+    expect(JSON.parse(storage.items.get("swp:colours")!)).toMatchObject({ slow: "#378CBE", dead: "#798386" });
+    expect(store.isColourStorageAvailable()).toBe(true);
+    // Nothing is unsaved any more: another tab's later slow is merged in, not overlaid.
+    otherTabStores({ slow: "#2A6FB5" });
+    store.setKeyColour("fast", "#DB6024");
+    expect(store.getKeyColours()).toEqual({ ...DEFAULTS, slow: "#2A6FB5", dead: "#798386", fast: "#DB6024" });
+    expectHtmlMatchesMemory(store, JSON.parse(storage.items.get("swp:colours")!));
+  });
+
+  it("fr42_retro93_failing_writes_still_merge_another_tabs_colour", async () => {
+    const store = await freshStore();
+    expect(store.getKeyColours()).toEqual(DEFAULTS);
+    otherTabStores({ ...DEFAULTS, fast: "#DB6024" });
+    const otherTab = storage.items.get("swp:colours");
+    storage.failWrite = true;
+    store.setKeyColour("slow", "#378CBE");
+    expect(store.getKeyColours()).toEqual({ ...DEFAULTS, fast: "#DB6024", slow: "#378CBE" });
+    expect(style.getPropertyValue("--colour-fast")).toBe("#DB6024");
+    expect(style.getPropertyValue("--colour-slow")).toBe("#378CBE");
+    expectHtmlMatchesMemory(store);
+    expect(storage.items.get("swp:colours")).toBe(otherTab);
+    expect(store.isColourStorageAvailable()).toBe(false);
   });
 
   it("fr42 on the server the store gives the defaults and touches nothing", async () => {

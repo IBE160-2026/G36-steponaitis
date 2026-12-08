@@ -142,7 +142,7 @@ async function storedColours(page: Page): Promise<string | null> {
   return page.evaluate(() => window.localStorage.getItem("swp:colours"));
 }
 
-test("uj4 fr42 change Slow-moving to Teal from the Key, preview, Esc, Done, reload, reset and blocked storage", async ({
+test("uj4 fr42 change Slow-moving to Teal from the Key, preview, Esc, Done, reload, reset and blocked storage retro93", async ({
   page,
   request,
 }) => {
@@ -345,11 +345,27 @@ test("uj4 fr42 change Slow-moving to Teal from the Key, preview, Esc, Done, relo
   expect(await rootSlow(page)).toBe(TEAL);
   await expectSlowBin(picture, TEAL_RGB);
   expect(JSON.parse((await storedColours(page)) ?? "{}").slow).toBe(CYAN);
+
+  // retro93: a second unsaved change (Fast-moving to Orange) does not lose the first. Slow-moving
+  // opens on Teal, and Esc leaves the wall Teal rather than repainting the stored Cyan.
+  const fastEntry = main.getByRole("button", { name: "Fast-moving, change colour" });
+  const fastDialog = page.getByRole("dialog", { name: "Fast-moving colour" });
+  await fastEntry.click();
+  await fastDialog.getByRole("radio", { name: "Orange", exact: true }).click();
+  await fastDialog.getByRole("button", { name: "Done" }).click();
+  await expect(fastDialog).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--colour-fast"))).toBe(ORANGE);
+  expect(await rootSlow(page)).toBe(TEAL);
   await entry.click();
   await expect(dialog).toContainText(
     "Colours can't be kept in this browser; changes last until you reload or close this page.",
   );
+  await expect(teal).toBeChecked();
   await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await rootSlow(page)).toBe(TEAL);
+  await expectSlowBin(picture, TEAL_RGB);
+  expect(JSON.parse((await storedColours(page)) ?? "{}").slow).toBe(CYAN);
 
   // The plan is untouched and nothing about colours went to the server.
   expect(await planVersion(request, planId)).toBe(version);
