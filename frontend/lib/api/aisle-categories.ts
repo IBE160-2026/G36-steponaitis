@@ -26,7 +26,8 @@ export function planAisleCategoriesKey(planId: string) {
 export function usePlanAisleCategories(planId: string) {
   return useQuery({
     queryKey: planAisleCategoriesKey(planId),
-    queryFn: () => getJson<PlanAisleCategories>(`/api/plans/${encodeURIComponent(planId)}/aisle-categories`),
+    queryFn: ({ signal }) =>
+      getJson<PlanAisleCategories>(`/api/plans/${encodeURIComponent(planId)}/aisle-categories`, signal),
   });
 }
 

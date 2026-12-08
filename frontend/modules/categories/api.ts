@@ -53,7 +53,7 @@ export function isCategoryCheckKey(queryKey: readonly unknown[]): boolean {
 export function usePlanCategoryCheck(planId: string) {
   return useQuery({
     queryKey: planCategoryCheckKey(planId),
-    queryFn: () => getJson<CategoryCheck>(`/api/plans/${encodeURIComponent(planId)}/category-check`),
+    queryFn: ({ signal }) => getJson<CategoryCheck>(`/api/plans/${encodeURIComponent(planId)}/category-check`, signal),
   });
 }
 
@@ -67,7 +67,8 @@ export function planCategoryMovesKey(planId: string) {
 export function fetchCategoryMoves(queryClient: QueryClient, planId: string): Promise<CategoryMovesView> {
   return queryClient.fetchQuery({
     queryKey: planCategoryMovesKey(planId),
-    queryFn: () => getJson<CategoryMovesView>(`/api/plans/${encodeURIComponent(planId)}/category-moves`),
+    queryFn: ({ signal }) =>
+      getJson<CategoryMovesView>(`/api/plans/${encodeURIComponent(planId)}/category-moves`, signal),
     staleTime: 0,
   });
 }

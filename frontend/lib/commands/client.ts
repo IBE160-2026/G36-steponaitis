@@ -20,8 +20,10 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export type SendOutcome = "confirmed" | "dropped" | "busy";
 /**
  * The outcome plus the confirmed response's events (`[]` unless confirmed). `notified` is true when
- * the flow showed a toast for a dropped command (a refusal, a deleted plan, a held change dropped
- * after another user logged in), so the caller shows no inline failure of its own (retro item 42).
+ * the flow showed a toast for a dropped command (a refusal, a deleted plan that is still the plan on
+ * screen, a held change dropped after another user logged in), so the caller shows no inline failure
+ * of its own (retro item 42). A deleted plan the planner has already left shows no toast (epic-6
+ * retro item 50), so `notified` is false.
  */
 export type SendResult = { outcome: SendOutcome; events: CommandEvent[]; notified: boolean };
 export type SaveNotice = null | "retrying" | "failed";
@@ -293,7 +295,10 @@ export class CommandClient {
     return "dropped";
   }
 
-  /** Drop a refused command; true when it toasted (every refusal but a 500 or a quiet one). */
+  /**
+   * Drop a refused command; true when it toasted (every refusal but a 500, a quiet one, or a
+   * `plan_not_found` for a plan no longer on screen).
+   */
   private async reject(planId: string, error: ApiError, options: SendOptions): Promise<boolean> {
     if (error.status === 500) {
       await this.fail(planId);
@@ -301,8 +306,8 @@ export class CommandClient {
     }
     if (error.code === "plan_not_found") {
       this.update(planId, { pending: false, notice: null, saved: false });
-      handleQueryError(error, this.effects); // toasts "This plan was deleted."
-      return true;
+      // Toasts "This plan was deleted." only when `planId` is still the plan on screen.
+      return handleQueryError(error, this.effects, planId);
     }
     const quiet = typeof options.quietRejection === "function" ? options.quietRejection() : options.quietRejection;
     const notified = !(quiet && error.code === "command_rejected");

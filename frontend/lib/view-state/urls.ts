@@ -282,6 +282,20 @@ export function planCategoryCheckHref(planId: string, params?: ViewQuery): strin
   return withViewQuery(`${planCategoriesHref(planId)}/check`, params);
 }
 
+/**
+ * The plan on screen: `/plans/<id>` and anything below it (`/plans/<id>/print`, a step, a sub-page)
+ * → the decoded id; `/plans/new` and every other path → null.
+ */
+export function planIdOfPath(pathname: string): string | null {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] !== "plans" || segments.length < 2 || segments[1] === "new") return null;
+  try {
+    return decodeURIComponent(segments[1]);
+  } catch {
+    return null;
+  }
+}
+
 export type PlanPath = { planId: string; view: string };
 
 /**

@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DndContext } from "@dnd-kit/core";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   checkedInOrder,
@@ -30,6 +31,7 @@ import {
   lastMoveEvent,
   pointerHalf,
 } from "@/modules/locations/drag/drag";
+import { previewQuery } from "@/modules/locations/drag/drag-context";
 import { DropDialogBody, dropMoveReason } from "@/modules/locations/drag/drop-dialog";
 
 // Story 12.2 (FR-51, UX-DR50, NFR-10): drag a bin on the One aisle wall and drop it on an empty
@@ -608,5 +610,55 @@ describe("nfr10 drag only on the One aisle wall, never on the keyboard path", ()
     expect(marking).not.toContain("data-drop-target");
     expect(marking).not.toContain("data-drag-vacated");
     expect(marking).not.toContain("cursor-grabbing");
+  });
+});
+
+// Epic-6 retro item 50 (user decision): every plan GET passes TanStack's abort signal except the drag
+// preview. The drop awaits the request its hover started after the hover's observer has left, and
+// TanStack cancels a signal-consuming fetch when its last observer leaves.
+describe("ad12 retro50 the drag preview is never cancelled", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ad12_fr8_retro50_drag_preview_query_does_not_consume_the_signal", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response(JSON.stringify(preview()), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = vi.fn(() => new AbortController().signal);
+    const context = Object.defineProperty({}, "signal", { get: signal, enumerable: true });
+    const query = previewQuery(PLAN, "P-1", "A-01-02-01", "A-01-02-02", 3);
+    const queryFn = query.queryFn as (context: unknown) => Promise<MovePreview>;
+    await expect(queryFn(context)).resolves.toMatchObject({ allowed: true });
+    expect(signal).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toHaveLength(1);
+  });
+
+  it("ad12_fr8_retro50_drop_during_preview_awaits_the_hover_request", async () => {
+    // A fetch that answers when told to, and rejects on abort as the browser's does.
+    let answer!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          answer = resolve;
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted.", "AbortError")));
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const query = () => previewQuery(PLAN, "P-1", "A-01-02-01", "A-01-02-02", 3);
+    // The hover's preview starts; the bin is dropped before it answers; the drag ends (`reset()`
+    // drops the hover's observer); then the preview answers.
+    const unsubscribe = new QueryObserver(queryClient, query()).subscribe(() => {});
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const dropped = queryClient.fetchQuery(query());
+    unsubscribe();
+    answer(new Response(JSON.stringify(preview()), { status: 200 }));
+    await expect(dropped).resolves.toMatchObject({ allowed: true, target: "empty" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

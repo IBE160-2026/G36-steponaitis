@@ -522,7 +522,7 @@ action_items:
       meta and the command client, abort signal to fetch), with a Vitest for a 404
       from a plan no longer shown (R2, R14)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-6-retro-2026-11-22.md"
   - id: "epic-6-retro-item-51-launcher-and-delete-hand-offs-keep-the-c"
     epic: 6

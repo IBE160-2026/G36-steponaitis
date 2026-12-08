@@ -89,7 +89,13 @@ type DropAt = { from: string; to: string; dragged: string; parts: WallPart[]; an
 /** The open drop dialog: "Move to" (empty target) or the occupied one with the preview's target parts. */
 type OpenDialog = (DropAt & { kind: "move" }) | (DropAt & { kind: "occupied"; targetParts: TargetPart[] });
 
-function previewQuery(planId: string, part: string, from: string, to: string, version: number) {
+/**
+ * The drop preview for a hovered target. Its `queryFn` takes no abort signal, unlike every other plan
+ * GET (epic-6 retro item 50): the drop awaits the request the hover started, after `reset()` has
+ * dropped the hover's observer, and TanStack cancels a signal-consuming fetch when its last observer
+ * leaves, so the drop would be silently ignored.
+ */
+export function previewQuery(planId: string, part: string, from: string, to: string, version: number) {
   return {
     queryKey: dragPreviewKey(planId, part, from, to, version),
     queryFn: () => fetchMovePreview(planId, part, from, to),

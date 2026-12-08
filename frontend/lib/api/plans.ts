@@ -185,52 +185,57 @@ export function planMovePreviewKey(planId: string, part: string, from: string, t
   return [...planRootKey(planId), "move-preview", part, from, to] as const;
 }
 
-/** GET `url` as JSON; an error status throws its AD-11 error, a network failure `internal`. */
-export async function getJson<T>(url: string): Promise<T> {
+/**
+ * GET `url` as JSON; an error status throws its AD-11 error, a network failure `internal`. With a
+ * `signal` (TanStack's, so a query that loses its last observer is cancelled instead of answering
+ * late), an aborted fetch rethrows its abort error as is.
+ */
+export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url);
-  } catch {
+    response = await (signal ? fetch(url, { signal }) : fetch(url));
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw internalError();
   }
   if (!response.ok) throw parseErrorBody(response.status, await response.text());
   return (await response.json()) as T;
 }
 
-export function fetchPlanSummary(planId: string): Promise<PlanSummary> {
-  return getJson<PlanSummary>(`/api/plans/${encodeURIComponent(planId)}`);
+export function fetchPlanSummary(planId: string, signal?: AbortSignal): Promise<PlanSummary> {
+  return getJson<PlanSummary>(`/api/plans/${encodeURIComponent(planId)}`, signal);
 }
 
 export function usePlanSummary(planId: string) {
-  return useQuery({ queryKey: planSummaryKey(planId), queryFn: () => fetchPlanSummary(planId) });
+  return useQuery({ queryKey: planSummaryKey(planId), queryFn: ({ signal }) => fetchPlanSummary(planId, signal) });
 }
 
-export function fetchPlanParts(planId: string): Promise<PartsView> {
-  return getJson<PartsView>(`/api/plans/${encodeURIComponent(planId)}/parts`);
+export function fetchPlanParts(planId: string, signal?: AbortSignal): Promise<PartsView> {
+  return getJson<PartsView>(`/api/plans/${encodeURIComponent(planId)}/parts`, signal);
 }
 
 export function usePlanParts(planId: string) {
-  return useQuery({ queryKey: planPartsKey(planId), queryFn: () => fetchPlanParts(planId) });
+  return useQuery({ queryKey: planPartsKey(planId), queryFn: ({ signal }) => fetchPlanParts(planId, signal) });
 }
 
-export function fetchPlanLocations(planId: string): Promise<LocationsView> {
-  return getJson<LocationsView>(`/api/plans/${encodeURIComponent(planId)}/locations`);
+export function fetchPlanLocations(planId: string, signal?: AbortSignal): Promise<LocationsView> {
+  return getJson<LocationsView>(`/api/plans/${encodeURIComponent(planId)}/locations`, signal);
 }
 
 export function usePlanLocations(planId: string) {
-  return useQuery({ queryKey: planLocationsKey(planId), queryFn: () => fetchPlanLocations(planId) });
+  return useQuery({ queryKey: planLocationsKey(planId), queryFn: ({ signal }) => fetchPlanLocations(planId, signal) });
 }
 
-export function fetchPlanLabels(planId: string): Promise<LabelsView> {
-  return getJson<LabelsView>(`/api/plans/${encodeURIComponent(planId)}/labels`);
+export function fetchPlanLabels(planId: string, signal?: AbortSignal): Promise<LabelsView> {
+  return getJson<LabelsView>(`/api/plans/${encodeURIComponent(planId)}/labels`, signal);
 }
 
 export function usePlanLabels(planId: string) {
-  return useQuery({ queryKey: planLabelsKey(planId), queryFn: () => fetchPlanLabels(planId) });
+  return useQuery({ queryKey: planLabelsKey(planId), queryFn: ({ signal }) => fetchPlanLabels(planId, signal) });
 }
 
-export function fetchPlanWall(planId: string, aisle: string): Promise<WallView> {
-  return getJson<WallView>(`/api/plans/${encodeURIComponent(planId)}/wall?${new URLSearchParams({ aisle })}`);
+export function fetchPlanWall(planId: string, aisle: string, signal?: AbortSignal): Promise<WallView> {
+  return getJson<WallView>(`/api/plans/${encodeURIComponent(planId)}/wall?${new URLSearchParams({ aisle })}`, signal);
 }
 
 /**
@@ -240,50 +245,68 @@ export function fetchPlanWall(planId: string, aisle: string): Promise<WallView> 
 export function usePlanWall(planId: string, aisle: string, enabled: boolean) {
   return useQuery({
     queryKey: planWallKey(planId, aisle),
-    queryFn: () => fetchPlanWall(planId, aisle),
+    queryFn: ({ signal }) => fetchPlanWall(planId, aisle, signal),
     enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-export function fetchPlanWarehouse(planId: string): Promise<WarehouseView> {
-  return getJson<WarehouseView>(`/api/plans/${encodeURIComponent(planId)}/warehouse`);
+export function fetchPlanWarehouse(planId: string, signal?: AbortSignal): Promise<WarehouseView> {
+  return getJson<WarehouseView>(`/api/plans/${encodeURIComponent(planId)}/warehouse`, signal);
 }
 
 /** The whole warehouse (Story 10.6); runs only while `enabled` (Whole warehouse is shown). */
 export function usePlanWarehouse(planId: string, enabled: boolean) {
-  return useQuery({ queryKey: planWarehouseKey(planId), queryFn: () => fetchPlanWarehouse(planId), enabled });
+  return useQuery({
+    queryKey: planWarehouseKey(planId),
+    queryFn: ({ signal }) => fetchPlanWarehouse(planId, signal),
+    enabled,
+  });
 }
 
-export function fetchPlanPickGroups(planId: string): Promise<PickGroupsView> {
-  return getJson<PickGroupsView>(`/api/plans/${encodeURIComponent(planId)}/pick-groups`);
+export function fetchPlanPickGroups(planId: string, signal?: AbortSignal): Promise<PickGroupsView> {
+  return getJson<PickGroupsView>(`/api/plans/${encodeURIComponent(planId)}/pick-groups`, signal);
 }
 
 export function usePlanPickGroups(planId: string) {
-  return useQuery({ queryKey: planPickGroupsKey(planId), queryFn: () => fetchPlanPickGroups(planId) });
+  return useQuery({
+    queryKey: planPickGroupsKey(planId),
+    queryFn: ({ signal }) => fetchPlanPickGroups(planId, signal),
+  });
 }
 
-export function fetchPlanBeforeAfter(planId: string): Promise<BeforeAfterView> {
-  return getJson<BeforeAfterView>(`/api/plans/${encodeURIComponent(planId)}/before-after`);
+export function fetchPlanBeforeAfter(planId: string, signal?: AbortSignal): Promise<BeforeAfterView> {
+  return getJson<BeforeAfterView>(`/api/plans/${encodeURIComponent(planId)}/before-after`, signal);
 }
 
 /** Under `['plan', planId]`, so a confirmed command refetches it. */
 export function usePlanBeforeAfter(planId: string) {
-  return useQuery({ queryKey: planBeforeAfterKey(planId), queryFn: () => fetchPlanBeforeAfter(planId) });
+  return useQuery({
+    queryKey: planBeforeAfterKey(planId),
+    queryFn: ({ signal }) => fetchPlanBeforeAfter(planId, signal),
+  });
 }
 
-export function fetchPlanRecommendations(planId: string): Promise<RecommendationsView> {
-  return getJson<RecommendationsView>(`/api/plans/${encodeURIComponent(planId)}/recommendations`);
+export function fetchPlanRecommendations(planId: string, signal?: AbortSignal): Promise<RecommendationsView> {
+  return getJson<RecommendationsView>(`/api/plans/${encodeURIComponent(planId)}/recommendations`, signal);
 }
 
 /** The latest run's recommendations (FR-28); under `['plan', planId]`, so a confirmed command refetches it. */
 export function usePlanRecommendations(planId: string) {
-  return useQuery({ queryKey: planRecommendationsKey(planId), queryFn: () => fetchPlanRecommendations(planId) });
+  return useQuery({
+    queryKey: planRecommendationsKey(planId),
+    queryFn: ({ signal }) => fetchPlanRecommendations(planId, signal),
+  });
 }
 
-export function fetchPlanOtherLocations(planId: string, recId: string): Promise<OtherLocationsView> {
+export function fetchPlanOtherLocations(
+  planId: string,
+  recId: string,
+  signal?: AbortSignal,
+): Promise<OtherLocationsView> {
   return getJson<OtherLocationsView>(
     `/api/plans/${encodeURIComponent(planId)}/recommendations/${encodeURIComponent(recId)}/other-locations`,
+    signal,
   );
 }
 
@@ -291,13 +314,13 @@ export function fetchPlanOtherLocations(planId: string, recId: string): Promise<
 export function usePlanOtherLocations(planId: string, recId: string, enabled: boolean) {
   return useQuery({
     queryKey: planOtherLocationsKey(planId, recId),
-    queryFn: () => fetchPlanOtherLocations(planId, recId),
+    queryFn: ({ signal }) => fetchPlanOtherLocations(planId, recId, signal),
     enabled,
   });
 }
 
-export function fetchPlanMoveList(planId: string): Promise<MoveListView> {
-  return getJson<MoveListView>(`/api/plans/${encodeURIComponent(planId)}/move-list`);
+export function fetchPlanMoveList(planId: string, signal?: AbortSignal): Promise<MoveListView> {
+  return getJson<MoveListView>(`/api/plans/${encodeURIComponent(planId)}/move-list`, signal);
 }
 
 /**
@@ -307,26 +330,26 @@ export function fetchPlanMoveList(planId: string): Promise<MoveListView> {
 export function usePlanMoveList(planId: string) {
   return useQuery({
     queryKey: planMoveListKey(planId),
-    queryFn: () => fetchPlanMoveList(planId),
+    queryFn: ({ signal }) => fetchPlanMoveList(planId, signal),
     refetchOnMount: "always",
   });
 }
 
-export function fetchPlanPart(planId: string, part: string): Promise<PartDetail> {
-  return getJson<PartDetail>(`/api/plans/${encodeURIComponent(planId)}/parts/${encodeURIComponent(part)}`);
+export function fetchPlanPart(planId: string, part: string, signal?: AbortSignal): Promise<PartDetail> {
+  return getJson<PartDetail>(`/api/plans/${encodeURIComponent(planId)}/parts/${encodeURIComponent(part)}`, signal);
 }
 
 /** Runs only with a part (the part panel is closed otherwise). */
 export function usePlanPart(planId: string, part: string | undefined) {
   return useQuery({
     queryKey: planPartKey(planId, part ?? ""),
-    queryFn: () => fetchPlanPart(planId, part ?? ""),
+    queryFn: ({ signal }) => fetchPlanPart(planId, part ?? "", signal),
     enabled: part !== undefined,
   });
 }
 
-export function fetchPlanSearch(planId: string, q: string): Promise<SearchView> {
-  return getJson<SearchView>(`/api/plans/${encodeURIComponent(planId)}/search?${new URLSearchParams({ q })}`);
+export function fetchPlanSearch(planId: string, q: string, signal?: AbortSignal): Promise<SearchView> {
+  return getJson<SearchView>(`/api/plans/${encodeURIComponent(planId)}/search?${new URLSearchParams({ q })}`, signal);
 }
 
 /**
@@ -337,15 +360,22 @@ export function usePlanSearch(planId: string, q: string) {
   const trimmed = q.trim();
   return useQuery({
     queryKey: planSearchKey(planId, trimmed),
-    queryFn: () => fetchPlanSearch(planId, trimmed),
+    queryFn: ({ signal }) => fetchPlanSearch(planId, trimmed, signal),
     enabled: trimmed !== "",
     placeholderData: keepPreviousData,
   });
 }
 
-export function fetchMovePreview(planId: string, part: string, from: string, to: string): Promise<MovePreview> {
+export function fetchMovePreview(
+  planId: string,
+  part: string,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<MovePreview> {
   return getJson<MovePreview>(
     `/api/plans/${encodeURIComponent(planId)}/moves/preview?${new URLSearchParams({ part, from, to })}`,
+    signal,
   );
 }
 
@@ -358,7 +388,7 @@ export function useMovePreview(planId: string, part: string, from: string, to: s
   const trimmed = to.trim();
   return useQuery({
     queryKey: planMovePreviewKey(planId, part, from, trimmed),
-    queryFn: () => fetchMovePreview(planId, part, from, trimmed),
+    queryFn: ({ signal }) => fetchMovePreview(planId, part, from, trimmed, signal),
     enabled: trimmed !== "" && from !== "",
     placeholderData: keepPreviousData,
   });

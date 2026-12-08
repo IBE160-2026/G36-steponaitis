@@ -1,3 +1,4 @@
+import { QueryCache, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,12 +10,29 @@ import {
   uploadedText,
 } from "@/components/common/app-shell/plan-plate";
 import { NEW_PLAN_FROM_IMPORT, SETTINGS_LOCKED } from "@/lib/copy";
+import { createAppQueryClient } from "@/app/query-client";
 import { openingText, showsLoadError } from "@/components/common/plan-status";
 import { SettingsList, settingsRows } from "@/components/common/settings-list";
 import { ApiError, INTERNAL_MESSAGE, internalError } from "@/lib/api/errors";
-import { fetchPlans, fetchPlanSummary, type PlanSummary, type SavedPlanRow } from "@/lib/api/plans";
-import { handleQueryError, PLAN_DELETED } from "@/lib/api/query-errors";
-import { parsePlanPath, planSettingsHref, planStepHref } from "@/lib/view-state/urls";
+import { planAisleCategoriesKey } from "@/lib/api/aisle-categories";
+import {
+  fetchPlans,
+  fetchPlanSummary,
+  getJson,
+  planPartsKey,
+  type PlanSummary,
+  planSummaryKey,
+  type SavedPlanRow,
+} from "@/lib/api/plans";
+import {
+  handleQueryError,
+  PLAN_DELETED,
+  type QueryErrorEffects,
+  planIdOfQueryKey,
+  queryErrorHandler,
+} from "@/lib/api/query-errors";
+import { CommandClient } from "@/lib/commands";
+import { parsePlanPath, planIdOfPath, planSettingsHref, planStepHref } from "@/lib/view-state/urls";
 import {
   bestLocationsNote,
   emptyBestNote,
@@ -307,6 +325,217 @@ describe("ad12 shared query error hook", () => {
       }),
     );
     await expect(fetchPlans()).rejects.toMatchObject({ code: "internal", message: INTERNAL_MESSAGE });
+  });
+});
+
+// Epic-6 retro item 50: the hook acts on `plan_not_found` only for the plan on screen.
+describe("ad12 retro50 plan_not_found is scoped to the plan on screen", () => {
+  const OTHER_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+  const gone = () => new ApiError(404, "plan_not_found", "This plan does not exist.");
+
+  /** Effects whose plan on screen is read from `path`, as the app reads the address bar. */
+  function effectsAt(path: string) {
+    const effects = {
+      notify: vi.fn(),
+      navigate: vi.fn(),
+      sessionExpired: vi.fn(async () => {}),
+      planOnScreen: () => planIdOfPath(path),
+    } satisfies QueryErrorEffects;
+    return effects;
+  }
+
+  it("ad12_fr8_retro50_plan_on_screen_toasts_and_opens_saved_plans", () => {
+    for (const path of [`/plans/${PLAN_ID}/locations`, `/plans/${PLAN_ID}`, `/plans/${PLAN_ID}/print`]) {
+      const effects = effectsAt(path);
+      expect(handleQueryError(gone(), effects, PLAN_ID)).toBe(true);
+      expect(effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+      expect(effects.navigate).toHaveBeenCalledWith("/plans");
+    }
+  });
+
+  it("ad12_fr8_retro50_late_404_for_a_plan_left_is_ignored", () => {
+    const effects = effectsAt(`/plans/${OTHER_ID}/parts`);
+    expect(handleQueryError(gone(), effects, PLAN_ID)).toBe(false);
+    expect(effects.notify).not.toHaveBeenCalled();
+    expect(effects.navigate).not.toHaveBeenCalled();
+  });
+
+  it("ad12_fr8_retro50_no_plan_on_screen_ignores_the_404", () => {
+    for (const path of ["/plans", `/plans/new`, "/"]) {
+      const effects = effectsAt(path);
+      expect(handleQueryError(gone(), effects, PLAN_ID)).toBe(false);
+      expect(effects.notify).not.toHaveBeenCalled();
+      expect(effects.navigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it("ad12_fr8_retro50_unknown_plan_or_no_plan_on_screen_effect_acts_as_before", () => {
+    // No plan id for the failing request: acts, whatever is on screen.
+    const effects = effectsAt(`/plans/${OTHER_ID}/parts`);
+    expect(handleQueryError(gone(), effects)).toBe(true);
+    expect(effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+    // Effects that cannot tell the plan on screen (a test double): acts.
+    const notify = vi.fn();
+    const navigate = vi.fn();
+    expect(handleQueryError(gone(), { notify, navigate, sessionExpired: vi.fn(async () => {}) }, PLAN_ID)).toBe(true);
+    expect(navigate).toHaveBeenCalledWith("/plans");
+  });
+
+  it("ad12_fr8_retro50_session_expiry_is_not_scoped", () => {
+    const effects = effectsAt(`/plans/${OTHER_ID}/parts`);
+    expect(handleQueryError(new ApiError(401, "unauthenticated", "Log in to continue."), effects, PLAN_ID)).toBe(false);
+    expect(effects.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(effects.notify).not.toHaveBeenCalled();
+  });
+
+  it("ad12_fr8_retro50_plan_id_of_path", () => {
+    expect(planIdOfPath(`/plans/${PLAN_ID}`)).toBe(PLAN_ID);
+    expect(planIdOfPath(`/plans/${PLAN_ID}/`)).toBe(PLAN_ID);
+    expect(planIdOfPath(`/plans/${PLAN_ID}/print`)).toBe(PLAN_ID);
+    expect(planIdOfPath(`/plans/${PLAN_ID}/categories/check`)).toBe(PLAN_ID);
+    expect(planIdOfPath("/plans/a%20b/overview")).toBe("a b");
+    expect(planIdOfPath("/plans/%E0%A4%A/overview")).toBeNull();
+    expect(planIdOfPath("/plans")).toBeNull();
+    expect(planIdOfPath("/plans/new")).toBeNull();
+    expect(planIdOfPath("/")).toBeNull();
+    expect(planIdOfPath(`/other/${PLAN_ID}`)).toBeNull();
+  });
+
+  it("ad12_fr8_retro50_plan_id_of_query_key", () => {
+    expect(planIdOfQueryKey(planSummaryKey(PLAN_ID))).toBe(PLAN_ID);
+    expect(planIdOfQueryKey(planPartsKey(PLAN_ID))).toBe(PLAN_ID);
+    expect(planIdOfQueryKey(planAisleCategoriesKey(PLAN_ID))).toBe(PLAN_ID);
+    expect(planIdOfQueryKey(["plans"])).toBeUndefined();
+    expect(planIdOfQueryKey(["categories", "rules"])).toBeUndefined();
+    expect(planIdOfQueryKey(["import", PLAN_ID])).toBeUndefined();
+  });
+
+  /** A real QueryClient with the app's QueryCache hook, effects at `path`. */
+  function clientAt(path: string) {
+    const effects = effectsAt(path);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+      queryCache: new QueryCache({ onError: queryErrorHandler(effects) }),
+    });
+    return { client, effects };
+  }
+
+  it("ad12_fr8_retro50_query_cache_ignores_a_404_for_a_plan_no_longer_shown", async () => {
+    const { client, effects } = clientAt(`/plans/${OTHER_ID}/parts`);
+    await expect(
+      client.fetchQuery({ queryKey: planSummaryKey(PLAN_ID), queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(client.getQueryState(planSummaryKey(PLAN_ID))?.error).toBeInstanceOf(ApiError);
+    expect(effects.notify).not.toHaveBeenCalled();
+    expect(effects.navigate).not.toHaveBeenCalled();
+  });
+
+  it("ad12_fr8_retro50_query_cache_acts_for_the_plan_on_screen_and_for_a_key_without_plan", async () => {
+    const onScreen = clientAt(`/plans/${PLAN_ID}/locations`);
+    await expect(
+      onScreen.client.fetchQuery({ queryKey: planPartsKey(PLAN_ID), queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(onScreen.effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+    expect(onScreen.effects.navigate).toHaveBeenCalledWith("/plans");
+
+    const keyless = clientAt(`/plans/${OTHER_ID}/parts`);
+    await expect(
+      keyless.client.fetchQuery({ queryKey: ["import", PLAN_ID], queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(keyless.effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+  });
+
+  it("ad12_fr8_retro50_get_json_passes_the_signal_to_fetch", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input;
+      void init;
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    await getJson("/api/plans/x", controller.signal);
+    expect(fetchMock).toHaveBeenCalledWith("/api/plans/x", { signal: controller.signal });
+  });
+
+  it("ad12_fr8_retro50_aborted_fetch_is_not_internal", async () => {
+    const abort = new DOMException("The operation was aborted.", "AbortError");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw abort;
+      }),
+    );
+    const controller = new AbortController();
+    controller.abort();
+    await expect(getJson("/api/plans/x", controller.signal)).rejects.toBe(abort);
+    // A network failure with a live signal is still `internal`.
+    await expect(getJson("/api/plans/x", new AbortController().signal)).rejects.toMatchObject({ code: "internal" });
+  });
+
+  it("ad12_fr8_retro50_unmounted_query_is_aborted_without_on_error", async () => {
+    const onError = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } }, queryCache: new QueryCache({ onError }) });
+    let seen: AbortSignal | undefined;
+    // A fetch that answers only when aborted, as the browser's does.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            seen = init?.signal ?? undefined;
+            seen?.addEventListener("abort", () => reject(new DOMException("Aborted.", "AbortError")));
+          }),
+      ),
+    );
+    const observer = new QueryObserver(client, {
+      queryKey: planSummaryKey(PLAN_ID),
+      queryFn: ({ signal }) => fetchPlanSummary(PLAN_ID, signal),
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(seen).toBeDefined());
+    unsubscribe();
+    expect(seen?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onError).not.toHaveBeenCalled();
+    expect(client.getQueryState(planSummaryKey(PLAN_ID))?.error ?? null).toBeNull();
+  });
+
+  it("ad12_fr8_retro50_app_wiring_scopes_plan_not_found_to_the_address_bar", async () => {
+    // The app's own QueryClient and command effects, with plan B (OTHER_ID) in the address bar.
+    vi.stubGlobal("window", { location: { pathname: `/plans/${OTHER_ID}/parts`, search: "" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "plan_not_found", message: "Plan not found.", details: [] } }), {
+            status: 404,
+          }),
+      ),
+    );
+    const notify = vi.fn();
+    const replace = vi.fn();
+    const { queryClient, effects } = createAppQueryClient({ replace }, notify);
+    const commands = new CommandClient(queryClient, effects, { sleep: async () => {}, randomId: () => "cmd" });
+    const mark = { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } } as const;
+
+    // Plan A, which the planner has left: nothing, through the QueryCache and through a command.
+    await expect(
+      queryClient.fetchQuery({ queryKey: planSummaryKey(PLAN_ID), queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(await commands.sendWithEvents(PLAN_ID, mark)).toEqual({ outcome: "dropped", events: [], notified: false });
+    expect(notify).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+
+    // Plan B, the plan on screen: the toast and the saved-plans list, through both.
+    await expect(
+      queryClient.fetchQuery({ queryKey: planPartsKey(OTHER_ID), queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenLastCalledWith(PLAN_DELETED);
+    expect(replace).toHaveBeenLastCalledWith("/plans");
+    expect(await commands.sendWithEvents(OTHER_ID, mark)).toEqual({ outcome: "dropped", events: [], notified: true });
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(replace).toHaveBeenCalledTimes(2);
   });
 });
 

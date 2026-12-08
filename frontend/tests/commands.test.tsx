@@ -423,6 +423,28 @@ describe("ad12 retries and failures", () => {
     expect(h.client.getState(PLAN)).toEqual({ pending: false, notice: null, saved: false });
   });
 
+  it("ad12_fr8_retro50_retried_command_404_after_switching_plan_is_ignored", async () => {
+    const h = setup();
+    // The planner opens the other plan while the command waits to retry (epic-6 retro item 50).
+    Object.assign(h.effects, { planOnScreen: () => (h.delays.length > 0 ? OTHER_PLAN : PLAN) });
+    mockFetch(new TypeError("network"), envelope(404, "plan_not_found", "Plan not found."));
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: false });
+    expect(h.delays).toEqual([1000]);
+    expect(h.effects.notify).not.toHaveBeenCalled();
+    expect(h.effects.navigate).not.toHaveBeenCalled();
+    expect(h.summaryFn).not.toHaveBeenCalled();
+    expect(h.client.getState(PLAN)).toEqual({ pending: false, notice: null, saved: false });
+  });
+
+  it("ad12_fr8_retro50_command_404_for_the_plan_on_screen_toasts", async () => {
+    const h = setup();
+    Object.assign(h.effects, { planOnScreen: () => PLAN });
+    mockFetch(envelope(404, "plan_not_found", "Plan not found."));
+    expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
+    expect(h.effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+    expect(h.effects.navigate).toHaveBeenCalledWith(SAVED_PLANS_HREF);
+  });
+
   it("ad12_other_4xx_toasts_the_message_and_refetches", async () => {
     const h = setup();
     mockFetch(envelope(422, "validation_failed", "X"));
