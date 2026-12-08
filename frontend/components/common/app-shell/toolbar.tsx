@@ -25,6 +25,7 @@ function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
   // The saved plans for the plate menu's recent plans (UX-DR5); the menu works without them. The
   // plate waits for the list's first answer (or its error), so its menu is whole when it can first
   // open: recent plans that arrived into an open menu pushed "All saved plans" under the pointer.
+  // Opening the menu refetches the list, so a plan deleted elsewhere leaves it (epic-6 retro item 51).
   const plans = usePlans();
   const { saved } = usePlanCommands(planId);
   const doneSteps: StepKey[] = summary.data?.steps.filter((step) => step.checked).map((step) => step.key) ?? [];
@@ -38,6 +39,8 @@ function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
           uploadedAt={summary.data.uploaded_at}
           round={summary.data.current_round}
           saved={saved}
+          onMenuOpen={() => void plans.refetch()}
+          plans={plans.data}
         />
       ) : (
         <PlanPlatePlaceholder />

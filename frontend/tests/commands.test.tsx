@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/components/common/app-shell";
 import { PlanPlate } from "@/components/common/app-shell/plan-plate";
+import { Toolbar } from "@/components/common/app-shell/toolbar";
 import { SaveStatusView } from "@/components/common/app-shell/save-status";
 import { Button } from "@/components/common/button";
 import { INTERNAL_MESSAGE, isErrorEnvelope } from "@/lib/api/errors";
@@ -32,6 +33,12 @@ import {
   useConsistentPlanQueries,
   usePlanCommands,
 } from "@/lib/commands";
+import {
+  bestLocationsModeKey,
+  planViewKey,
+  planWallMarkersKey,
+  planWallStorageKey,
+} from "@/lib/view-state/storage";
 import { SAVED_PLANS_HREF } from "@/lib/view-state/urls";
 
 // Story 3.3: the client command flow and autosave (FR-10, AD-12). fetch is mocked; the
@@ -87,6 +94,30 @@ function bodyOf(fetchMock: ReturnType<typeof mockFetch>, call: number) {
 }
 
 const cleanups: (() => void)[] = [];
+
+/** PLAN's four stored keys, another plan's last view and the Key colours (epic-6 retro item 51). */
+function planKeys(): Record<string, string> {
+  return {
+    [planViewKey(PLAN)]: "{}",
+    [planWallStorageKey(PLAN)]: "{}",
+    [planWallMarkersKey(PLAN)]: "{}",
+    [bestLocationsModeKey(PLAN)]: "level",
+    [planViewKey(OTHER_PLAN)]: "{}",
+    "swp:colours": "{}",
+  };
+}
+
+function memoryStorage(values: Record<string, string>): Storage {
+  return {
+    getItem: (key: string) => values[key] ?? null,
+    setItem: (key: string, value: string) => {
+      values[key] = value;
+    },
+    removeItem: (key: string) => {
+      delete values[key];
+    },
+  } as unknown as Storage;
+}
 
 /**
  * A QueryClient with an observed summary (v4), an observed locations view (v4) and an observed
@@ -443,6 +474,20 @@ describe("ad12 retries and failures", () => {
     expect(await h.client.sendWithEvents(PLAN, MARK_A)).toEqual({ outcome: "dropped", events: [], notified: true });
     expect(h.effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
     expect(h.effects.navigate).toHaveBeenCalledWith(SAVED_PLANS_HREF);
+  });
+
+  it("fr8_retro51_command_404_forgets_the_plans_keys_on_screen_and_off", async () => {
+    // Epic-6 retro item 51: on screen (toast) or not (item 50: nothing shown), the keys go.
+    for (const onScreen of [PLAN, OTHER_PLAN]) {
+      const h = setup();
+      Object.assign(h.effects, { planOnScreen: () => onScreen });
+      const values = planKeys();
+      vi.stubGlobal("localStorage", memoryStorage(values));
+      mockFetch(envelope(404, "plan_not_found", "Plan not found."));
+      await h.client.sendWithEvents(PLAN, MARK_A);
+      expect(Object.keys(values).sort()).toEqual([planViewKey(OTHER_PLAN), "swp:colours"].sort());
+      expect(h.effects.notify).toHaveBeenCalledTimes(onScreen === PLAN ? 1 : 0);
+    }
   });
 
   it("ad12_other_4xx_toasts_the_message_and_refetches", async () => {
@@ -904,3 +949,52 @@ describe("retro42 send result notified", () => {
     expect(h.effects.notify).not.toHaveBeenCalled();
   });
 });
+
+// Epic-6 retro item 51: opening the plate menu refetches the saved plans.
+describe("retro51 plate menu refetch", () => {
+  it("fr8_retro51_opening_the_plate_menu_refetches_the_plans", async () => {
+    nav.path = `/plans/${PLAN}/parts`;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(planSummaryKey(PLAN), {
+      id: PLAN,
+      name: "Demo",
+      data_as_of: "2026-09-30",
+      uploaded_at: "2026-11-21T23:30:00Z",
+      current_round: 0,
+      steps: [],
+    });
+    queryClient.setQueryData(PLANS_KEY, [{ id: OTHER_PLAN, name: "Gone" }]);
+    const fetchMock = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // The toolbar's plan parts use hooks: called inside a rendering component to read their tree.
+    let tree: ReactNode = null;
+    function Capture() {
+      const parts = elementsOf(Toolbar({})).find(
+        (element) => typeof element.type === "function" && element.props.planId === PLAN,
+      );
+      if (!parts) throw new Error("no plan parts");
+      tree = (parts.type as (props: unknown) => ReactNode)(parts.props);
+      return null;
+    }
+    html(
+      <QueryClientProvider client={queryClient}>
+        <CommandsProvider effects={{ notify: vi.fn(), navigate: vi.fn(), sessionExpired: vi.fn(async () => {}) }}>
+          <Capture />
+        </CommandsProvider>
+      </QueryClientProvider>,
+    );
+    const plate = elementsOf(tree).find((element) => element.type === PlanPlate);
+    expect(fetchMock).not.toHaveBeenCalled();
+    (plate?.props.onMenuOpen as () => void)();
+    expect(fetchMock).toHaveBeenCalledWith("/api/plans");
+    await vi.waitFor(() => expect(queryClient.getQueryData(PLANS_KEY)).toEqual([]));
+  });
+});
+
+/** Every element in a returned tree (not rendering child components). */
+function elementsOf(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(node)) return node.flatMap(elementsOf);
+  if (node === null || typeof node !== "object" || !("props" in node)) return [];
+  const element = node as ReactElement<Record<string, unknown>>;
+  return [element, ...elementsOf(element.props.children as ReactNode)];
+}

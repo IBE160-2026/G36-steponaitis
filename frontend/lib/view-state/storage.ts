@@ -37,3 +37,27 @@ export function planWallStorageKey(planId: string): string {
 export function planWallMarkersKey(planId: string): string {
   return `swp:plan:${planId}:wall-markers`;
 }
+
+function removeStored(key: string): void {
+  try {
+    globalThis.localStorage.removeItem(key);
+  } catch {
+    // Blocked storage: nothing to forget, and the caller carries on.
+  }
+}
+
+/**
+ * Forgets everything this browser keeps for `planId` (epic-6 retro item 51): its last view, its
+ * wall aisle, its hidden wall markers and its Best locations mode. Called once the plan is known to
+ * be gone. The Key colours (`swp:colours`) belong to no plan and stay.
+ */
+export function forgetPlanStorage(planId: string): void {
+  for (const key of [
+    planViewKey(planId),
+    planWallStorageKey(planId),
+    planWallMarkersKey(planId),
+    bestLocationsModeKey(planId),
+  ]) {
+    removeStored(key);
+  }
+}

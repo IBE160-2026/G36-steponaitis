@@ -35,6 +35,7 @@ import {
   SAVED_PLANS_TITLE,
 } from "@/lib/copy";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { forgetPlanStorage } from "@/lib/view-state/storage";
 import { NEW_PLAN_HREF, newPlanFromHref, planOpenHref } from "@/lib/view-state/urls";
 
 export const EMPTY_TEXT =
@@ -246,13 +247,29 @@ function focusActions(planId: string) {
  * What a failed delete does: an ended session opens Log in (the shared flow), a plan already gone
  * counts as deleted, anything else is a toast with the server's message.
  */
-export function deleteFailure(
-  error: unknown,
-): { kind: "session" } | { kind: "gone" } | { kind: "toast"; message: string } {
+export function deleteFailure(error: unknown): DeleteFailure {
   if (isSessionExpired(error)) return { kind: "session" };
   const apiError = error instanceof ApiError ? error : internalError();
   if (apiError.code === "plan_not_found") return { kind: "gone" };
   return { kind: "toast", message: apiError.message };
+}
+
+export type DeleteFailure = { kind: "session" } | { kind: "gone" } | { kind: "toast"; message: string };
+
+/**
+ * Deletes `planId` (FR-12) and resolves with the failure, if any (`deleteFailure`). Once the plan is
+ * gone, deleted now or already by someone else (`gone`), its keys in this browser go too
+ * (`forgetPlanStorage`, epic-6 retro item 51); an ended session or any other failure keeps them.
+ */
+export async function deletePlanAndForget(planId: string): Promise<DeleteFailure | null> {
+  let failure: DeleteFailure | null = null;
+  try {
+    await deletePlan(planId);
+  } catch (error) {
+    failure = deleteFailure(error);
+  }
+  if (failure === null || failure.kind === "gone") forgetPlanStorage(planId);
+  return failure;
 }
 
 export function SavedPlansPage() {
@@ -297,24 +314,20 @@ export function SavedPlansPage() {
     const before = rowsRef.current;
     const closed = dialogClosed.current?.promise ?? Promise.resolve();
     try {
-      try {
-        await deletePlan(plan.id);
-      } catch (error) {
-        const failure = deleteFailure(error);
-        if (failure.kind === "session") {
-          // The session ended (Story 9.3, FR-40): Log in opens as for other commands; the plan
-          // is not deleted and the planner comes back to this list afterwards.
-          sessionExpired();
-          return;
-        }
-        // Someone deleted it already: the same refetch and focus, no toast.
-        if (failure.kind === "toast") {
-          showToast(failure.message);
-          await closed;
-          focusActions(plan.id);
-          return;
-        }
+      const failure = await deletePlanAndForget(plan.id);
+      if (failure?.kind === "session") {
+        // The session ended (Story 9.3, FR-40): Log in opens as for other commands; the plan
+        // is not deleted and the planner comes back to this list afterwards.
+        sessionExpired();
+        return;
       }
+      if (failure?.kind === "toast") {
+        showToast(failure.message);
+        await closed;
+        focusActions(plan.id);
+        return;
+      }
+      // Deleted, or someone deleted it already (`gone`): the same refetch and focus, no toast.
       const after = (await refetch()).data ?? [];
       await closed;
       if (after.length === 0) {

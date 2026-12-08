@@ -11,15 +11,19 @@
 // to `LAUNCHER_ACTIONS` is found by search with no change to this file.
 // While the drawer is open, `#content` and the toolbar are `inert`; closing drops `inert` first and
 // then returns focus to the grid button (it sits inside the toolbar).
+// The entry of the step on screen keeps the page as it is (epic-6 retro item 51): its link is the
+// current path and query, and activating it only closes the drawer. Opening the drawer refetches
+// the saved plans, so a plan deleted elsewhere leaves Switch plan once the list answers.
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Dialog } from "radix-ui";
 import {
   type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -64,7 +68,7 @@ import {
   YOU_ARE_HERE,
 } from "@/lib/launcher";
 import { cn } from "@/lib/utils";
-import { type StepKey, stepFromSegment } from "@/lib/view-state/steps";
+import { type StepKey, stepFromSegment, viewSegment } from "@/lib/view-state/steps";
 import { parsePlanPath, planOpenHref, planStepHref } from "@/lib/view-state/urls";
 
 export const LAUNCHER_LABEL = "Launcher";
@@ -151,6 +155,11 @@ function RovingGroup({
 export type LauncherBodyProps = {
   planId: string;
   currentStep?: StepKey;
+  /**
+   * The current path and query, set only when the page on screen is `currentStep`'s own view (not
+   * the Category check under Categories): that step's link keeps it (epic-6 retro item 51).
+   */
+  currentHref?: string;
   /** Undefined until the summary loads: then the steps show links and states only, with no Plan block. */
   summary?: PlanSummary;
   /** The other saved plans (the open plan excluded), in server order. */
@@ -245,12 +254,15 @@ function StepMarking({
   step,
   planId,
   currentStep,
+  currentHref,
   summary,
   onActivate,
 }: {
   step: LauncherStep;
   planId: string;
   currentStep?: StepKey;
+  /** The current path and query when the page on screen is `currentStep`'s own view. */
+  currentHref?: string;
   summary?: PlanSummary;
   onActivate: (item: Item) => void;
 }) {
@@ -261,7 +273,7 @@ function StepMarking({
     <div role="group" aria-label={step.name} className="relative flex min-w-0 flex-col">
       <StepMarker state={state} />
       <Link
-        href={planStepHref(planId, step.key)}
+        href={step.key === currentStep && currentHref !== undefined ? currentHref : planStepHref(planId, step.key)}
         aria-current={current ? "step" : undefined}
         onClick={preventAnd(() => onActivate({ kind: "step", id: `step:${step.key}`, step }))}
         className={cn(
@@ -510,6 +522,7 @@ function ResultsList({
 export function LauncherBody({
   planId,
   currentStep,
+  currentHref,
   summary,
   plans,
   results,
@@ -543,6 +556,7 @@ export function LauncherBody({
               step={step}
               planId={planId}
               currentStep={currentStep}
+              currentHref={currentHref}
               summary={summary}
               onActivate={onActivate}
             />
@@ -585,6 +599,29 @@ export function LauncherClose() {
 // ---------------------------------------------------------------------------------------------
 // The button, the shortcut, the dialog and the confirm.
 
+/**
+ * Whether the plan path's view (`parsePlanPath(...).view`) is a flow step's own view: `locations`
+ * is, `categories/check` (under Categories) and `overview` are not.
+ */
+export function isStepView(view: string): boolean {
+  const step = stepFromSegment(view);
+  return step !== undefined && view === viewSegment(step);
+}
+
+/**
+ * Where activating an entry goes: undefined for an action, null for the step on screen (`currentStep`
+ * with `currentHref` set: the drawer only closes and the page keeps its query), else the entry's href.
+ */
+export function entryTarget(
+  item: Item,
+  planId: string,
+  currentStep?: StepKey,
+  currentHref?: string,
+): string | null | undefined {
+  if (item.kind === "step" && item.step.key === currentStep && currentHref !== undefined) return null;
+  return hrefOf(item, planId);
+}
+
 function hrefOf(item: Item, planId: string): string | undefined {
   switch (item.kind) {
     case "step":
@@ -603,15 +640,21 @@ type PendingConfirm = { confirm: LauncherConfirm; run: () => void };
 function PlanLauncher({
   planId,
   currentStep,
+  onStepView,
   actions,
 }: {
   planId: string;
   currentStep?: StepKey;
+  /** The page on screen is `currentStep`'s own view (`/plans/<id>/<segment>`, no sub-view). */
+  onStepView: boolean;
   actions: readonly LauncherAction[];
 }) {
   const router = useRouter();
+  const pathname = usePathname() ?? "";
+  const viewQuery = useSearchParams()?.toString() ?? "";
+  const currentHref = onStepView ? (viewQuery ? `${pathname}?${viewQuery}` : pathname) : undefined;
   const summary = usePlanSummary(planId).data;
-  const plans = usePlans().data;
+  const { data: plans, refetch: refetchPlans } = usePlans();
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -669,7 +712,9 @@ function PlanLauncher({
     setQuery("");
     setHighlight(0);
     setOpen(true);
-  }, [header]);
+    // A plan deleted elsewhere since the last fetch leaves Switch plan once the list answers.
+    void refetchPlans();
+  }, [header, refetchPlans]);
 
   // Keep the highlighted result visible in the scrolling drawer.
   const highlightedId = results !== null && highlighted >= 0 ? optionId(highlighted) : undefined;
@@ -725,8 +770,10 @@ function PlanLauncher({
       }
       return;
     }
-    const href = hrefOf(item, planId);
-    if (href) closeThen(() => router.push(href));
+    const href = entryTarget(item, planId, currentStep, currentHref);
+    // The step on screen: the drawer closes and the page stays as it is (its query too).
+    if (href === null) closeThen(() => {});
+    else if (href) closeThen(() => router.push(href));
   }
 
   function onSearchChange(event: ChangeEvent<HTMLInputElement>) {
@@ -834,6 +881,7 @@ function PlanLauncher({
               <LauncherBody
                 planId={planId}
                 currentStep={currentStep}
+                currentHref={currentHref}
                 summary={summary}
                 plans={otherPlans}
                 results={results}
@@ -867,17 +915,24 @@ function PlanLauncher({
   );
 }
 
-/** The toolbar's launcher on a plan path; nothing elsewhere. */
+/**
+ * The toolbar's launcher on a plan path; nothing elsewhere. It reads the query (`useSearchParams`),
+ * so it sits in its own Suspense boundary: a prerendered route renders it in the browser only.
+ */
 export function Launcher({ actions = LAUNCHER_ACTIONS }: { actions?: readonly LauncherAction[] }) {
   const planPath = parsePlanPath(usePathname() ?? "");
   if (!planPath) return null;
+  const currentStep = stepFromSegment(planPath.view);
   return (
-    <PlanLauncher
-      key={planPath.planId}
-      planId={planPath.planId}
-      currentStep={stepFromSegment(planPath.view)}
-      actions={actions}
-    />
+    <Suspense fallback={null}>
+      <PlanLauncher
+        key={planPath.planId}
+        planId={planPath.planId}
+        currentStep={currentStep}
+        onStepView={isStepView(planPath.view)}
+        actions={actions}
+      />
+    </Suspense>
   );
 }
 

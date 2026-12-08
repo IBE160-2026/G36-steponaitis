@@ -1,9 +1,12 @@
 import { QueryCache, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { DropdownMenu } from "radix-ui";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ALL_SAVED_PLANS,
+  openMenuItems,
   PlanPlate,
   planMenuItems,
   plateMeta,
@@ -32,6 +35,13 @@ import {
   queryErrorHandler,
 } from "@/lib/api/query-errors";
 import { CommandClient } from "@/lib/commands";
+import {
+  bestLocationsModeKey,
+  forgetPlanStorage,
+  planViewKey,
+  planWallMarkersKey,
+  planWallStorageKey,
+} from "@/lib/view-state/storage";
 import { parsePlanPath, planIdOfPath, planSettingsHref, planStepHref } from "@/lib/view-state/urls";
 import {
   bestLocationsNote,
@@ -602,5 +612,179 @@ describe("ux_dr5 plan plate", () => {
   it("ux_dr5_plan_plate_menu_never_lists_the_open_plan", () => {
     const items = planMenuItems("p1", plans(["p1"]));
     expect(items.map((item) => item.label)).toEqual([ALL_SAVED_PLANS, NEW_PLAN_FROM_IMPORT]);
+  });
+});
+
+// Epic-6 retro item 51: a gone plan's keys are forgotten, and the plate menu follows a fresh list.
+describe("retro51 deleted plan hand-offs", () => {
+  const OTHER_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+  const gone = () => new ApiError(404, "plan_not_found", "This plan does not exist.");
+
+  /** PLAN_ID's four keys, another plan's keys and the Key colours, in a stubbed localStorage. */
+  function stored(): Record<string, string> {
+    const values: Record<string, string> = {
+      [planViewKey(PLAN_ID)]: '{"step":"locations","query":"aisle=3"}',
+      [planWallStorageKey(PLAN_ID)]: '{"aisle":"3"}',
+      [planWallMarkersKey(PLAN_ID)]: '{"hidden":[]}',
+      [bestLocationsModeKey(PLAN_ID)]: "level",
+      [planViewKey(OTHER_ID)]: "{}",
+      [bestLocationsModeKey(OTHER_ID)]: "single",
+      "swp:colours": "{}",
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values[key] ?? null,
+      setItem: (key: string, value: string) => {
+        values[key] = value;
+      },
+      removeItem: (key: string) => {
+        delete values[key];
+      },
+    });
+    return values;
+  }
+
+  const kept = [planViewKey(OTHER_ID), bestLocationsModeKey(OTHER_ID), "swp:colours"].sort();
+
+  function blockedStorage() {
+    const blocked = () => {
+      throw new DOMException("Blocked.", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+  }
+
+  function effectsAt(path: string) {
+    return {
+      notify: vi.fn(),
+      navigate: vi.fn(),
+      sessionExpired: vi.fn(async () => {}),
+      planOnScreen: () => planIdOfPath(path),
+    } satisfies QueryErrorEffects;
+  }
+
+  it("fr12_retro51_forget_plan_storage_removes_only_that_plans_keys", () => {
+    const values = stored();
+    forgetPlanStorage(PLAN_ID);
+    expect(Object.keys(values).sort()).toEqual(kept);
+  });
+
+  it("fr8_retro51_404_on_screen_forgets_the_keys_and_toasts", () => {
+    const values = stored();
+    const effects = effectsAt(`/plans/${PLAN_ID}/locations`);
+    expect(handleQueryError(gone(), effects, PLAN_ID)).toBe(true);
+    expect(Object.keys(values).sort()).toEqual(kept);
+    expect(effects.notify).toHaveBeenCalledWith(PLAN_DELETED);
+    expect(effects.navigate).toHaveBeenCalledWith("/plans");
+  });
+
+  it("fr8_retro51_404_off_screen_forgets_the_keys_without_toast_or_navigation", () => {
+    for (const path of [`/plans/${OTHER_ID}/parts`, "/plans"]) {
+      const values = stored();
+      const effects = effectsAt(path);
+      expect(handleQueryError(gone(), effects, PLAN_ID)).toBe(false);
+      expect(Object.keys(values).sort()).toEqual(kept);
+      expect(effects.notify).not.toHaveBeenCalled();
+      expect(effects.navigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it("fr8_retro51_404_through_the_query_cache_forgets_the_keys", async () => {
+    const values = stored();
+    const effects = effectsAt(`/plans/${OTHER_ID}/parts`);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+      queryCache: new QueryCache({ onError: queryErrorHandler(effects) }),
+    });
+    await expect(
+      client.fetchQuery({ queryKey: planSummaryKey(PLAN_ID), queryFn: async () => Promise.reject(gone()) }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(Object.keys(values).sort()).toEqual(kept);
+    expect(effects.notify).not.toHaveBeenCalled();
+  });
+
+  it("fr8_retro51_404_without_a_plan_id_or_another_error_forgets_nothing", () => {
+    const values = stored();
+    const all = Object.keys(values).sort();
+    handleQueryError(gone(), effectsAt(`/plans/${PLAN_ID}/parts`));
+    handleQueryError(new ApiError(422, "validation_failed", "Bad."), effectsAt(`/plans/${PLAN_ID}/parts`), PLAN_ID);
+    handleQueryError(new ApiError(401, "unauthenticated", "Log in."), effectsAt(`/plans/${PLAN_ID}/parts`), PLAN_ID);
+    expect(Object.keys(values).sort()).toEqual(all);
+  });
+
+  it("fr8_retro51_blocked_storage_leaves_the_hook_working", () => {
+    blockedStorage();
+    expect(() => forgetPlanStorage(PLAN_ID)).not.toThrow();
+    const onScreen = effectsAt(`/plans/${PLAN_ID}/parts`);
+    expect(handleQueryError(gone(), onScreen, PLAN_ID)).toBe(true);
+    expect(onScreen.navigate).toHaveBeenCalledWith("/plans");
+    const offScreen = effectsAt(`/plans/${OTHER_ID}/parts`);
+    expect(handleQueryError(gone(), offScreen, PLAN_ID)).toBe(false);
+    expect(offScreen.notify).not.toHaveBeenCalled();
+    // No storage at all (server render): the same.
+    vi.stubGlobal("localStorage", undefined);
+    expect(handleQueryError(gone(), effectsAt(`/plans/${PLAN_ID}/parts`), PLAN_ID)).toBe(true);
+  });
+
+  const plans = (ids: string[]) => ids.map((id) => ({ id, name: `Plan ${id}` }));
+
+  it("fr8_retro51_a_gone_plan_leaves_the_open_plate_menu_nothing_added_or_reordered", () => {
+    const shown = planMenuItems("p0", plans(["p1", "p2", "p3"]));
+    // p2 was deleted elsewhere; p4 is new and p3 now comes first: only the removal shows.
+    expect(openMenuItems(shown, plans(["p3", "p4", "p0", "p1"])).map((item) => item.label)).toEqual([
+      "Plan p1",
+      "Plan p3",
+      ALL_SAVED_PLANS,
+      NEW_PLAN_FROM_IMPORT,
+    ]);
+    // Every plan gone: the actions stay.
+    expect(openMenuItems(shown, []).map((item) => item.label)).toEqual([ALL_SAVED_PLANS, NEW_PLAN_FROM_IMPORT]);
+    // No list (not answered): nothing is dropped.
+    expect(openMenuItems(shown)).toEqual(shown);
+  });
+
+  it("fr8_retro51_a_new_plan_at_the_front_keeps_the_fifth_shown_plan", () => {
+    const listed = plans(["p0", "p1", "p2", "p3", "p4", "p5", "p6"]);
+    const shown = planMenuItems("p0", listed);
+    expect(shown.filter((item) => item.kind === "recent").map((item) => item.label)).toEqual([
+      "Plan p1",
+      "Plan p2",
+      "Plan p3",
+      "Plan p4",
+      "Plan p5",
+    ]);
+    // A new plan first pushes p5 out of a fresh five, but p5 still exists: the open menu keeps it.
+    const fresh = plans(["new", ...listed.map((plan) => plan.id)]);
+    expect(openMenuItems(shown, fresh)).toEqual(shown);
+    expect(openMenuItems(shown, fresh)).toHaveLength(7);
+  });
+
+  /** Every element in a returned tree (not rendering child components). */
+  function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+    if (Array.isArray(node)) return node.flatMap(elements);
+    if (!isValidElement<Record<string, unknown>>(node)) return [];
+    return [node, ...elements(node.props.children as ReactNode)];
+  }
+
+  it("fr8_retro51_opening_the_plate_menu_calls_on_menu_open", () => {
+    const onMenuOpen = vi.fn();
+    let tree: ReactNode = null;
+    // PlanPlate uses hooks, so it is called inside a rendering component to get its element tree.
+    function Capture() {
+      tree = PlanPlate({
+        name: "Demo",
+        menu: planMenuItems("p0", plans(["p1"])),
+        dataAsOf: "2026-09-30",
+        uploadedAt: "2026-11-21T23:30:00Z",
+        round: 0,
+        onMenuOpen,
+      });
+      return null;
+    }
+    renderToStaticMarkup(<Capture />);
+    const root = elements(tree).find((element) => element.type === DropdownMenu.Root);
+    const onOpenChange = root?.props.onOpenChange as (open: boolean) => void;
+    onOpenChange(false);
+    expect(onMenuOpen).not.toHaveBeenCalled();
+    onOpenChange(true);
+    expect(onMenuOpen).toHaveBeenCalledTimes(1);
   });
 });

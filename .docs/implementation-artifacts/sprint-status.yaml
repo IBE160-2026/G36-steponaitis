@@ -530,7 +530,7 @@ action_items:
       opens the current step, refresh the plans list when the launcher or plate menu
       opens, clear a plan localStorage keys on delete or plan_not_found (R3, R4, R5)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-6-retro-2026-11-22.md"
   - id: "epic-6-retro-item-52-strengthen-epic-6-tests-surviving-plan-w"
     epic: 6

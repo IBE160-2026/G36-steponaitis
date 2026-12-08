@@ -127,6 +127,32 @@ test.describe("uj3 delete a plan", () => {
     expect((await request.get(`/api/plans/${b.id}`)).status()).toBe(200);
   });
 
+  test("uj3 fr12 retro51 deleting a plan from the list clears its stored view", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const keep = await createSamplePlan(request, `Keep ${randomUUID().slice(0, 8)}`);
+    const gone = await createSamplePlan(request, `Delete ${randomUUID().slice(0, 8)}`);
+    await ownPlansOnly(page, [gone.id, keep.id]);
+    const viewKey = (planId: string) => `swp:plan:${planId}:view`;
+    const stored = (key: string) => page.evaluate((name) => localStorage.getItem(name), key);
+
+    // Opening each plan on a step writes its last view in this browser (AD-20).
+    for (const plan of [keep, gone]) {
+      await page.goto(`/plans/${plan.id}/locations`);
+      await expect.poll(() => stored(viewKey(plan.id))).not.toBeNull();
+    }
+
+    await page.goto("/plans");
+    await expect(row(page, gone)).toBeVisible();
+    await openDeleteWithKeyboard(page, gone);
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("button", { name: "Delete plan" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(page, gone)).toHaveCount(0);
+    expect(await stored(viewKey(gone.id))).toBeNull();
+    // The other plan keeps its view.
+    expect(await stored(viewKey(keep.id))).not.toBeNull();
+  });
+
   test("uj3 deleting the last listed plan focuses new plan", async ({ page }) => {
     const plan = mockedPlan("Only");
     let deleted = false;

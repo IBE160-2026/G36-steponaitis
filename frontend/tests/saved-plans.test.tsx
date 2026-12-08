@@ -1,7 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SavedPlanRow } from "@/lib/api/plans";
 import {
@@ -13,10 +13,17 @@ import {
   NEW_PLAN_FROM_IMPORT,
 } from "@/lib/copy";
 import { ApiError } from "@/lib/api/errors";
+import {
+  bestLocationsModeKey,
+  planViewKey,
+  planWallMarkersKey,
+  planWallStorageKey,
+} from "@/lib/view-state/storage";
 import { NEW_PLAN_HREF, planOpenHref, SAVED_PLANS_HREF } from "@/lib/view-state/urls";
 import {
   actionsLabel,
   deleteFailure,
+  deletePlanAndForget,
   DEMO_FILES_TEXT,
   EMPTY_TEXT,
   focusAfterDelete,
@@ -223,5 +230,82 @@ describe("fr12 delete a plan", () => {
     expect(focusAfterDelete([A, B, C], C.id)).toBe(B.id);
     expect(focusAfterDelete([A], A.id)).toBeNull();
     expect(focusAfterDelete([], A.id)).toBeNull();
+  });
+});
+
+// Epic-6 retro item 51: a deleted plan's keys in this browser go with it.
+describe("retro51 delete forgets the plan's keys", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** A's four keys, B's last view and the Key colours, in a stubbed localStorage. */
+  function stored(): Record<string, string> {
+    const values: Record<string, string> = {
+      [planViewKey(A.id)]: "{}",
+      [planWallStorageKey(A.id)]: "{}",
+      [planWallMarkersKey(A.id)]: "{}",
+      [bestLocationsModeKey(A.id)]: "level",
+      [planViewKey(B.id)]: "{}",
+      "swp:colours": "{}",
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values[key] ?? null,
+      setItem: (key: string, value: string) => {
+        values[key] = value;
+      },
+      removeItem: (key: string) => {
+        delete values[key];
+      },
+    });
+    return values;
+  }
+
+  const KEPT = [planViewKey(B.id), "swp:colours"].sort();
+  const answer = (status: number, code?: string) =>
+    vi.fn(async () =>
+      code
+        ? new Response(JSON.stringify({ error: { code, message: "No.", details: [] } }), { status })
+        : new Response(null, { status }),
+    );
+
+  it("fr12_retro51_delete_removes_the_plans_four_keys", async () => {
+    const values = stored();
+    const fetchMock = answer(204);
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await deletePlanAndForget(A.id)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/plans/${A.id}`, { method: "DELETE" });
+    expect(Object.keys(values).sort()).toEqual(KEPT);
+  });
+
+  it("fr12_retro51_delete_of_a_plan_already_gone_removes_its_keys", async () => {
+    const values = stored();
+    vi.stubGlobal("fetch", answer(404, "plan_not_found"));
+    expect(await deletePlanAndForget(A.id)).toEqual({ kind: "gone" });
+    expect(Object.keys(values).sort()).toEqual(KEPT);
+  });
+
+  it("fr12_retro51_a_failed_delete_keeps_the_keys", async () => {
+    for (const [status, code, kind] of [
+      [401, "unauthenticated", "session"],
+      [500, "internal", "toast"],
+    ] as const) {
+      const values = stored();
+      const all = Object.keys(values).sort();
+      vi.stubGlobal("fetch", answer(status, code));
+      expect((await deletePlanAndForget(A.id))?.kind).toBe(kind);
+      expect(Object.keys(values).sort()).toEqual(all);
+    }
+  });
+
+  it("fr12_retro51_delete_works_with_storage_blocked", async () => {
+    const blocked = () => {
+      throw new DOMException("Blocked.", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+    vi.stubGlobal("fetch", answer(204));
+    expect(await deletePlanAndForget(A.id)).toBeNull();
+    vi.stubGlobal("fetch", answer(404, "plan_not_found"));
+    expect(await deletePlanAndForget(A.id)).toEqual({ kind: "gone" });
   });
 });

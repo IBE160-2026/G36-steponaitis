@@ -344,7 +344,7 @@ flowchart LR
 - **Prevents:** each module inventing its own hand-off for "open this location, move or part"; the Back button behaving differently per step.
 - **Rule:**
   - **URL.** The URL is the source of what is shown and selected: `/plans/{id}/{step}?aisle=&loc=&rec=&move=&part=`. One helper in `frontend/lib/view-state` builds every such link.
-  - **localStorage** keeps only the last values per plan (`swp:plan:<id>:view`), used to fill a bare URL, and the Key colours (`swp:colours`). It is read and written inside try/catch. The colours fall back to memory for the page's life and are applied before first paint by an inline script. It is never sent to the server.
+  - **localStorage** keeps only per-plan view state (the last view `swp:plan:<id>:view`, used to fill a bare URL; the wall aisle `swp:plan:<id>:wall`; the wall markers `swp:plan:<id>:wall-markers`; the Best locations mode `swp:best-locations-mode:<id>`) and the Key colours (`swp:colours`). It is read and written inside try/catch. A plan's four keys are removed when the plan is deleted from the saved-plans list and on every `plan_not_found` for that plan, on screen or not (epic-6 retro item 51); the Key colours stay. The colours fall back to memory for the page's life and are applied before first paint by an inline script. It is never sent to the server.
   - **Milestone 1 start.** In milestone 1, `/` redirects to the most recently edited plan, or to `/plans/new`, using the same list endpoint as FR-8.
 
 ## Consistency Conventions

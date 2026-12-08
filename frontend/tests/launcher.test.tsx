@@ -1,12 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/common/button";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import type { CommandEvent, PlanSummary } from "@/lib/api/plans";
-import { SAVING_REASON, type SendResult } from "@/lib/commands";
+import { type CommandEvent, PLANS_KEY, type PlanSummary, planSummaryKey } from "@/lib/api/plans";
+import { CommandsProvider, SAVING_REASON, type SendResult } from "@/lib/commands";
 import { applyAllQuestion, NO_OPEN_TO_APPLY, resetQuestion } from "@/lib/copy";
 import {
   actionsHintExamples,
@@ -39,7 +40,31 @@ import {
   planStepHref,
   SAVED_PLANS_HREF,
 } from "@/lib/view-state/urls";
-import { LauncherBody, LauncherClose, type LauncherResults, resolveActions } from "@/modules/launcher/launcher";
+import {
+  entryTarget,
+  isStepView,
+  Launcher,
+  LauncherBody,
+  type LauncherBodyProps,
+  LauncherClose,
+  type LauncherResults,
+  resolveActions,
+} from "@/modules/launcher/launcher";
+
+// The launcher drawer test (epic-6 retro item 51) sets the address bar; every other test renders
+// `LauncherBody` and never reads it.
+const nav = vi.hoisted(() => ({ path: "/", search: "", push: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  usePathname: () => nav.path,
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => ({ push: nav.push }),
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  nav.push.mockReset();
+});
 
 // Story 6.5 (UX-DR7, UX-DR8, UJ-8): the launcher's data lists, its pure helpers and the drawer
 // body rendered to static markup (Vitest has no DOM, so keys and focus are covered in e2e).
@@ -591,5 +616,154 @@ describe("ux_dr16 confirm dialog", () => {
   it("ux_dr16_destructive_by_default_primary_when_not", () => {
     expect(confirmVariant(ConfirmDialog(props))).toBe("destructive");
     expect(confirmVariant(ConfirmDialog({ ...props, destructive: false }))).toBe("primary");
+  });
+});
+
+// Epic-6 retro item 51: the entry of the step on screen keeps the page as it is, and opening the
+// drawer refetches the saved plans.
+describe("retro51 launcher hand-offs", () => {
+  const HERE = `/plans/${PLAN}/locations?aisle=3&part=P`;
+  const stepItem = (key: StepKey) => {
+    const step = LAUNCHER_STEPS.find((candidate) => candidate.key === key);
+    if (!step) throw new Error(key);
+    return { kind: "step" as const, id: `step:${key}`, step };
+  };
+
+  /** The step link's `href` in a step column (`&` as the markup escapes it). */
+  const stepHref = (markup: string, name: string) => /<a [^>]*href="([^"]+)"/.exec(column(markup, name))?.[1];
+
+  /** `LauncherBody` with the step on screen at `currentHref`, and `plans` as Switch plan. */
+  function floor(fields: Partial<LauncherBodyProps> = {}) {
+    return renderToStaticMarkup(
+      <LauncherBody
+        planId={PLAN}
+        currentStep="locations"
+        summary={summary()}
+        plans={[OTHER]}
+        results={null}
+        query=""
+        highlight={0}
+        listboxId="results"
+        optionId={(index) => `option-${index}`}
+        onActivate={() => {}}
+        {...fields}
+      />,
+    );
+  }
+
+  it("fr9_retro51_enter_on_the_step_on_screen_stays", () => {
+    // Typed "LOC" → Enter activates the first result: Locations, the step on screen.
+    const [first] = launcherResults("LOC", { actions: [], plans: [] })?.[0].items ?? [];
+    expect(first).toEqual(stepItem("locations"));
+    expect(entryTarget(first, PLAN, "locations", HERE)).toBeNull();
+  });
+
+  it("fr9_retro51_step_on_screen_link_keeps_the_query", () => {
+    const markup = floor({ currentHref: HERE });
+    expect(stepHref(markup, "Locations")).toBe(HERE.replace("&", "&amp;"));
+    for (const step of FLOW_STEPS.filter((candidate) => candidate.key !== "locations")) {
+      expect(stepHref(markup, step.name)).toBe(planStepHref(PLAN, step.key));
+    }
+  });
+
+  it("fr9_retro51_another_step_opens_its_own_url", () => {
+    expect(entryTarget(stepItem("recommendations"), PLAN, "locations", HERE)).toBe(`/plans/${PLAN}/recommendations`);
+    // Plans, band entries and actions are unchanged.
+    expect(entryTarget({ kind: "plan", id: `plan:${OTHER.id}`, plan: OTHER }, PLAN, "locations", HERE)).toBe(
+      `/plans/${OTHER.id}`,
+    );
+    const [action] = resolveActions([RUN], context());
+    expect(entryTarget({ kind: "action", id: "action:run", action }, PLAN, "locations", HERE)).toBeUndefined();
+  });
+
+  it("fr9_retro51_categories_from_the_category_check_opens_categories", () => {
+    expect(isStepView("categories/check")).toBe(false);
+    for (const view of ["locations", "categories", "print"]) expect(isStepView(view)).toBe(true);
+    for (const view of ["overview", "before-after", "settings", "labels"]) expect(isStepView(view)).toBe(false);
+    // Off a step's own view there is no current href: Categories links and goes to `/categories`.
+    expect(entryTarget(stepItem("categories"), PLAN, "categories", undefined)).toBe(planCategoriesHref(PLAN));
+    expect(stepHref(floor({ currentStep: "categories" }), "Categories")).toBe(planCategoriesHref(PLAN));
+  });
+
+  it("fr8_retro51_switch_plan_follows_the_plans_it_is_given", () => {
+    expect(text(column(floor(), "Switch plan"))).toContain(OTHER.name);
+    expect(text(column(floor({ plans: [] }), "Switch plan"))).not.toContain(OTHER.name);
+  });
+
+  /**
+   * The launcher on `path?search`, rendered once with `client`: its returned tree (hooks run inside
+   * a rendering component, the plan launcher called as a function so its elements can be read).
+   */
+  function launcherTree(client: QueryClient, path: string, search: string): ReactNode {
+    nav.path = path;
+    nav.search = search;
+    let tree: ReactNode = null;
+    function Capture() {
+      const suspense = Launcher({}) as ReactElement<{ children: ReactElement<Record<string, unknown>> }>;
+      const plan = suspense.props.children;
+      tree = (plan.type as (props: Record<string, unknown>) => ReactNode)(plan.props);
+      return null;
+    }
+    renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <CommandsProvider effects={{ notify: vi.fn(), navigate: vi.fn(), sessionExpired: vi.fn(async () => {}) }}>
+          <Capture />
+        </CommandsProvider>
+      </QueryClientProvider>,
+    );
+    return tree;
+  }
+
+  function client(plans: { id: string; name: string }[]) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(PLANS_KEY, plans);
+    queryClient.setQueryData(planSummaryKey(PLAN), summary());
+    return queryClient;
+  }
+
+  const find = (tree: ReactNode, type: unknown) => elements(tree).find((element) => element.type === type);
+
+  it("fr9_retro51_drawer_enter_on_the_step_on_screen_closes_without_navigating", () => {
+    // `onCloseAutoFocus` drops `inert` from `#content` (none here) before the pending step runs.
+    vi.stubGlobal("document", { getElementById: () => null });
+    const tree = launcherTree(client([OTHER]), `/plans/${PLAN}/locations`, "aisle=3&part=P");
+    const body = find(tree, LauncherBody);
+    expect(body?.props.currentHref).toBe(HERE);
+    const closed = () =>
+      (find(tree, Dialog.Content)?.props.onCloseAutoFocus as (event: { preventDefault(): void }) => void)({
+        preventDefault() {},
+      });
+    const activate = body?.props.onActivate as (item: ReturnType<typeof stepItem>) => void;
+
+    activate(stepItem("locations"));
+    closed();
+    expect(nav.push).not.toHaveBeenCalled();
+
+    activate(stepItem("recommendations"));
+    closed();
+    expect(nav.push).toHaveBeenCalledWith(`/plans/${PLAN}/recommendations`);
+  });
+
+  it("fr9_retro51_drawer_on_the_category_check_has_no_current_href", () => {
+    const tree = launcherTree(client([OTHER]), `/plans/${PLAN}/categories/check`, "aisle=3");
+    const body = find(tree, LauncherBody);
+    expect(body?.props.currentStep).toBe("categories");
+    expect(body?.props.currentHref).toBeUndefined();
+  });
+
+  it("fr8_retro51_opening_the_launcher_refetches_the_plans", async () => {
+    // Plan B (OTHER) was deleted elsewhere since the list was fetched.
+    const fetchMock = vi.fn(async () => new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = client([OTHER]);
+    const before = launcherTree(queryClient, `/plans/${PLAN}/parts`, "");
+    expect(find(before, LauncherBody)?.props.plans).toEqual([OTHER]);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    (find(before, Dialog.Root)?.props.onOpenChange as (open: boolean) => void)(true);
+    expect(fetchMock).toHaveBeenCalledWith("/api/plans");
+    await vi.waitFor(() => expect(queryClient.getQueryData(PLANS_KEY)).toEqual([]));
+    // Once the answer is in, Switch plan no longer lists B.
+    expect(find(launcherTree(queryClient, `/plans/${PLAN}/parts`, ""), LauncherBody)?.props.plans).toEqual([]);
   });
 });

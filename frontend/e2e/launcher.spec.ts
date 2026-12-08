@@ -202,6 +202,67 @@ test.describe("uj8 launcher", () => {
     await expect(launcher(page)).toBeHidden();
   });
 
+  test("uj8 retro51 the step on screen keeps its view query", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const plan = await createSamplePlan(request, `Launcher ${randomUUID().slice(0, 8)}`);
+    const here = `/plans/${plan.id}/locations?aisle=B&mode=list`;
+    const atHere = new RegExp(`/plans/${plan.id}/locations\\?aisle=B&mode=list$`);
+    await page.goto(here);
+    await planReady(page);
+    await expect(page).toHaveURL(atHere);
+
+    // Typed LOC → Enter on Locations, the step on screen: the drawer closes, the page stays.
+    await page.keyboard.press("Control+k");
+    await expect(searchField(page)).toBeFocused();
+    await page.keyboard.type("LOC");
+    await expect(launcher(page).getByRole("option").first()).toContainText("Locations");
+    await page.keyboard.press("Enter");
+    await expect(launcher(page)).toBeHidden();
+    await expect(gridButton(page)).toBeFocused();
+    await expect(page).toHaveURL(atHere);
+    const storedView = () => page.evaluate((key) => localStorage.getItem(key), `swp:plan:${plan.id}:view`);
+    await expect.poll(storedView).toBe(JSON.stringify({ step: "locations", query: { aisle: "B", mode: "list" } }));
+
+    // The Locations link is the current URL; a click only closes the drawer.
+    await page.keyboard.press("Control+k");
+    const locations = launcher(page).getByRole("group", { name: "Locations", exact: true }).getByRole("link");
+    await expect(locations).toHaveAttribute("href", here);
+    await locations.click();
+    await expect(launcher(page)).toBeHidden();
+    await expect(page).toHaveURL(atHere);
+    expect(await storedView()).toBe(JSON.stringify({ step: "locations", query: { aisle: "B", mode: "list" } }));
+
+    // Another step still opens its own URL.
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("REC");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/recommendations$`));
+  });
+
+  test("uj8 retro51 a plan deleted elsewhere leaves switch plan when the launcher opens", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const suffix = randomUUID().slice(0, 8);
+    const open = await createSamplePlan(request, `Open ${suffix}`);
+    const other = await createSamplePlan(request, `Gone launcher ${suffix}`);
+    await page.goto(`/plans/${open.id}/overview`);
+    await planReady(page);
+
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type(`launcher ${suffix}`);
+    await expect(launcher(page).getByRole("option", { name: other.name })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(launcher(page)).toBeHidden();
+
+    const response = await request.delete(`/api/plans/${other.id}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect(response.status(), await response.text()).toBe(204);
+
+    // Opening the launcher refetches the saved plans: the deleted plan is no longer offered.
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type(`launcher ${suffix}`);
+    await expect(launcher(page).getByRole("option", { name: other.name })).toHaveCount(0);
+    await expect(launcher(page).getByText(`No feature or saved plan matches “launcher ${suffix}”.`)).toBeVisible();
+  });
+
   test("uj8 ux_dr16 apply all asks first and applies only on confirm", async ({ page, request }) => {
     test.setTimeout(120_000);
     const plan = await createSamplePlan(request, `Launcher ${randomUUID().slice(0, 8)}`);

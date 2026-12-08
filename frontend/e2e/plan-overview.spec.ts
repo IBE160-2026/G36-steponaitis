@@ -566,16 +566,21 @@ test.describe("uj1 plan overview", () => {
     await expect(plate(page)).toContainText(name);
   });
 
-  test("uj1 ux_dr5 the plate menu never changes under the pointer while it is open", async ({ page, request }) => {
+  test("uj1 ux_dr5 the open plate menu never gains items or moves under the pointer", async ({ page, request }) => {
     // Saved plans that arrived while the menu was open pushed "All saved plans" down under the
     // pointer, so a click aimed at it opened another plan (webkit, 2026-12-05). The plate now waits
-    // for the list's first answer, and the open menu keeps the items it opened with when the list
-    // is fetched again; the change shows the next time it opens.
+    // for the list's first answer, and the open menu never gains or reorders items when the list is
+    // fetched again (opening it refetches, epic-6 retro item 51); a new plan shows the next time it
+    // opens. Only a plan that is gone leaves the open menu (the last phase, and `openMenuItems` in Vitest).
     await createPlan(request, `Other ${randomUUID().slice(0, 8)}`);
     const plan = await createPlan(request, `Menu ${randomUUID().slice(0, 8)}`);
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let lists = 0;
+    // Set in the last phase: the arrived plan is gone again (deleted elsewhere).
+    let arrivedGone = false;
+    const arrivedId = randomUUID();
+    const arrivedName = `Arrived ${arrivedId.slice(0, 8)}`;
     await page.route("**/api/plans", async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       lists += 1;
@@ -583,8 +588,11 @@ test.describe("uj1 plan overview", () => {
         await held;
         return route.continue();
       }
-      // A later fetch finds no other plans, so the recent plans would leave the menu.
-      return route.fulfill({ json: [] });
+      // A later fetch finds a plan that arrived since: it would push "All saved plans" down.
+      const response = await route.fetch();
+      const rows = (await response.json()) as { id: string; name: string }[];
+      if (arrivedGone) return route.fulfill({ response, json: rows });
+      return route.fulfill({ response, json: [{ ...rows[0], id: arrivedId, name: arrivedName }, ...rows] });
     });
 
     // While the list is held, the plate's slot is held empty: nothing to open yet.
@@ -594,8 +602,12 @@ test.describe("uj1 plan overview", () => {
     await expect(page.locator("[data-plan-plate-placeholder]")).toHaveCount(1);
     await expect(plate(page)).toHaveCount(0);
     release();
+    await expect(plate(page)).toBeVisible();
 
-    // Opened, the menu lists recent plans (at least `other`) above its two actions.
+    // Opened, the menu lists recent plans (at least `other`) above its two actions. Opening it
+    // fetches the list again, and the plan that arrived does not join the open menu. The waiter is
+    // set once the plate shows, so it matches the menu-open refetch, not the held first answer.
+    const reopened = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plans");
     await plate(page).click();
     const menu = page.getByRole("menu");
     const items = menu.getByRole("menuitem");
@@ -604,6 +616,11 @@ test.describe("uj1 plan overview", () => {
     await expect(items.last()).toHaveText("New Plan from this import");
     const count = await items.count();
     const before = await allSaved.boundingBox();
+    await reopened;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(items).toHaveCount(count);
+    await expect(menu.getByRole("menuitem", { name: arrivedName })).toHaveCount(0);
+    expect(await allSaved.boundingBox()).toEqual(before);
 
     // The list is fetched again (window focus) while the menu is open: the menu stays as it was.
     const refetched = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plans");
@@ -612,13 +629,26 @@ test.describe("uj1 plan overview", () => {
     // Let React render the list that just arrived.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await expect(items).toHaveCount(count);
+    await expect(menu.getByRole("menuitem", { name: arrivedName })).toHaveCount(0);
     expect(await allSaved.boundingBox()).toEqual(before);
 
-    // Reopened, the menu shows the new list: only its two actions.
+    // Reopened, the menu shows the new list: the plan that arrived comes first.
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
+    const reopenFetch = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plans");
     await plate(page).click();
-    await expect(items).toHaveCount(2);
+    await expect(items.first()).toHaveText(arrivedName);
+    const arrived = menu.getByRole("menuitem", { name: arrivedName });
+
+    // The arrived plan is deleted elsewhere; the next fetch leaves it out: it leaves the open menu.
+    // The open-time refetch (still with it) answers first, so the next answer is the one without it.
+    await reopenFetch;
+    arrivedGone = true;
+    const withoutArrived = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plans");
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await withoutArrived;
+    await expect(arrived).toHaveCount(0);
+    await expect(menu).toBeVisible();
     await allSaved.click();
     await expect(page).toHaveURL(/\/plans$/);
   });

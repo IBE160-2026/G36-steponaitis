@@ -6,7 +6,10 @@
 // "New Plan from this import" (FR-2, FR-8); `Esc` closes it and returns focus to the plate. The
 // toolbar passes the saved plans in (once the list has answered); the plate only shows them. The
 // open menu keeps the items it opened with: a list refetched while it is open would move "All saved
-// plans" under the pointer, so a click aimed at it opened another plan. Changes show the next time it opens.
+// plans" under the pointer, so a click aimed at it opened another plan. Changes show the next time it opens,
+// with one exception (epic-6 retro item 51): a recent plan that is gone from a fresh list leaves the
+// open menu, since opening it would only end on "This plan was deleted."; nothing is added or
+// reordered. Opening the menu asks the toolbar to refetch the list (`onMenuOpen`).
 
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
@@ -54,7 +57,22 @@ export type PlanPlateProps = {
   round: number;
   /** After a confirmed change the tooltip also says "Saved automatically" (autosave, no Save button). */
   saved?: boolean;
+  /** Called each time the menu opens (the toolbar refetches the saved plans). */
+  onMenuOpen?: () => void;
+  /** The latest saved-plans list, whole (not cut to five): a shown plan missing from it is gone. */
+  plans?: readonly { id: string }[];
 };
+
+/**
+ * The open menu's items: `shown` (the menu as it opened) less every recent plan missing from
+ * `plans`, the latest saved-plans list (whole, not cut to five, so a new plan at the front never
+ * pushes a shown plan out). Without a list nothing is dropped. Nothing is added or reordered.
+ */
+export function openMenuItems(shown: readonly PlanMenuItem[], plans?: readonly { id: string }[]): PlanMenuItem[] {
+  if (plans === undefined) return [...shown];
+  const live = new Set(plans.map((plan) => planOpenHref(plan.id)));
+  return shown.filter((item) => item.kind !== "recent" || live.has(item.href));
+}
 
 /**
  * The plate's fixed slot (UX-DR5: at least 214px wide): 240px whether the plan has loaded or not, so
@@ -92,18 +110,21 @@ export function uploadedText(uploadedAt: string): string {
   return `Uploaded ${formatDate(uploadedAt)}`;
 }
 
-export function PlanPlate({ name, menu, dataAsOf, uploadedAt, round, saved = false }: PlanPlateProps) {
+export function PlanPlate({ name, menu, dataAsOf, uploadedAt, round, saved = false, onMenuOpen, plans }: PlanPlateProps) {
   const tooltipId = useId();
   // Escape hides the tooltip until the pointer leaves or focus moves away (WCAG 1.4.13).
   const [dismissed, setDismissed] = useState(false);
   // The items the open menu shows: `menu` as it was when the menu opened.
   const [shown, setShown] = useState(menu);
+  const items = openMenuItems(shown, plans);
   return (
     <span className={cn("group relative inline-flex", PLATE_SLOT_CLASS)} onMouseLeave={() => setDismissed(false)}>
       <DropdownMenu.Root
         modal={false}
         onOpenChange={(open) => {
-          if (open) setShown(menu);
+          if (!open) return;
+          setShown(menu);
+          onMenuOpen?.();
         }}
       >
         <DropdownMenu.Trigger asChild>
@@ -130,9 +151,9 @@ export function PlanPlate({ name, menu, dataAsOf, uploadedAt, round, saved = fal
             collisionPadding={16}
             className={MENU_CONTENT_CLASS}
           >
-            {shown.map((item, index) => (
+            {items.map((item, index) => (
               <Fragment key={item.href}>
-                {index > 0 && item.kind !== shown[index - 1].kind && (
+                {index > 0 && item.kind !== items[index - 1].kind && (
                   <DropdownMenu.Separator className="my-1 h-px bg-hairline" />
                 )}
                 <DropdownMenu.Item asChild>
