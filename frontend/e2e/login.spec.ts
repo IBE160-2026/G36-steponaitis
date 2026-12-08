@@ -1,4 +1,7 @@
-import { signUp, uniqueUsername } from "./support/auth";
+import { randomUUID } from "node:crypto";
+
+import { logIn, signUp, uniqueUsername } from "./support/auth";
+import { createSamplePlan } from "./support/sample-plan";
 import { expect, type Page, test } from "./support/test";
 
 // UJ-3 "continues a saved plan", entered through Log in (Story 9.2, FR-40, UX-DR53). The e2e
@@ -109,6 +112,57 @@ test.describe("fr40 uj3 log in and log out", () => {
 
     await page.goto("/plans");
     await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("uj3 fr40 retro80 a deep link opened while logged out opens after Log in", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const username = await signUp(request);
+    const plan = await createSamplePlan(request, `Deep link ${randomUUID().slice(0, 8)}`);
+    const deepLink = `/plans/${plan.id}/locations?aisle=B`;
+
+    // Logged out, the link opens Log in (the address bar shows Log in, not the link).
+    await page.goto(deepLink);
+    await expect(page).toHaveURL(/\/login$/);
+
+    // After Log in the link opens, query and all, not the saved-plans list.
+    await logIn(page, username);
+    await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/locations\\?aisle=B$`));
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Aisle B", level: 2 })).toBeVisible();
+  });
+
+  test("uj3 fr40 retro80 a failed session refetch after Log in still opens the next page", async ({
+    page,
+    request,
+  }) => {
+    const username = await signUp(request);
+    // The page-load GET /api/session goes through; every GET after the Log in POST answers 500.
+    let loggingIn = false;
+    let failed = 0;
+    await page.route("**/api/auth/login", async (route) => {
+      loggingIn = true;
+      await route.continue();
+    });
+    await page.route("**/api/session", async (route) => {
+      if (!loggingIn) return route.continue();
+      failed += 1;
+      await route.fulfill({
+        status: 500,
+        json: { error: { code: "internal_error", message: "Something went wrong.", details: [] } },
+      });
+    });
+    await page.goto("/login");
+
+    await logIn(page, username);
+
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(page.getByRole("heading", { name: "Saved plans", level: 1 })).toBeVisible();
+    expect(failed).toBeGreaterThan(0);
+    // The guard keeps the logged-in user: no bounce back to Log in.
+    await expect(page.getByRole("region", { name: "Log in" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/plans$/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("fr40 uj3 five wrong logins lock the username for a minute", async ({ page }) => {

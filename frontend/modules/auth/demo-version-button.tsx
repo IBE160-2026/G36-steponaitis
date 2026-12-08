@@ -13,7 +13,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/common/button";
 import { Icon } from "@/components/common/icons";
 import { showToast } from "@/components/common/toast";
-import { SESSION_KEY } from "@/lib/api/session";
+import { refreshSessionAs } from "@/lib/api/session";
 
 import { afterLoginHref, DEMO_VERSION_LABEL, type DemoEffects, type LoginOutcome, runDemo } from "./api";
 
@@ -73,7 +73,7 @@ export function DemoVersionButton({ className }: { className?: string }) {
     if (inFlight.current) return;
     inFlight.current = true;
     const outcome = await pressDemoVersion({
-      invalidateSession: () => queryClient.invalidateQueries({ queryKey: SESSION_KEY }),
+      invalidateSession: (user: string) => refreshSessionAs(queryClient, user),
       // Replace: `/` also replaces itself with the saved-plans list once the session has a user.
       navigate: (user) => router.replace(afterLoginHref(user)),
       setBusy,

@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { createRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Toolbar } from "@/components/common/app-shell/toolbar";
 import { ApiError } from "@/lib/api/errors";
-import { type Session, SESSION_KEY } from "@/lib/api/session";
+import { refreshSessionAs, type Session, SESSION_KEY } from "@/lib/api/session";
 import { FRONT_PAGE_HREF, isAuthPath, LOGIN_HREF, SAVED_PLANS_HREF, SIGNUP_HREF } from "@/lib/view-state/urls";
 import {
   afterLoginHref,
@@ -786,5 +786,157 @@ describe("fr40 return after Log in", () => {
       { post: async () => ({ user: "Ola" }), invalidateSession: async () => {}, navigate: (u) => users.push(u) },
     );
     expect(users).toEqual(["Kari7", "demo", "Ola"]);
+  });
+});
+
+// Epic-9 retro item 80 (R8): a deep link opened while logged out opens again after Log in.
+describe("fr40 retro80 deep link after Log in", () => {
+  const DEEP = "/plans/A/locations?aisle=B";
+
+  it("fr40_retro80_a_deep_link_opened_logged_out_opens_after_log_in", () => {
+    const expiry = new SessionExpiry();
+    const router = { replace: vi.fn() };
+    const pathname = "/plans/A/locations";
+    expect(guardDecision(pathname, { isPending: false, data: AUTH_ON })).toBe("redirect");
+    followGuardAfterLogout("redirect", pathname, router, Date.now(), "?aisle=B", expiry);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(LOGIN_HREF);
+    expect(afterLoginHref("Kari7", expiry)).toBe(DEEP);
+  });
+
+  it("fr40_retro80_a_plain_visit_still_opens_saved_plans", () => {
+    const expiry = new SessionExpiry();
+    followGuard("redirect", { replace: vi.fn() }, SAVED_PLANS_HREF, expiry);
+    expect(afterLoginHref("Kari7", expiry)).toBe(SAVED_PLANS_HREF);
+    // The front page `/` is not recorded: after Log in it is the saved-plans list anyway.
+    followGuard("redirect", { replace: vi.fn() }, FRONT_PAGE_HREF, expiry);
+    expect(afterLoginHref("Kari7", expiry)).toBe(SAVED_PLANS_HREF);
+  });
+
+  it("fr40_retro80_expiry_then_guard_restores_the_expired_page_with_its_verdict", async () => {
+    const expiry = new SessionExpiry();
+    const held = expiry.expire("/plans/p1/parts", "Kari7");
+    followGuard("redirect", { replace: vi.fn() }, DEEP, expiry);
+    expect(afterLoginHref("Kari7", expiry)).toBe("/plans/p1/parts");
+    expect(await held).toBe("same-user");
+  });
+
+  it("fr40_retro80_a_guard_redirect_alone_holds_nothing", () => {
+    const expiry = new SessionExpiry();
+    followGuard("redirect", { replace: vi.fn() }, DEEP, expiry);
+    expect(expiry.isWaiting()).toBe(false);
+  });
+
+  it("fr40_retro80_the_guard_records_nothing_on_auth_pages_or_without_a_redirect", () => {
+    const expiry = new SessionExpiry();
+    const router = { replace: vi.fn() };
+    for (const path of [LOGIN_HREF, SIGNUP_HREF]) {
+      const decision = guardDecision(path, { isPending: false, data: AUTH_ON });
+      expect(decision).toBe("render");
+      followGuardAfterLogout(decision, path, router, Date.now(), "", expiry);
+      followGuard("redirect", router, `${path}?next=1`, expiry); // auth pages are never recorded
+    }
+    followGuard("render", router, DEEP, expiry);
+    followGuard("wait", router, DEEP, expiry);
+    expect(afterLoginHref("Kari7", expiry)).toBe(SAVED_PLANS_HREF);
+  });
+
+  it("fr40_retro80_log_out_hold_records_nothing", () => {
+    const expiry = new SessionExpiry();
+    leaveTo(LOGIN_HREF, 1_000);
+    const router = { replace: vi.fn() };
+    expect(followGuardAfterLogout("redirect", "/plans/p1/overview", router, 1_000, "?x=1", expiry)).toBeGreaterThan(0);
+    expect(router.replace).not.toHaveBeenCalled();
+    followGuardAfterLogout("render", LOGIN_HREF, router, 1_001, "", expiry); // arrive; ends the hold
+    expect(afterLoginHref("Kari7", expiry)).toBe(SAVED_PLANS_HREF);
+  });
+
+  it("fr40_retro80_a_redirect_after_an_aborted_log_out_records_nothing", () => {
+    const recorder = { remember: vi.fn() };
+    const router = { replace: vi.fn() };
+    leaveTo(LOGIN_HREF, 1_000);
+    // Log out's navigation never arrived: the hold runs out and the guard redirects the page left.
+    const lapsed = 1_000 + LEAVE_HOLD_MS;
+    expect(followGuardAfterLogout("redirect", "/plans/p1/overview", router, lapsed, "?x=1", recorder)).toBe(0);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(LOGIN_HREF);
+    expect(recorder.remember).not.toHaveBeenCalled();
+    // The hold is gone: a later ordinary redirect records its page again.
+    followGuardAfterLogout("redirect", "/plans/p2/parts", router, lapsed + 1, "?aisle=B", recorder);
+    expect(recorder.remember).toHaveBeenCalledExactlyOnceWith("/plans/p2/parts?aisle=B");
+  });
+});
+
+// Epic-9 retro item 80 (R12): after Log in, Create account or Demo version the cached session has
+// the user at once, so a failed GET /api/session refetch does not send the planner back to Log in.
+describe("fr40 retro80 session after Log in", () => {
+  /** A QueryClient whose session query is cached as `cached` and watched (so it refetches). */
+  function sessionClient(cached: Session | undefined, serve: () => Promise<Session>) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (cached) client.setQueryData(SESSION_KEY, cached);
+    const observer = new QueryObserver(client, { queryKey: SESSION_KEY, queryFn: serve, staleTime: Infinity });
+    cleanups.push(observer.subscribe(() => {}));
+    return client;
+  }
+
+  const cleanups: (() => void)[] = [];
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()?.();
+  });
+
+  const failing = async (): Promise<Session> => {
+    throw new ApiError(500, "internal_error", "Something went wrong.", []);
+  };
+
+  it("fr40_retro80_a_failed_session_refetch_keeps_the_logged_in_user", async () => {
+    for (const run of [
+      (client: QueryClient) =>
+        runLogin(
+          { username: "kari7", password: "secret" },
+          {
+            post: async () => ({ user: "Kari7" }),
+            invalidateSession: (u) => refreshSessionAs(client, u),
+            navigate: () => {},
+          },
+        ),
+      (client: QueryClient) =>
+        runSignup(FORM, {
+          post: async () => ({ user: "Kari7" }),
+          invalidateSession: (u) => refreshSessionAs(client, u),
+          navigate: () => {},
+        }),
+      (client: QueryClient) =>
+        runDemo({
+          post: async () => ({ user: "Kari7" }),
+          invalidateSession: (u) => refreshSessionAs(client, u),
+          navigate: () => {},
+        }),
+    ]) {
+      const serve = vi.fn(failing);
+      const client = sessionClient(AUTH_ON, serve);
+      await run(client);
+      expect(serve).toHaveBeenCalledOnce();
+      const session = client.getQueryData<Session>(SESSION_KEY);
+      expect(session).toEqual({ ...AUTH_ON, user: "Kari7" });
+      expect(guardDecision(SAVED_PLANS_HREF, { isPending: false, data: session })).toBe("render");
+    }
+  });
+
+  it("fr40_retro80_a_successful_session_refetch_replaces_the_cache", async () => {
+    const server: Session = { ...AUTH_ON, user: "Kari7", feature_demo: true };
+    const client = sessionClient(AUTH_ON, async () => server);
+    await runLogin(
+      { username: "kari7", password: "secret" },
+      { post: async () => ({ user: "Kari7" }), invalidateSession: (u) => refreshSessionAs(client, u), navigate: () => {} },
+    );
+    expect(client.getQueryData<Session>(SESSION_KEY)).toEqual(server);
+  });
+
+  it("fr40_retro80_a_session_never_read_stays_unread", async () => {
+    // The first read failed: nothing is cached, and setting the user leaves it so.
+    const client = sessionClient(undefined, failing);
+    await vi.waitFor(() => expect(client.getQueryState(SESSION_KEY)?.status).toBe("error"));
+    await refreshSessionAs(client, "Kari7");
+    expect(client.getQueryData<Session>(SESSION_KEY)).toBeUndefined();
+    // As for a failed read today: the guard renders the app.
+    expect(guardDecision(SAVED_PLANS_HREF, { isPending: false, data: undefined })).toBe("render");
   });
 });

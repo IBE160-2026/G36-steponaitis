@@ -767,7 +767,7 @@ action_items:
       refetch after Log in, and replace the module-level Log out hold (R8, R10, R11,
       R12)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-9-retro-2026-11-23.md"
   - id: "epic-9-retro-item-81-clean-up-epic-9-duplication-shared-passw"
     epic: 9

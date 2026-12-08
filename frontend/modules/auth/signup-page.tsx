@@ -12,7 +12,7 @@ import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
 import { Input, InputErrorSlot } from "@/components/common/input";
-import { SESSION_KEY, useSession } from "@/lib/api/session";
+import { refreshSessionAs, useSession } from "@/lib/api/session";
 import { LOGIN_HREF } from "@/lib/view-state/urls";
 
 import {
@@ -175,7 +175,7 @@ export function SignupPage() {
     setBusy(true);
     setFormError(null);
     const outcome = await runSignup(values, {
-      invalidateSession: () => queryClient.invalidateQueries({ queryKey: SESSION_KEY }),
+      invalidateSession: (user: string) => refreshSessionAs(queryClient, user),
       // A new account is never the user whose change was held: that change is dropped (Story 16.0).
       navigate: () => router.push(afterLoginHref(null)),
     });

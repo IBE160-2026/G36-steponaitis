@@ -95,6 +95,50 @@ describe("fr40 session expiry coordinator", () => {
   });
 });
 
+// Epic-9 retro item 80: the page guard records a deep link opened while logged out (`remember`),
+// with no waiter and no user, so a 401's page and its Story 16.0 verdict are unchanged.
+describe("fr40 retro80 guard-recorded page", () => {
+  it("fr40_retro80_remember_records_the_page_without_a_waiter", () => {
+    const expiry = new SessionExpiry();
+    expiry.remember("/plans/A/locations?aisle=B");
+    expect(expiry.isWaiting()).toBe(false);
+    expect(expiry.restore("Kari7")).toBe("/plans/A/locations?aisle=B");
+    expect(expiry.restore("Kari7")).toBeNull();
+  });
+
+  it("fr40_retro80_remember_keeps_the_first_page_and_never_an_auth_page", () => {
+    const expiry = new SessionExpiry();
+    expiry.remember("/login");
+    expiry.remember("/signup?x=1");
+    expiry.remember("/plans/p1/parts");
+    expiry.remember("/plans/p2/parts");
+    expect(expiry.restore()).toBe("/plans/p1/parts");
+  });
+
+  it("fr40_retro80_expiry_then_guard_restores_the_expired_page_and_keeps_the_verdict", async () => {
+    const same = new SessionExpiry();
+    const held = same.expire("/plans/p1/parts", "Kari7");
+    same.remember("/plans/p2/overview");
+    expect(same.restore("Kari7")).toBe("/plans/p1/parts");
+    expect(await held).toBe("same-user");
+
+    const other = new SessionExpiry();
+    const dropped = other.expire("/plans/p1/parts", "Kari7");
+    other.remember("/plans/p2/overview");
+    expect(other.restore("Ola")).toBe("/plans/p1/parts");
+    expect(await dropped).toBe("other-user");
+  });
+
+  it("fr40_retro80_remember_marks_no_user", async () => {
+    // A guard redirect before the 401 keeps its page (first wins); the 401 still records the user.
+    const expiry = new SessionExpiry();
+    expiry.remember("/plans/p2/overview");
+    const held = expiry.expire("/plans/p1/parts", "Kari7");
+    expect(expiry.restore("Kari7")).toBe("/plans/p2/overview");
+    expect(await held).toBe("same-user");
+  });
+});
+
 describe("fr40 shared query error hook", () => {
   it("fr40_unauthenticated_get_opens_login_without_a_toast", () => {
     const effects = { notify: vi.fn(), navigate: vi.fn(), sessionExpired: vi.fn(async () => {}) };

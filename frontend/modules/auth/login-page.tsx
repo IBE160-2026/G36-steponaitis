@@ -14,7 +14,7 @@ import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 import { Button } from "@/components/common/button";
 import { Icon } from "@/components/common/icons";
 import { Input } from "@/components/common/input";
-import { SESSION_KEY, useSession } from "@/lib/api/session";
+import { refreshSessionAs, useSession } from "@/lib/api/session";
 import { SIGNUP_HREF } from "@/lib/view-state/urls";
 
 import {
@@ -187,7 +187,7 @@ export function LoginPage() {
   if (session.data && !session.data.feature_auth) notFound();
 
   const effects = {
-    invalidateSession: () => queryClient.invalidateQueries({ queryKey: SESSION_KEY }),
+    invalidateSession: (user: string) => refreshSessionAs(queryClient, user),
     navigate: (user: string) => router.push(afterLoginHref(user)),
   };
 

@@ -94,8 +94,11 @@ export type SignupOutcome =
 
 export type SignupEffects = {
   post?: (form: SignupForm) => Promise<SignupResponse>;
-  /** Refetch GET /api/session so the app knows the new user. */
-  invalidateSession: () => Promise<unknown>;
+  /**
+   * Set the cached session's user to `user`, then refetch GET /api/session so the app knows the
+   * new user (`refreshSessionAs`; a failed refetch keeps `user`).
+   */
+  invalidateSession: (user: string) => Promise<unknown>;
   /** Open the next page (`afterLoginHref`) as `user`, who just logged in or signed up. */
   navigate: (user: string) => void;
 };
@@ -117,7 +120,7 @@ export async function runSignup(form: SignupForm, effects: SignupEffects): Promi
     if (focus !== null) return { kind: "field-errors", errors, focus };
     return { kind: "failed", message: apiError.message };
   }
-  await effects.invalidateSession();
+  await effects.invalidateSession(created.user);
   effects.navigate(created.user);
   return { kind: "signed-up", user: created.user };
 }
@@ -130,8 +133,11 @@ export type LoginOutcome =
 
 export type LoginEffects = {
   post?: (form: LoginForm) => Promise<LoginResponse>;
-  /** Refetch GET /api/session (awaited) so the guard knows the user before the list opens. */
-  invalidateSession: () => Promise<unknown>;
+  /**
+   * Set the cached session's user to `user`, then refetch GET /api/session (awaited) so the guard
+   * knows the user before the next page opens (`refreshSessionAs`; a failed refetch keeps `user`).
+   */
+  invalidateSession: (user: string) => Promise<unknown>;
   /** Open the next page (`afterLoginHref`) as `user`, who just logged in or signed up. */
   navigate: (user: string) => void;
 };
@@ -147,7 +153,7 @@ export async function runLogin(form: LoginForm, effects: LoginEffects): Promise<
     if (apiError.code === "unauthenticated") return { kind: "wrong-login", message: apiError.message };
     return { kind: "failed", message: apiError.message };
   }
-  await effects.invalidateSession();
+  await effects.invalidateSession(loggedIn.user);
   effects.navigate(loggedIn.user);
   return { kind: "logged-in", user: loggedIn.user };
 }
@@ -166,7 +172,7 @@ export async function runDemo(effects: DemoEffects): Promise<LoginOutcome> {
   } catch (error) {
     return { kind: "failed", message: (error instanceof ApiError ? error : internalError()).message };
   }
-  await effects.invalidateSession();
+  await effects.invalidateSession(loggedIn.user);
   effects.navigate(loggedIn.user);
   return { kind: "logged-in", user: loggedIn.user };
 }
