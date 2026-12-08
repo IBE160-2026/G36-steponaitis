@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, type Locator, type Page, test, toasts } from "./support/test";
+import { expect, type Locator, type Page, pressTab, test, toasts } from "./support/test";
 
 import { getJson, markLabels, planVersion, postCommand } from "./support/plan-api";
 import { createSamplePlan } from "./support/sample-plan";
@@ -11,6 +11,9 @@ import { createSamplePlan } from "./support/sample-plan";
 // In Single location mode a drag across cells marks or unmarks them as one change. The Marks panel
 // does not list the marks (the saved marks are read from the API); its Reset resets the open aisle
 // or every aisle after a confirm. Runs in Chromium, Firefox, Edge and WebKit.
+// Epic-10 retro item 87: Level mode's buttons are one vertical toolbar with one tab stop, each
+// named with its run's sections; the level buttons and cells are reached by Tab and arrows, never
+// focused by script.
 
 type Wall = {
   version: number;
@@ -19,7 +22,8 @@ type Wall = {
   rail_levels: string[];
   warehouse: { best: number; empty_best: number };
 };
-type Layout = { aisles: { aisle: string; runs: { levels: string[] }[] }[] };
+type Run = { levels: string[]; sections: { section: string }[] };
+type Layout = { aisles: { aisle: string; runs: Run[] }[] };
 type Summary = { import_id: string; best_locations: number; empty_best_locations: number };
 
 const TOAST = "Best-location marks changed.";
@@ -29,11 +33,21 @@ async function wallOf(page: Page, planId: string, aisle: string): Promise<Wall> 
   return getJson<Wall>(page.request, `/api/plans/${planId}/wall?aisle=${aisle}`);
 }
 
-async function levelsOf(page: Page, planId: string, aisle: string): Promise<string[]> {
+async function runsOf(page: Page, planId: string, aisle: string): Promise<Run[]> {
   const summary = await getJson<Summary>(page.request, `/api/plans/${planId}`);
   const layout = await getJson<Layout>(page.request, `/api/imports/${summary.import_id}/layout`);
-  const entry = layout.aisles.find((candidate) => candidate.aisle === aisle)!;
-  return [...new Set(entry.runs.flatMap((run) => run.levels))].sort();
+  return layout.aisles.find((candidate) => candidate.aisle === aisle)!.runs;
+}
+
+function levelsIn(runs: Run[]): string[] {
+  return [...new Set(runs.flatMap((run) => run.levels))].sort();
+}
+
+/** A level button's name: its preview and its run's sections ("…, sections 01–10" or "…, section 07"). */
+function levelName(preview: string, run: Run): string {
+  const first = run.sections[0].section;
+  const last = run.sections.at(-1)!.section;
+  return first === last ? `${preview}, section ${first}` : `${preview}, sections ${first}–${last}`;
 }
 
 /** The counts line equals the server's wall view counts, which equal the plan summary's. */
@@ -54,6 +68,16 @@ async function expectSaved(page: Page) {
   await expect(toasts(page).getByText(TOAST, { exact: true }).last()).toBeVisible();
   await expect(page.getByTestId("save-status")).toContainText("Saved automatically");
   await expect(page.getByRole("main").getByText("Saving the last change…")).toHaveCount(0);
+}
+
+/**
+ * Firefox puts the wall's scroll region in the tab order, before the wall, when the wall overflows
+ * (Chromium, Edge and WebKit skip it). There, a Tab that lands on the region takes one more Tab.
+ */
+async function tabPastWallRegion(page: Page, browserName: string) {
+  if (browserName !== "firefox") return;
+  const onRegion = await page.evaluate(() => document.activeElement?.hasAttribute("data-wall-scroll") ?? false);
+  if (onRegion) await pressTab(page);
 }
 
 async function railLevels(picture: Locator): Promise<string[]> {
@@ -92,76 +116,157 @@ test("uj1 edit best-location marks opens the marking wall on the same aisle", as
   await expect(main.getByRole("grid", { name: "Aisle A bin wall" })).toBeVisible();
 });
 
-test("uj1 step 4 marks aisle A and level 1 in all aisles on the wall, then a single location", async ({
+test("uj1 step 4 retro87 marks aisle A and level 1 in all aisles on the wall by keyboard, then a single location", async ({
   page,
   request,
+  browserName,
 }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const planId = (await createSamplePlan(request, `Wall UJ-1 ${randomUUID().slice(0, 8)}`)).id;
-  const levelsA = await levelsOf(page, planId, "A");
+  const runsA = await runsOf(page, planId, "A");
+  // The sample's aisle A has two runs, so its level buttons repeat each level once per run.
+  expect(runsA.length).toBeGreaterThan(1);
 
   await page.goto(`/plans/${planId}/best-locations?aisle=A`);
   const main = page.getByRole("main");
   const grid = main.getByRole("grid", { name: "Aisle A bin wall" });
   const picture = main.locator('[data-wall-panel="A"]');
   const preview = main.locator("[data-mark-preview]");
+  const tipPreview = page.locator("[data-tip-mark-preview]");
+  const reset = main.getByRole("button", { name: "Reset", exact: true });
   await expect(grid).toBeVisible();
   await expect(preview).toHaveText("");
 
-  // Whole aisle: hover previews, a click marks. No pinned dialog on the marking wall.
+  // Whole aisle: hover previews, a click marks. No pinned dialog on the marking wall. The visible
+  // preview, the tooltip's first line and the cell's description go from "Mark" to "Unmark".
   const cell = grid.locator("[data-grid-cell]").first();
+  const code = (await cell.getAttribute("data-grid-cell"))!;
   await cell.hover();
   await expect(preview).toHaveText("Mark aisle A");
-  await expect(page.locator("[data-tip-mark-preview]")).toHaveText("Mark aisle A");
+  await expect(tipPreview).toHaveText("Mark aisle A");
+  await expect(cell).toHaveAccessibleDescription(/^Mark aisle A\./);
   await cell.click();
   await expectSaved(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(preview).toHaveText("Unmark aisle A");
-  await expect.poll(() => railLevels(picture)).toEqual(levelsA);
+  await expect(tipPreview).toHaveText("Unmark aisle A");
+  await expect(cell).toHaveAccessibleDescription(/^Unmark aisle A\./);
+  await expect.poll(() => railLevels(picture)).toEqual(levelsIn(runsA));
   await expect(main.getByRole("tab", { name: /^A/ }).locator("[data-best-tag]")).toHaveText("BEST");
 
-  // Level, in all aisles: the level 1 button, by keyboard. The pointer leaves the wall and `Esc`
-  // dismisses the focused cell's tooltip (WCAG 1.4.13), which sits above the run.
+  // The focused cell's tooltip may sit over the mode controls (accepted in Story 10.7). With the
+  // pointer off the wall it stays inside the viewport; `Esc` hides it (WCAG 1.4.13) and the cell
+  // keeps the focus; then a click on "Level" selects Level mode.
   await page.mouse.move(0, 0);
+  const cellTip = page.locator(`[data-wall-tooltip="${code}"]`);
+  await expect(cell).toBeFocused();
+  await expect(cellTip).toBeVisible();
+  await expect(cellTip).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-wall-tooltip]")).toHaveCount(0);
+  await expect(cell).toBeFocused();
   const modes = main.getByRole("radiogroup", { name: "Marking mode" });
-  await modes.getByRole("radio", { name: "Level", exact: true }).click();
-  await main.getByRole("radiogroup", { name: "Level scope" }).getByRole("radio", { name: "in all aisles" }).click();
-  const level1 = main.locator('[data-level-mark="1"]').first();
-  await expect(level1).toHaveAccessibleName("Mark level 1 in all aisles");
+  const levelMode = modes.getByRole("radio", { name: "Level", exact: true });
+  await levelMode.click();
+  await expect(levelMode).toHaveAttribute("aria-checked", "true");
+
+  // Level, in all aisles: one vertical toolbar of level buttons, each named with its run's sections.
+  const allAisles = main.getByRole("radiogroup", { name: "Level scope" }).getByRole("radio", { name: "in all aisles" });
+  await allAisles.click();
+  await expect(allAisles).toHaveAttribute("aria-checked", "true");
+  const toolbar = main.getByRole("toolbar", { name: "Level marks in aisle A" });
+  await expect(toolbar).toHaveAttribute("aria-orientation", "vertical");
+  const levelButtons = toolbar.getByRole("button");
+  const names = runsA.flatMap((run) => run.levels.map((level) => levelName(`Mark level ${level} in all aisles`, run)));
+  expect(new Set(names).size).toBe(names.length);
+  await expect(levelButtons).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) await expect(levelButtons.nth(index)).toHaveAccessibleName(name);
+
+  // Tab order: from the Level scope control to Reset, then exactly one level button, then one cell
+  // (in Firefox the wall's scroll region comes between Reset and the button, and nothing else).
+  const cellStop = grid.locator('[data-grid-cell][tabindex="0"]');
+  await allAisles.focus();
+  await pressTab(page);
+  await expect(reset).toBeFocused();
+  await pressTab(page);
+  await tabPastWallRegion(page, browserName);
+  await expect(levelButtons.first()).toBeFocused();
+  await expect(toolbar.locator('[tabindex="0"]')).toHaveCount(1);
+  await pressTab(page);
+  await expect(cellStop).toHaveCount(1);
+  await expect(cellStop).toBeFocused();
+
+  // ↓/↑ move across runs and stop at the ends; Home and End go to the first and last button.
+  const topRun = runsA[0].levels.length;
+  await pressTab(page, { shift: true });
+  await expect(levelButtons.first()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(levelButtons.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(levelButtons.last()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(levelButtons.last()).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(levelButtons.first()).toBeFocused();
+  for (let step = 1; step < topRun; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(levelButtons.nth(topRun - 1)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(levelButtons.nth(topRun)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(levelButtons.nth(topRun - 1)).toBeFocused();
+
+  // The tab stop is the button focused last: the 3rd button, Tab away, Shift+Tab back.
+  expect(names.length).toBeGreaterThanOrEqual(3);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(levelButtons.nth(2)).toBeFocused();
+  await pressTab(page);
+  await expect(cellStop).toBeFocused();
+  await pressTab(page, { shift: true });
+  await expect(levelButtons.nth(2)).toBeFocused();
+  await expect(toolbar.locator('[tabindex="0"]')).toHaveCount(1);
+
+  // `Enter` on the top run's level 1 button marks level 1 in all aisles.
+  const level1Index = runsA[0].levels.indexOf("1");
+  expect(level1Index).toBeGreaterThanOrEqual(0);
+  const level1 = levelButtons.nth(level1Index);
+  await page.keyboard.press("Home");
+  for (let step = 0; step < level1Index; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(level1).toBeFocused();
+  await expect(level1).toHaveAccessibleName(levelName("Mark level 1 in all aisles", runsA[0]));
   const box = await level1.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(38);
-  await level1.focus();
   await expect(preview).toHaveText("Mark level 1 in all aisles");
   await page.keyboard.press("Enter");
   await expectSaved(page);
-  await expect(level1).toHaveAccessibleName("Unmark level 1 in all aisles");
+  await expect(level1).toHaveAccessibleName(levelName("Unmark level 1 in all aisles", runsA[0]));
+  await expect(level1).toBeFocused();
 
   // The marking mode is remembered: a reload opens in Level mode (the scope starts at "in this aisle").
   await page.reload();
   await expect(grid).toBeVisible();
-  await expect(modes.getByRole("radio", { name: "Level", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(levelMode).toHaveAttribute("aria-checked", "true");
 
   // A pointer click on a level row's label (no cell there) marks that level in aisle A; a second
   // click removes it.
-  const level2 = main.locator('[data-level-mark="2"]').first();
-  await expect(level2).toHaveAccessibleName("Mark level 2 in aisle A");
+  const level2 = toolbar.locator('[data-level-mark="2"]').first();
+  await expect(level2).toHaveAccessibleName(levelName("Mark level 2 in aisle A", runsA[0]));
   const level2Box = await level2.boundingBox();
   await level2.click({ position: { x: 10, y: level2Box!.height / 2 } });
   await expectSaved(page);
-  await expect(level2).toHaveAccessibleName("Unmark level 2 in aisle A");
+  await expect(level2).toHaveAccessibleName(levelName("Unmark level 2 in aisle A", runsA[0]));
   expect(await markLabels(request, planId)).toContain("Level 2 in aisle A");
   await level2.click({ position: { x: 10, y: level2Box!.height / 2 } });
   await expectSaved(page);
-  await expect(level2).toHaveAccessibleName("Mark level 2 in aisle A");
+  await expect(level2).toHaveAccessibleName(levelName("Mark level 2 in aisle A", runsA[0]));
 
   // The Marks panel has the counts and Reset, and no list of the marks.
   expect(await markLabels(request, planId)).toEqual(["Aisle A", "Level 1 in all aisles"]);
   await expect(main.getByRole("list", { name: "Best-location marks" })).toHaveCount(0);
   await expect(main.getByText("Level 1 in all aisles", { exact: true })).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
+  await expect(reset).toBeVisible();
   await expectCounts(main, page, planId);
 
   // Tab B: a rail on L1 with its BEST tag, nothing else railed.
@@ -171,13 +276,25 @@ test("uj1 step 4 marks aisle A and level 1 in all aisles on the wall, then a sin
   await expect.poll(() => railLevels(pictureB)).toEqual(["1"]);
   await expect(pictureB.locator('[data-level="1"] [data-best-tag="BEST"]').first()).toBeAttached();
 
-  // Single location: Enter twice on one level-2 cell of B frames it ("BEST 1"), then clears it.
-  await modes.getByRole("radio", { name: "Single location" }).click();
-  const wallB = await wallOf(page, planId, "B");
-  const target = wallB.locations.find((row) => row.location.level !== "1" && !row.location.is_best)!.location;
+  // Single location: Tab from the Marking mode control passes Reset and lands on the wall's one
+  // stop, an unmarked cell above level 1; Enter twice frames it ("BEST 1"), then clears it.
+  const single = modes.getByRole("radio", { name: "Single location" });
+  await single.click();
+  await expect(single).toHaveAttribute("aria-checked", "true");
   const gridB = main.getByRole("grid", { name: "Aisle B bin wall" });
-  const targetCell = gridB.locator(`[data-grid-cell="${target.code}"]`);
-  await targetCell.focus();
+  const targetCell = gridB.locator('[data-grid-cell][tabindex="0"]');
+  await expect(targetCell).toHaveCount(1);
+  const targetCode = (await targetCell.getAttribute("data-grid-cell"))!;
+  const wallB = await wallOf(page, planId, "B");
+  const target = wallB.locations.find((row) => row.location.code === targetCode)!.location;
+  expect(target.level).not.toBe("1");
+  expect(target.is_best).toBe(false);
+  await single.focus();
+  await pressTab(page);
+  await expect(reset).toBeFocused();
+  await pressTab(page);
+  await tabPastWallRegion(page, browserName);
+  await expect(targetCell).toBeFocused();
   await expect(preview).toHaveText(`Mark ${target.code}`);
   await page.keyboard.press("Enter");
   await expectSaved(page);

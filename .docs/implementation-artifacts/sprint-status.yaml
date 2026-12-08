@@ -827,7 +827,7 @@ action_items:
       names per run, disable Remove mark while the next aisle loads, tests for tab
       order and the Mark to Unmark preview (R6, V1, V2, V4, V5)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-10-retro-2026-11-23.md"
   - id: "epic-10-retro-item-88-close-the-low-wall-findings-r7-r13-and-a"
     epic: 10

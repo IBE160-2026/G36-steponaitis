@@ -752,6 +752,21 @@ export function markPreviewText(mark: BestMark, remove: boolean): string {
   return `${remove ? "Unmark" : "Mark"} ${markTarget(mark)}`;
 }
 
+/** The name of Level mode's toolbar of level buttons (epic-10 retro item 87): "Level marks in aisle A". */
+export function levelMarksLabel(aisle: string): string {
+  return `Level marks in aisle ${aisle}`;
+}
+
+/**
+ * A level button's name: its preview and its run's sections, so two runs' buttons differ.
+ * "Mark level 1 in aisle A, sections 01–10", or "…, section 07" for a run of one section.
+ */
+export function levelMarkName(preview: string, firstSection: string, lastSection: string): string {
+  return firstSection === lastSection
+    ? `${preview}, section ${firstSection}`
+    : `${preview}, sections ${firstSection}–${lastSection}`;
+}
+
 /** A drag over several locations in Single location mode: "Mark 12 locations", "Unmark 1 location". */
 export function markRangePreviewText(count: number, remove: boolean): string {
   return `${remove ? "Unmark" : "Mark"} ${plural(count, "location", "locations")}`;

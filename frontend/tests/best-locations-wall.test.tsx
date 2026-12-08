@@ -21,10 +21,19 @@ import { aisleCategoryNames } from "@/lib/api/aisle-categories";
 import type { AisleLayout, LayoutCell, LayoutView } from "@/lib/api/imports";
 import type { AisleCounts, BestMark, LocationsView, PlanSummary, WallLocation, WallView } from "@/lib/api/plans";
 import { SAVING_REASON } from "@/lib/commands";
-import { MARK_RANGE_HINT, markPreviewText, OPENING_AISLE_REASON } from "@/lib/copy";
+import { levelMarkName, levelMarksLabel, MARK_RANGE_HINT, markPreviewText, OPENING_AISLE_REASON } from "@/lib/copy";
 import { bestLocationsModeKey } from "@/lib/view-state/storage";
 import { BestLocationsView } from "@/modules/best-locations/best-locations-page";
-import { cellPreview, levelRowBoxes, markingAisle, MarkingWall, wallMarking } from "@/modules/best-locations/marking-wall";
+import {
+  cellPreview,
+  levelButtonName,
+  levelMarkStop,
+  levelRowBoxes,
+  markingAisle,
+  MarkingWall,
+  nextLevelMark,
+  wallMarking,
+} from "@/modules/best-locations/marking-wall";
 import {
   markCommand,
   markFor,
@@ -69,6 +78,39 @@ function aisleLayout(aisle: string): AisleLayout {
 }
 
 const LAYOUT: LayoutView = { aisles: [aisleLayout("A"), aisleLayout("B")] } as LayoutView;
+
+/** Aisle A in two runs: sections 01–02 on top, section 03 below, both with levels 2 and 1. */
+function twoRunLayout(): AisleLayout {
+  const runCell = (run: number, row: number, column: number, code: string, level: string): LayoutCell => ({
+    ...cell(row, column, code, "A", level),
+    run,
+  });
+  return {
+    aisle: "A",
+    source: "code",
+    walk_path_first: "0",
+    walk_path_last: "100",
+    runs: [
+      {
+        levels: ["2", "1"],
+        columns: 2,
+        sections: [
+          { section: "01", first_column: 0, columns: 1 },
+          { section: "02", first_column: 1, columns: 1 },
+        ],
+      },
+      { levels: ["2", "1"], columns: 1, sections: [{ section: "03", first_column: 0, columns: 1 }] },
+    ],
+    cells: [
+      runCell(0, 0, 0, "A-01-02-01", "2"),
+      runCell(0, 0, 1, "A-02-02-01", "2"),
+      runCell(0, 1, 0, "A-01-01-01", "1"),
+      runCell(0, 1, 1, "A-02-01-01", "1"),
+      runCell(1, 0, 0, "A-03-02-01", "2"),
+      runCell(1, 1, 0, "A-03-01-01", "1"),
+    ],
+  };
+}
 
 function located(code: string, aisle: string, level: string, marks: BestMark[] = []): WallLocation {
   return {
@@ -143,13 +185,15 @@ const CATEGORY_NAMES = aisleCategoryNames({
   rule_categories: ["Filters", "Fluids"],
 });
 
-function renderWall(props: { marks?: BestMark[]; mode?: string; disabledReason?: string } = {}) {
+function renderWall(
+  props: { marks?: BestMark[]; mode?: string; disabledReason?: string; layout?: LayoutView } = {},
+) {
   vi.stubGlobal("localStorage", storage(props.mode ? { [bestLocationsModeKey(PLAN)]: props.mode } : {}));
   return renderToStaticMarkup(
     <MarkingWall
       planId={PLAN}
       view={wall(props.marks)}
-      layout={LAYOUT}
+      layout={props.layout ?? LAYOUT}
       selected="A"
       onSelect={() => {}}
       onOpenList={() => {}}
@@ -434,13 +478,91 @@ describe("fr21 marking wall step", () => {
   it("uxdr47_level_buttons_only_in_level_mode_with_their_names", () => {
     const markup = renderWall({ mode: "level" });
     expect(markup).toContain('aria-label="Level scope"');
-    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 2 in aisle A"[^>]*data-level-mark="2"/);
-    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 1 in aisle A"[^>]*data-level-mark="1"/);
+    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 2 in aisle A, section 01"[^>]*data-level-mark="2"/);
+    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 1 in aisle A, section 01"[^>]*data-level-mark="1"/);
     expect(markup).toContain('data-surface="graphite" data-level-marks=""');
     // The buttons are drawn before (under) the grid.
     expect(markup.indexOf("data-level-mark=")).toBeLessThan(markup.indexOf('role="grid"'));
-    expect(renderWall({ mode: "level", marks: [LEVEL_1_A] })).toContain('aria-label="Unmark level 1 in aisle A"');
+    expect(renderWall({ mode: "level", marks: [LEVEL_1_A] })).toContain(
+      'aria-label="Unmark level 1 in aisle A, section 01"',
+    );
     expect(renderWall({ mode: "single" })).not.toContain("data-level-mark");
+  });
+
+  it("uxdr47_retro87_level_buttons_are_one_vertical_toolbar_with_one_tab_stop", () => {
+    const markup = renderWall({ mode: "level", layout: { aisles: [twoRunLayout()] } as LayoutView });
+    expect(markup).toMatch(
+      /<div role="toolbar" aria-orientation="vertical" aria-label="Level marks in aisle A"[^>]*data-level-marks="">/,
+    );
+    const buttons = [...markup.matchAll(/<button[^>]*data-level-mark="[^"]*"[^>]*>/g)].map((match) => match[0]);
+    expect(buttons).toHaveLength(4);
+    // One tab stop, on the first button, until a button has been focused.
+    expect(buttons.map((button) => /tabindex="0"/.test(button))).toEqual([true, false, false, false]);
+    expect(buttons.slice(1).every((button) => button.includes('tabindex="-1"'))).toBe(true);
+    expect(levelMarksLabel("B")).toBe("Level marks in aisle B");
+  });
+
+  it("uxdr47_retro87_two_runs_give_every_level_button_a_distinct_name_with_its_sections", () => {
+    const markup = renderWall({ mode: "level", layout: { aisles: [twoRunLayout()] } as LayoutView });
+    const names = [...markup.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*data-level-mark=/g)].map((match) => match[1]);
+    expect(names).toEqual([
+      "Mark level 2 in aisle A, sections 01–02",
+      "Mark level 1 in aisle A, sections 01–02",
+      "Mark level 2 in aisle A, section 03",
+      "Mark level 1 in aisle A, section 03",
+    ]);
+    expect(new Set(names).size).toBe(names.length);
+    expect(levelMarkName("Unmark level 1 in all aisles", "11", "19")).toBe(
+      "Unmark level 1 in all aisles, sections 11–19",
+    );
+    expect(levelMarkName("Mark level 4 in aisle A", "07", "07")).toBe("Mark level 4 in aisle A, section 07");
+    // A walk-path wall's one run has no sections: the name is the preview alone.
+    expect(levelButtonName("Mark level 1 in aisle A", {})).toBe("Mark level 1 in aisle A");
+    expect(levelRowBoxes(twoRunLayout(), 1).map((box) => [box.firstSection, box.lastSection])).toEqual([
+      ["01", "02"],
+      ["01", "02"],
+      ["03", "03"],
+      ["03", "03"],
+    ]);
+  });
+
+  it("uxdr47_retro87_walk_path_level_buttons_keep_the_plain_preview", () => {
+    const walkPath: AisleLayout = {
+      ...aisleLayout("A"),
+      source: "walk_path",
+      runs: [{ levels: ["2", "1"], columns: 2, sections: [] }],
+    };
+    const markup = renderWall({ mode: "level", layout: { aisles: [walkPath] } as LayoutView });
+    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 1 in aisle A"[^>]*data-level-mark="1"/);
+    expect(markup).toMatch(/<button[^>]*aria-label="Mark level 2 in aisle A"[^>]*data-level-mark="2"/);
+    expect(markup).not.toContain("in aisle A, section");
+  });
+
+  it("nfr10_retro87_arrows_move_across_runs_in_drawing_order_and_stop_at_the_ends", () => {
+    // Four buttons: run 1's levels 2 and 1, then run 2's levels 2 and 1.
+    expect(nextLevelMark("ArrowDown", 1, 4)).toBe(2);
+    expect(nextLevelMark("ArrowUp", 2, 4)).toBe(1);
+    expect(nextLevelMark("ArrowDown", 3, 4)).toBe(3);
+    expect(nextLevelMark("ArrowUp", 0, 4)).toBe(0);
+    // Left/Right, Tab and the activation keys are not the toolbar's.
+    for (const key of ["ArrowLeft", "ArrowRight", "Tab", "Enter", " "]) expect(nextLevelMark(key, 1, 4)).toBeNull();
+    expect(nextLevelMark("ArrowDown", 0, 0)).toBeNull();
+  });
+
+  it("nfr10_retro87_home_and_end_go_to_the_first_and_last_button", () => {
+    for (const index of [0, 1, 2, 3]) {
+      expect(nextLevelMark("Home", index, 4)).toBe(0);
+      expect(nextLevelMark("End", index, 4)).toBe(3);
+    }
+  });
+
+  it("nfr10_retro87_the_tab_stop_is_the_button_focused_last_while_it_is_drawn", () => {
+    const keys = levelRowBoxes(twoRunLayout(), 1).map((box) => box.key);
+    expect(levelMarkStop(keys, null)).toBe(0);
+    // Arrowed to the 3rd button, Tab away and Shift+Tab back: the 3rd button is the stop.
+    expect(levelMarkStop(keys, keys[2])).toBe(2);
+    // A button that is no longer drawn (another layout) gives the stop back to the first.
+    expect(levelMarkStop(keys, "9-9")).toBe(0);
   });
 
   it("uxdr47_level_row_hit_area_covers_label_and_row", () => {
@@ -457,6 +579,21 @@ describe("fr21 marking wall step", () => {
     const markup = renderWall({ mode: "level", marks: [AISLE_A], disabledReason: SAVING_REASON });
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Reset<\/button>/);
     expect(markup).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-level-mark="1"/);
+  });
+
+  it("uxdr47_retro87_saving_keeps_the_level_buttons_in_the_toolbar_with_their_tab_stop", () => {
+    const markup = renderWall({
+      mode: "level",
+      disabledReason: SAVING_REASON,
+      layout: { aisles: [twoRunLayout()] } as LayoutView,
+    });
+    const toolbar = markup.slice(markup.indexOf('role="toolbar"'), markup.indexOf('role="grid"'));
+    const buttons = [...toolbar.matchAll(/<button[^>]*>/g)].map((match) => match[0]);
+    expect(buttons).toHaveLength(4);
+    // Still reachable and roving (one stop); a press sends nothing (aria-disabled, not disabled).
+    expect(buttons.every((button) => button.includes('aria-disabled="true"'))).toBe(true);
+    expect(buttons.some((button) => / disabled=""/.test(button))).toBe(false);
+    expect(buttons.filter((button) => button.includes('tabindex="0"'))).toHaveLength(1);
   });
 
   it("fr21_no_marking_while_the_chosen_aisle_loads", () => {

@@ -15,7 +15,7 @@
 // status or counts; the rails, frames, tags, list and counts redraw only from the refetched view.
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 
 import { AisleName } from "@/components/common/aisle-name";
 import { Button } from "@/components/common/button";
@@ -41,6 +41,8 @@ import { type AisleLayout, type LayoutView, useImportLayout } from "@/lib/api/im
 import { type BestMark, usePlanWall, type WallLocation, type WallView } from "@/lib/api/plans";
 import { type CommandBody, type SendResult, usePlanCommands } from "@/lib/commands";
 import {
+  levelMarkName,
+  levelMarksLabel,
   MARK_RANGE_HINT,
   noBestInAisle,
   OPEN_AS_LIST,
@@ -125,16 +127,28 @@ export function wallMarking({
   };
 }
 
-/** A level row's hit area in drawn pixels: from the level label to the run's right edge. */
-export function levelRowBoxes(
-  layout: Pick<AisleLayout, "runs">,
-  scale: number,
-): { key: string; level: string; left: number; top: number; width: number; height: number }[] {
+/** A level row's button: its hit area in drawn pixels (from the level label to the run's right edge) and its run's sections. */
+export type LevelRowBox = {
+  key: string;
+  level: string;
+  /** The run's first and last section, in run order; undefined when the run has none (a walk-path wall). */
+  firstSection?: string;
+  lastSection?: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+/** The level rows' buttons in drawing order: run by run, each run's levels top to bottom. */
+export function levelRowBoxes(layout: Pick<AisleLayout, "runs">, scale: number): LevelRowBox[] {
   const tops = runTops(layout);
   return layout.runs.flatMap((run, runIndex) =>
     run.levels.map((level, row) => ({
       key: `${runIndex}-${level}`,
       level,
+      firstSection: run.sections[0]?.section,
+      lastSection: run.sections.at(-1)?.section,
       left: PAD * scale,
       top: ((tops[runIndex] ?? 0) + SECTION_HEADER + row * ROW_HEIGHT) * scale,
       width: (LABEL_WIDTH + runWidth(run)) * scale,
@@ -143,8 +157,43 @@ export function levelRowBoxes(
   );
 }
 
-/** Level mode: one button per run's level row, under the grid cells (a cell click marks the same level). */
+/** A level button's accessible name: its preview and its run's sections (the preview alone when the run has none). */
+export function levelButtonName(preview: string, box: Pick<LevelRowBox, "firstSection" | "lastSection">): string {
+  return box.firstSection === undefined || box.lastSection === undefined
+    ? preview
+    : levelMarkName(preview, box.firstSection, box.lastSection);
+}
+
+/** The toolbar's one tab stop: the button focused last while it is still drawn, else the first. */
+export function levelMarkStop(keys: readonly string[], remembered: string | null): number {
+  const index = remembered === null ? -1 : keys.indexOf(remembered);
+  return index >= 0 ? index : 0;
+}
+
+/** Where a key moves in the vertical toolbar of `count` buttons: ↓/↑ stop at the ends, Home/End go to them. */
+export function nextLevelMark(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null;
+  switch (key) {
+    case "ArrowDown":
+      return Math.min(index + 1, count - 1);
+    case "ArrowUp":
+      return Math.max(index - 1, 0);
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Level mode: one button per run's level row, under the grid cells (a cell click marks the same
+ * level). The buttons form one vertical toolbar with one tab stop (the button focused last); ↓/↑
+ * move across runs in drawing order and Home/End go to the first and last button.
+ */
 function LevelButtons({
+  aisle,
   layout,
   scale,
   preview,
@@ -153,6 +202,7 @@ function LevelButtons({
   onFocusLevel,
   disabledReason,
 }: {
+  aisle: string;
   layout: AisleLayout;
   scale: number;
   preview: (level: string) => string;
@@ -161,13 +211,38 @@ function LevelButtons({
   onFocusLevel: (level: string | null) => void;
   disabledReason?: string;
 }) {
+  const [stop, setStop] = useState<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const boxes = levelRowBoxes(layout, scale);
+  const stopIndex = levelMarkStop(boxes.map((box) => box.key), stop);
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const next = nextLevelMark(event.key, index, boxes.length);
+    if (next === null) return;
+    event.preventDefault();
+    buttons.current.get(boxes[next].key)?.focus();
+  }
+
   return (
-    <div className="pointer-events-none absolute inset-0" data-surface="graphite" data-level-marks="">
-      {levelRowBoxes(layout, scale).map((box) => (
+    <div
+      role="toolbar"
+      aria-orientation="vertical"
+      aria-label={levelMarksLabel(aisle)}
+      className="pointer-events-none absolute inset-0"
+      data-surface="graphite"
+      data-level-marks=""
+    >
+      {boxes.map((box, index) => (
         <button
           key={box.key}
+          ref={(element) => {
+            if (element) buttons.current.set(box.key, element);
+            else buttons.current.delete(box.key);
+          }}
           type="button"
-          aria-label={preview(box.level)}
+          tabIndex={index === stopIndex ? 0 : -1}
+          aria-label={levelButtonName(preview(box.level), box)}
           aria-disabled={disabledReason !== undefined ? true : undefined}
           data-level-mark={box.level}
           className="pointer-events-auto absolute cursor-pointer rounded-sm bg-transparent outline-none"
@@ -175,9 +250,13 @@ function LevelButtons({
           onClick={() => {
             if (disabledReason === undefined) onMark(box.level);
           }}
+          onKeyDown={(event) => onKeyDown(event, index)}
           onPointerEnter={() => onHover(box.level)}
           onPointerLeave={() => onHover(null)}
-          onFocus={() => onFocusLevel(box.level)}
+          onFocus={() => {
+            setStop(box.key);
+            onFocusLevel(box.level);
+          }}
           onBlur={() => onFocusLevel(null)}
         />
       ))}
@@ -279,6 +358,7 @@ export function MarkingWall({
     mode === "level" && aisleLayout
       ? (scale: number): ReactNode => (
           <LevelButtons
+            aisle={aisle}
             layout={aisleLayout}
             scale={scale}
             preview={(level) => levelPreview(level).text}

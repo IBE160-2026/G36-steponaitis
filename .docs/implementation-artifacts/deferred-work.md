@@ -63,3 +63,6 @@
 - source_spec: `.docs/implementation-artifacts/spec-epic-6-retro-item-51-launcher-and-delete-hand-offs.md`
   summary: The flow bar's current-step pill links to the bare step URL, so clicking it on `/plans/A/locations?aisle=3&part=P` drops the query and `RememberPlanView` stores the empty view (the launcher half of this was fixed in retro item 51).
   evidence: `toolbar.tsx` passes `hrefFor={(step) => planStepHref(planId, step)}` to `FlowBar`; pre-existing, and R3 and item 51's intent name only the launcher. Decide whether the current-step pill should keep the view or act as a reset.
+- source_spec: `.docs/implementation-artifacts/spec-epic-10-retro-item-87-level-mode-marking-accessible.md`
+  summary: In Firefox the wall's scroll region (`AisleWall`, `[data-wall-scroll]`) is its own tab stop when the wall overflows, so Level mode has Reset → region → toolbar → grid, and the Locations wall gets the extra stop too.
+  evidence: A debug Tab run on 2026-12-08 at 1440×900 gave Reset → "Aisle A wall, scrollable" → level button → cell in Firefox; Chromium skips the region. It predates item 87 (the epic-10 retro's "the 10.2 scroll region adds no tab stop" holds only for Chromium). A fix (`tabIndex={-1}` on the region) changes the shared wall and drops Firefox's keyboard scrolling of the box, so decide it on its own.

@@ -318,11 +318,11 @@ test.describe("user journeys from a logged-out browser", () => {
     await modes.getByRole("radio", { name: "Level", exact: true }).click();
     await main.getByRole("radiogroup", { name: "Level scope" }).getByRole("radio", { name: "in all aisles" }).click();
     const level1 = main.locator('[data-level-mark="1"]').first();
-    await expect(level1).toHaveAccessibleName("Mark level 1 in all aisles");
+    await expect(level1).toHaveAccessibleName(/^Mark level 1 in all aisles, sections? /);
     await level1.focus();
     await page.keyboard.press("Enter");
     await expectMarksSaved(page);
-    await expect(level1).toHaveAccessibleName("Unmark level 1 in all aisles");
+    await expect(level1).toHaveAccessibleName(/^Unmark level 1 in all aisles, sections? /);
     expect(await markLabels(api, planId)).toEqual(["Aisle A", "Level 1 in all aisles"]);
     await expect(picture.locator('[data-level="1"] [data-best-tag="BEST"]').first()).toBeAttached();
     await main.getByRole("tab", { name: /^B/ }).click();
@@ -1537,7 +1537,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
 
   /**
    * The levels the page shows as marked in all aisles: its level buttons named "Unmark level N in
-   * all aisles" (the Marks panel does not list the marks).
+   * all aisles, sections …" (the Marks panel does not list the marks).
    */
   async function expectMarkedLevels(page: Page, levels: number[]) {
     const marked = async () => {
@@ -1545,7 +1545,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
         .getByRole("main")
         .locator("[data-level-mark]")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? ""));
-      const found = names.flatMap((name) => /^Unmark level (\d+) in all aisles$/.exec(name)?.[1] ?? []);
+      const found = names.flatMap((name) => /^Unmark level (\d+) in all aisles, sections? /.exec(name)?.[1] ?? []);
       return [...new Set(found)].map(Number).sort((a, b) => a - b);
     };
     await expect.poll(marked).toEqual(levels);
@@ -1554,7 +1554,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
   /** Marks `level` in all aisles from the keyboard (the dialog's focus returns to this button). */
   async function markLevel(page: Page, level: number) {
     const button = page.getByRole("main").locator(`[data-level-mark="${level}"]`).first();
-    await expect(button).toHaveAccessibleName(`Mark level ${level} in all aisles`);
+    await expect(button).toHaveAccessibleName(new RegExp(`^Mark level ${level} in all aisles, sections? `));
     await button.focus();
     await page.keyboard.press("Enter");
   }
@@ -1602,7 +1602,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       // B's change shows, A's does not.
       await expectMarkedLevels(page, [1, 2, 3]);
       await expect(page.getByRole("main").locator('[data-level-mark="4"]').first()).toHaveAccessibleName(
-        "Mark level 4 in all aisles",
+        /^Mark level 4 in all aisles, sections? /,
       );
       await expect(page.getByRole("main").getByText("Saving the last change…")).toHaveCount(0);
       expect((await summaryOf(request, planId)).version).toBe(4);
@@ -1611,7 +1611,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       // is Reload plan: A's change is not saved and nothing is left saving.
       await openLevelMarking(pageB, planId);
       const unmark1 = pageB.getByRole("main").locator('[data-level-mark="1"]').first();
-      await expect(unmark1).toHaveAccessibleName("Unmark level 1 in all aisles");
+      await expect(unmark1).toHaveAccessibleName(/^Unmark level 1 in all aisles, sections? /);
       await unmark1.focus();
       await pageB.keyboard.press("Enter");
       await expectMarksSaved(pageB);
@@ -1623,7 +1623,7 @@ test.describe("user journey steps of stage 2: concurrent edits", () => {
       await expect(dialog).toHaveCount(0);
       await expectMarkedLevels(page, [2, 3]);
       await expect(page.getByRole("main").locator('[data-level-mark="4"]').first()).toHaveAccessibleName(
-        "Mark level 4 in all aisles",
+        /^Mark level 4 in all aisles, sections? /,
       );
       await expect(page.getByRole("main").getByText("Saving the last change…")).toHaveCount(0);
       expect((await summaryOf(request, planId)).version).toBe(5);
