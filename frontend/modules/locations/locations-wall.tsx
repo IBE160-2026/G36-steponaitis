@@ -1,9 +1,11 @@
 "use client";
 
-// The Locations wall in One aisle (Stories 10.2–10.6; FR-42): the page header, the aisle tabs with
-// the whole-warehouse figure, the open aisle's header line, its wall, the Key and the moves drawer.
+// The Locations wall in One aisle (Stories 10.2–10.6; FR-42): the aisle tabs with the
+// whole-warehouse figure, the open aisle's header line, its wall, the Key and the moves drawer.
 // The open aisle is named with its categories ("Aisle A (Filters, Fluids)", FR-45).
 // Beside Open as list, the Move markers menu chooses which kinds of move marker the wall draws.
+// The page header (`AisleHeader`) is drawn by `AisleMode` above the wall, so it stays mounted while
+// the wall loads or fails (epic-10 retro item 86).
 // Split out of locations-page.tsx in Story 12.2 (epic-10 retro item 89); `AisleMode` feeds it.
 
 import Link from "next/link";
@@ -43,6 +45,33 @@ export function LocationsHeader({ controls, search }: { controls?: ReactNode; se
   );
 }
 
+/**
+ * One aisle's page header: the title, the One aisle | Whole warehouse control and the search field.
+ * `AisleMode` keeps it mounted from loading to loaded, so focus and typed text survive the wall's
+ * arrival (epic-10 retro item 86).
+ */
+export function AisleHeader({
+  onScopeChange,
+  focusScope = false,
+  onScopeFocused,
+  search,
+}: {
+  onScopeChange: (scope: WallScope) => void;
+  /** Focus the control's checked radio once mounted (after a scope switch), then `onScopeFocused`. */
+  focusScope?: boolean;
+  onScopeFocused?: () => void;
+  search?: ReactNode;
+}) {
+  return (
+    <LocationsHeader
+      controls={
+        <ScopeControl scope="aisle" onChange={onScopeChange} focusOnMount={focusScope} onFocused={onScopeFocused} />
+      }
+      search={search}
+    />
+  );
+}
+
 export function LocationsWall({
   planId,
   view,
@@ -50,12 +79,9 @@ export function LocationsWall({
   selected,
   onSelect,
   onOpenList,
-  search,
   grid = {},
   drawer,
   onScopeChange,
-  focusScope = false,
-  onScopeFocused,
   aisleCategories = NO_AISLE_CATEGORY_NAMES,
   hiddenMarkers = [],
   onHiddenMarkersChange,
@@ -68,16 +94,12 @@ export function LocationsWall({
   selected: string;
   onSelect: (aisle: string) => void;
   onOpenList: () => void;
-  search?: ReactNode;
   /** The wall grid's selection, `?loc=` pin, recommendations and actions. */
   grid?: Omit<AisleWallProps, "layout" | "wall">;
   /** The "Moves touching aisle" drawer under the Key. */
   drawer?: ReactNode;
-  /** The One aisle | Whole warehouse control and the whole-warehouse figure button (Story 10.6). */
+  /** The whole-warehouse figure button (Story 10.6). */
   onScopeChange?: (scope: WallScope) => void;
-  /** Focus the control's checked radio once mounted (after a scope switch), then `onScopeFocused`. */
-  focusScope?: boolean;
-  onScopeFocused?: () => void;
   /** Each aisle's categories (FR-45): the tabs list them and the open aisle's heading names them. */
   aisleCategories?: AisleCategoryNames;
   /** The kinds of move marker switched off in the Move markers menu (FR-42), and its change. */
@@ -89,18 +111,7 @@ export function LocationsWall({
   const counts = view.aisles.find((entry) => entry.aisle === view.aisle);
   const aisleLayout = layout?.aisles.find((entry) => entry.aisle === view.aisle);
   return (
-    <div className="flex flex-col gap-4 px-page-gutter py-5">
-      <LocationsHeader
-        controls={
-          <ScopeControl
-            scope="aisle"
-            onChange={(scope) => onScopeChange?.(scope)}
-            focusOnMount={focusScope}
-            onFocused={onScopeFocused}
-          />
-        }
-        search={search}
-      />
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col items-start gap-2">
         <AisleTabs
           aisles={view.aisles}

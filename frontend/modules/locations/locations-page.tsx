@@ -9,7 +9,8 @@
 // `?aisle=`, else the plan's stored last aisle, else the first.
 //
 // The wall is a keyboard grid with tooltips (Story 10.3): `?aisle=&loc=` (a LocationChip, a search
-// location result) opens the wall on that aisle with the location's dialog pinned, once per `loc`.
+// location result) opens the wall on that aisle with the location's dialog pinned; the URL then
+// drops `loc` (epic-10 retro item 86), so a reload or the stored last view does not pin it again.
 // While a part's panel is open, its current location is drawn Selected and is the grid's tab stop;
 // a part opened from the search field switches the wall to its aisle. The pinned dialog links the
 // latest run's recommendations touching the location, only while their version agrees with the
@@ -69,7 +70,15 @@ import {
   planStepHref,
 } from "@/lib/view-state/urls";
 
-import { aisleForMove, chooseAisle, chooseScope, readStoredWall, storeWall, type WallScope } from "./aisle-choice";
+import {
+  aisleForMove,
+  chooseAisle,
+  chooseScope,
+  readStoredWall,
+  storeWall,
+  urlAisle,
+  type WallScope,
+} from "./aisle-choice";
 import { AisleMode, type ScopeSwitch } from "./aisle-mode";
 import { LocationsHeader } from "./locations-wall";
 import { ScopeControl, WholeWarehouse } from "./warehouse-view";
@@ -165,7 +174,8 @@ function WallMode({ planId, params, importId }: { planId: string; params: Locati
   const aisles = layout.data?.aisles.map((entry) => entry.aisle) ?? [];
   // Read on each render: any aisle the wall opens on (tab, deep link, Open as wall) is stored below.
   const stored = readStoredWall(planId);
-  const aisle = chooseAisle(params.aisle, stored.aisle, aisles);
+  // A bare `?loc=` opens the aisle that holds the location (epic-10 retro item 86).
+  const aisle = chooseAisle(urlAisle(params, layout.data), stored.aisle, aisles);
   // The chosen scope lives here, seeded from storage; storage only remembers it (it may be blocked).
   const [chosen, setChosen] = useState<WallScope>(() => chooseScope(params, stored.scope));
   // A new explicit `?aisle=` / `?loc=` chooses One aisle (only when the URL changes: a switch to

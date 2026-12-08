@@ -1000,12 +1000,9 @@ test.describe("user journeys of a logged-in planner", () => {
     await expect(panel.locator(`[data-partner="${pair.part_b.part}"]`)).toContainText(`${n(pair.shared_jobs)} shared jobs`);
     const chip = panel.locator(`[data-location-chip="${detail.current_location.code}"]`);
     await chip.click();
-    await expect(page).toHaveURL(
-      new RegExp(
-        `/plans/${planId}/locations\\?aisle=${detail.current_location.aisle}&loc=${encodeURIComponent(detail.current_location.code)}$`,
-      ),
-    );
     await expect(page.getByRole("dialog", { name: detail.current_location.code })).toBeVisible();
+    // Once pinned, the URL drops `loc` (epic-10 retro item 86).
+    await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${detail.current_location.aisle}$`));
     await page.keyboard.press("Escape");
 
     // Step 4: run; a rule 3 row moves a part into its partner's aisle, with the reason in numbers.
@@ -1130,8 +1127,10 @@ test.describe("user journeys of a logged-in planner", () => {
     const target = rows.find((row) => !row.occupied)!.location;
     await moveFromPanel(page, panel, chosen!.part, chosen!.from, target.code);
     await panel.locator(`[data-location-chip="${target.code}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}&loc=`));
     const grid = main.getByRole("grid", { name: `Aisle ${target.aisle} bin wall` });
+    await expect(grid).toBeVisible();
+    await expect(page.getByRole("dialog", { name: target.code })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}$`));
     await expect(grid.locator(`[data-grid-cell="${target.code}"]`)).toHaveAttribute("aria-label", /manual move, arrived here$/);
     await expect(main.locator('[data-wall-markers] [data-move-marker="M"]')).toHaveCount(1);
     await page.keyboard.press("Escape");

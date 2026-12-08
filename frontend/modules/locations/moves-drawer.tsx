@@ -65,6 +65,22 @@ export function hasActions(move: WallMove, row: RecommendationRow | undefined): 
   return row !== undefined && (move.status === "open" || move.status === "kept");
 }
 
+/** A confirmed drawer command's request for the focus repair: the version it was sent on. */
+export type RefocusRequest = { sentOn: number };
+
+/**
+ * Whether the drawer's focus repair runs at `version`: a confirmed command asked for it (`request`),
+ * the version shown is newer than the one it was sent on, however much newer, and the repair has not
+ * yet run for that request (`done`), so a later version never runs it again (epic-10 retro item 86).
+ */
+export function refocusDue(
+  request: RefocusRequest | undefined,
+  done: RefocusRequest | undefined,
+  version: number,
+): boolean {
+  return request !== undefined && request !== done && version > request.sentOn;
+}
+
 /** The move's marker as an HTML chip (the wall's marker, `aria-hidden`; the label says it in words). */
 export function MoveChip({ move, selected }: { move: WallMove; selected: boolean }) {
   const ink = move.status === "applied" || move.status === "manual";
@@ -152,21 +168,24 @@ export function MovesDrawer({
   const [otherOpen, setOtherOpen] = useState(false);
   const container = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  // After a confirmed command from the drawer, the version it was sent on: once a newer version
-  // renders, focus that fell to the page (the pressed control is gone) moves to the heading.
-  const [refocusAfter, setRefocusAfter] = useState<number | undefined>(undefined);
-  if (refocusAfter !== undefined && version > refocusAfter + 1) setRefocusAfter(undefined);
+  // After a confirmed command from the drawer, the version it was sent on: on the first render of
+  // any newer version (one or more ahead, e.g. after a command from another tab), focus that fell to
+  // the page (the pressed control is gone) moves to the heading. The request is then done; a later
+  // version moves nothing (epic-10 retro item 86).
+  const [refocus, setRefocus] = useState<RefocusRequest | undefined>(undefined);
+  const refocused = useRef<RefocusRequest | undefined>(undefined);
   useEffect(() => {
-    if (refocusAfter === undefined || version <= refocusAfter) return;
+    if (!refocusDue(refocus, refocused.current, version)) return;
+    refocused.current = refocus;
     const active = document.activeElement;
     if (active === null || active === document.body || !active.isConnected) heading.current?.focus();
-  }, [version, refocusAfter]);
+  }, [version, refocus]);
 
   /** Sends a drawer command; a confirmed one asks for the focus repair above. */
   async function run(send: () => Promise<SendResult>) {
     const sentOn = version;
     const result = await send();
-    if (result.outcome === "confirmed") setRefocusAfter(sentOn);
+    if (result.outcome === "confirmed") setRefocus({ sentOn });
     return result;
   }
   const counts = drawerCounts(moves);

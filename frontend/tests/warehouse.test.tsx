@@ -24,7 +24,7 @@ import {
   storeAisle,
   storeWall,
 } from "@/modules/locations/aisle-choice";
-import { LocationsWall } from "@/modules/locations/locations-wall";
+import { AisleHeader, LocationsWall } from "@/modules/locations/locations-wall";
 import { MiniWall } from "@/modules/locations/mini-wall";
 import { type MiniWallBox, warehouseRoute, WholeWarehouse } from "@/modules/locations/warehouse-view";
 
@@ -301,16 +301,20 @@ describe("fr42 warehouse view (UX-DR45/58)", () => {
       aisles: VIEW.aisles,
       warehouse: VIEW.warehouse,
     };
+    // `AisleMode` draws the header above the wall (epic-10 retro item 86).
     const markup = renderToStaticMarkup(
-      <LocationsWall
-        planId="p1"
-        view={wall}
-        layout={{ aisles: LAYOUTS }}
-        selected="A"
-        onSelect={() => {}}
-        onOpenList={() => {}}
-        onScopeChange={onScopeChange}
-      />,
+      <>
+        <AisleHeader onScopeChange={onScopeChange} />
+        <LocationsWall
+          planId="p1"
+          view={wall}
+          layout={{ aisles: LAYOUTS }}
+          selected="A"
+          onSelect={() => {}}
+          onOpenList={() => {}}
+          onScopeChange={onScopeChange}
+        />
+      </>,
     );
     expect(markup).toContain('role="radiogroup" aria-label="Locations view"');
     expect(markup).toMatch(/role="radio" aria-checked="true"[^>]*>One aisle</);

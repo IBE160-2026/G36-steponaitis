@@ -819,7 +819,7 @@ action_items:
       the wall loads or fails, drop ?loc= after pinning, drawer refocus when the version
       jumps by more than one, with tests (R3, R4, R5)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-10-retro-2026-11-23.md"
   - id: "epic-10-retro-item-87-make-level-mode-marking-accessible-one-r"
     epic: 10

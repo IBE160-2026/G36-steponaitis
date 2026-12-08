@@ -4,6 +4,7 @@
 // explicit `?aisle=` or `?loc=` always opens One aisle, else the stored scope, else One aisle.
 // Storage may be blocked or hold anything; then it is ignored.
 
+import type { LayoutView } from "@/lib/api/imports";
 import { planWallStorageKey, readStored, writeStored } from "@/lib/view-state/storage";
 import { type LocationParams, planStepHref, wallMoveQuery } from "@/lib/view-state/urls";
 
@@ -60,6 +61,16 @@ export function chooseAisle(
   return aisles[0];
 }
 
+/**
+ * The aisle the URL asks for: `?aisle=`, else, for a bare `?loc=`, the layout aisle that holds that
+ * location (epic-10 retro item 86), so the link pins its dialog whatever aisle is stored. Undefined
+ * when neither applies (or the layout is not here); `chooseAisle` then goes on as before.
+ */
+export function urlAisle(params: LocationParams, layout: LayoutView | undefined): string | undefined {
+  if (params.aisle !== undefined || params.loc === undefined) return params.aisle;
+  return layout?.aisles.find((entry) => entry.cells.some((cell) => cell.location?.code === params.loc))?.aisle;
+}
+
 /** An explicit `?aisle=` or `?loc=` opens One aisle; otherwise the stored scope decides. */
 export function chooseScope(params: LocationParams, storedScope: WallScope): WallScope {
   if (params.aisle !== undefined || params.loc !== undefined) return "aisle";
@@ -99,4 +110,14 @@ export function selectMoveHref(
 ): string | undefined {
   if (!moveTouchesAisle(move, aisle)) return undefined;
   return planStepHref(planId, "locations", { aisle, part, ...wallMoveQuery(move) });
+}
+
+/**
+ * The URL once the wall has handled a `?loc=` link (epic-10 retro item 86): the same view without
+ * `loc`, on the chosen aisle (the pinned location's), keeping `part`, `rec` and `move`. With `loc`
+ * gone, neither a reload nor the stored last view (Story 6.2) pins the dialog again, and a later
+ * link to the same location adds `loc` again.
+ */
+export function pinHandledHref(planId: string, aisle: string, params: LocationParams): string {
+  return planStepHref(planId, "locations", { aisle, part: params.part, rec: params.rec, move: params.move });
 }

@@ -473,23 +473,22 @@ test("uj1 a location chip and a search location result open the wall with the di
   await page.goto(`/plans/${planId}/parts?part=${encodeURIComponent(part)}`);
   const panel = page.getByRole("complementary", { name: part });
   await panel.locator(`[data-location-chip="${target.code}"]`).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}&loc=${encodeURIComponent(target.code)}$`),
-  );
   const main = page.getByRole("main");
   await expect(main.getByRole("grid", { name: `Aisle ${target.aisle} bin wall` })).toBeVisible();
   const dialog = page.getByRole("dialog", { name: target.code });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("button, a[href]").first()).toBeFocused();
+  // Once pinned, the URL drops `loc` (epic-10 retro item 86).
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}$`));
 
   // A search location result in another aisle.
   const other = (await fullWall(page, planId, "D")).locations[0].location.code;
   const field = main.getByRole("searchbox", { name: "Search parts and locations" });
   await field.fill(other);
   await page.locator(`[data-search-location="${other}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=D&loc=${encodeURIComponent(other)}$`));
   await expect(main.getByRole("heading", { name: "Aisle D", level: 2 })).toBeVisible();
   await expect(page.getByRole("dialog", { name: other })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=D$`));
 
   // A part opened from the search field: the wall follows it to its aisle, its cell Selected.
   expect(target.aisle).not.toBe("D");
@@ -1029,4 +1028,259 @@ test("uj1 fr42 the Move markers menu chooses which markers the wall draws and re
   await expect(ofKind("outdated")).toHaveCount(outdated);
   await expect(markers).toHaveCount(numbered + applied + manual + outdated);
   await page.screenshot({ path: test.info().outputPath("move-markers.png") });
+});
+
+// Epic-10 retro item 86 (R3, R4, R5; FR-42): One aisle keeps its header (title, scope control,
+// search) while its wall loads or fails; `?loc=` leaves the URL once its dialog is pinned; the
+// moves drawer's focus repair runs however far the version jumps.
+
+/**
+ * Holds the plan's `/wall` requests from `hold()` until `release()`. `hold()` returns a promise
+ * that resolves once a held request has arrived.
+ */
+async function holdWall(page: Page, planId: string) {
+  let gate: Promise<void> | null = null;
+  let open = () => {};
+  let arrived = () => {};
+  await page.route(
+    (url) => url.pathname === `/api/plans/${planId}/wall`,
+    async (route) => {
+      if (gate) {
+        arrived();
+        await gate;
+      }
+      // A request held across a reload is gone by then.
+      await route.continue().catch(() => undefined);
+    },
+  );
+  return {
+    hold: () => {
+      gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+    },
+    release: () => {
+      gate = null;
+      open();
+    },
+  };
+}
+
+test("uj1 retro86 One aisle keeps its header while the wall loads; focus and typed text survive its arrival", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall header ${randomUUID().slice(0, 8)}`)).id;
+  const part = (await fullWall(page, planId, "B")).locations.find((entry) => entry.parts.length > 0)!.parts[0].part;
+  const main = page.getByRole("main");
+  const control = main.getByRole("radiogroup", { name: "Locations view" });
+  const oneAisle = control.getByRole("radio", { name: "One aisle" });
+  const wholeWarehouse = control.getByRole("radio", { name: "Whole warehouse" });
+  const field = main.getByRole("searchbox", { name: "Search parts and locations" });
+  const opening = main.locator('p[role="status"]').filter({ hasText: /^Opening / });
+  const gridB = main.getByRole("grid", { name: "Aisle B bin wall" });
+
+  // Whole warehouse stored, on aisle B; a reload starts with no wall in the cache.
+  await page.goto(`/plans/${planId}/locations?aisle=B`);
+  await expect(gridB).toBeVisible();
+  await main.locator("[data-whole-warehouse]").click();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+  await page.reload();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+  const wall = await holdWall(page, planId);
+  void wall.hold();
+
+  // Switch to One aisle by keyboard: while the wall loads, the header is there and keeps focus.
+  await wholeWarehouse.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(oneAisle).toHaveAttribute("aria-checked", "true");
+  await expect(opening).toBeVisible();
+  await expect(oneAisle).toBeFocused();
+  await expect(main.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
+  await expect(field).toBeVisible();
+  await expect(main.getByRole("tablist", { name: "Aisles" })).toHaveCount(0);
+  wall.release();
+  await expect(gridB).toBeVisible();
+  await expect(opening).toHaveCount(0);
+  await expect(oneAisle).toBeFocused();
+
+  // Search while the wall loads: the part's panel opens, and text typed in the field is still
+  // there, with focus, when the wall arrives.
+  void wall.hold();
+  await page.reload();
+  await expect(opening).toBeVisible();
+  await field.fill(part);
+  await page.locator(`[data-search-part="${part}"]`).click();
+  const panel = page.getByRole("complementary", { name: part });
+  await expect(panel.getByRole("heading", { name: part, level: 2 })).toBeVisible();
+  // The panel shows the part from its own query, not "Loading part …", while the wall is held.
+  await expect(panel.locator("[data-location-chip]").first()).toBeVisible();
+  await expect(panel.getByText(`Loading part ${part}…`)).toHaveCount(0);
+  await expect(opening).toBeVisible();
+  await field.click();
+  await field.fill("");
+  await page.keyboard.type("oil");
+  await expect(field).toHaveValue("oil");
+  wall.release();
+  await expect(gridB).toBeVisible();
+  await expect(panel.getByRole("heading", { name: part, level: 2 })).toBeVisible();
+  await expect(field).toHaveValue("oil");
+  await expect(field).toBeFocused();
+});
+
+test("uj1 retro86 a failed wall keeps the header, so Whole warehouse and the search still work", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall failed ${randomUUID().slice(0, 8)}`)).id;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } });
+  await postCommand(request, planId, { type: "run" });
+  const recId = (await getJson<{ recommendations: { id: string }[] }>(request, `/api/plans/${planId}/recommendations`))
+    .recommendations[0].id;
+  const part = (await fullWall(page, planId, "A")).locations.find((entry) => entry.parts.length > 0)!.parts[0].part;
+  await page.route(
+    (url) => url.pathname === `/api/plans/${planId}/wall` && url.searchParams.get("aisle") === "A",
+    (route) => route.fulfill({ status: 500, contentType: "text/plain", body: "Internal Server Error" }),
+  );
+
+  await page.goto(`/plans/${planId}/locations?aisle=A&rec=${encodeURIComponent(recId)}`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
+  const control = main.getByRole("radiogroup", { name: "Locations view" });
+  await expect(control.getByRole("radio", { name: "One aisle" })).toHaveAttribute("aria-checked", "true");
+  await expect(main.getByRole("tablist", { name: "Aisles" })).toHaveCount(0);
+
+  // The search still answers and opens a part's panel, which shows the part (its own query).
+  const field = main.getByRole("searchbox", { name: "Search parts and locations" });
+  await field.fill(part);
+  await page.locator(`[data-search-part="${part}"]`).click();
+  const panel = page.getByRole("complementary", { name: part });
+  await expect(panel.getByRole("heading", { name: part, level: 2 })).toBeVisible();
+  await expect(panel.locator("[data-location-chip]").first()).toBeVisible();
+  await expect(panel.getByText(`Loading part ${part}…`)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/locations\\?aisle=A&rec=${encodeURIComponent(recId)}&part=${encodeURIComponent(part)}$`));
+
+  // Whole warehouse is still reachable from the header; without a wall the URL's `rec` is kept.
+  await control.getByRole("radio", { name: "Whole warehouse" }).click();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/locations\\?part=${encodeURIComponent(part)}&rec=${encodeURIComponent(recId)}$`));
+});
+
+test("uj1 retro86 a bare location link opens its aisle and drops loc once pinned; a reload or the reopened plan pins nothing", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall loc ${randomUUID().slice(0, 8)}`)).id;
+  const code = (await fullWall(page, planId, "C")).locations.find((entry) => entry.parts.length > 0)!.location.code;
+  const main = page.getByRole("main");
+  const grid = main.getByRole("grid", { name: "Aisle C bin wall" });
+  const oneAisle = main.getByRole("radio", { name: "One aisle" });
+  const dialog = page.getByRole("dialog", { name: code });
+  const pinned = new RegExp(`/plans/${planId}/locations\\?aisle=C$`);
+
+  // Stored: aisle B (neither the first aisle nor the location's) and Whole warehouse.
+  await page.goto(`/plans/${planId}/locations?aisle=B`);
+  await expect(main.getByRole("grid", { name: "Aisle B bin wall" })).toBeVisible();
+  await main.locator("[data-whole-warehouse]").click();
+  await expect(main.locator("[data-aisle-card]")).toHaveCount(9);
+
+  // A bare `?loc=` link: the wall opens on the aisle that holds the location with its dialog
+  // pinned, then the URL keeps only that aisle.
+  await page.goto(`/plans/${planId}/locations?loc=${encodeURIComponent(code)}`);
+  await expect(grid).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("button, a[href]").first()).toBeFocused();
+  await expect(page).toHaveURL(pinned);
+
+  // A reload pins nothing; One aisle opens on the URL's aisle.
+  await page.reload();
+  await expect(grid).toBeVisible();
+  await expect(oneAisle).toHaveAttribute("aria-checked", "true");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(pinned);
+
+  // The reopened plan opens the stored last view, which has no `loc`: One aisle on its aisle.
+  await page.goto(`/plans/${planId}`);
+  await expect(page).toHaveURL(pinned);
+  await expect(grid).toBeVisible();
+  await expect(oneAisle).toHaveAttribute("aria-checked", "true");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("uj1 retro86 the drawer's focus repair runs however far the version jumps, once", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const planId = (await createSamplePlan(request, `Wall refocus ${randomUUID().slice(0, 8)}`)).id;
+  await postCommand(request, planId, { type: "set_best_mark", mark: { kind: "level", level: "1", aisle: null } });
+  await postCommand(request, planId, { type: "run" });
+  const { aisle, inner } = await aisleWithInnerMoves(page, planId);
+  const [first, second] = inner;
+  const main = page.getByRole("main");
+  const drawer = movesDrawer(page);
+  const heading = drawer.locator("[data-moves-heading]");
+
+  // Version +1: Apply from the drawer; the pressed button is gone and focus moves to the heading.
+  await page.goto(`/plans/${planId}/locations?aisle=${aisle}&rec=${encodeURIComponent(first.recommendation_id!)}`);
+  await expect(main.getByRole("grid", { name: `Aisle ${aisle} bin wall` })).toBeVisible();
+  await drawer.locator("[data-drawer-apply]").focus();
+  await page.keyboard.press("Enter");
+  await expect(toasts(page).getByText(new RegExp(`^Applied · move \\d+, round 1 · ${first.part} `))).toBeVisible();
+  await expect(drawer.locator("[data-move-status]")).toHaveText(/^Applied · move \d+$/);
+  await expect(heading).toBeFocused();
+
+  // Another open move of this aisle, away from the second move's locations, that another tab keeps
+  // in place: its row in the drawer's table shows which version the drawer draws.
+  const ends = (move: Move) => [move.from_location.code, move.to_location.code];
+  const third = (await movesWall(page, planId, aisle)).moves.find(
+    (move) =>
+      move.status === "open" &&
+      move.part !== first.part &&
+      move.part !== second.part &&
+      !ends(move).some((code) => ends(second).includes(code)),
+  )!;
+  expect(third).toBeDefined();
+
+  // Version +2: the refetch after Apply is held while another tab keeps `third` in place, so it
+  // lands two versions after the one Apply was sent on; focus still moves to the heading.
+  await page.goto(`/plans/${planId}/locations?aisle=${aisle}&rec=${encodeURIComponent(second.recommendation_id!)}`);
+  await expect(drawer.locator("[data-drawer-apply]")).toBeVisible();
+  await drawer.getByRole("button", { name: /^Show all / }).click();
+  const thirdRow = drawer.getByRole("table").locator("tbody tr").filter({ hasText: third.part });
+  await expect(thirdRow).toContainText("To decide");
+  const wallGate = await holdWall(page, planId);
+  const arrived = wallGate.hold();
+  await drawer.locator("[data-drawer-apply]").focus();
+  await page.keyboard.press("Enter");
+  await arrived;
+  await postCommand(request, planId, { type: "set_keep", part: third.part });
+  wallGate.release();
+  await expect(toasts(page).getByText(new RegExp(`^Applied · move \\d+, round 1 · ${second.part} `))).toBeVisible();
+  await expect(drawer.locator("[data-move-status]")).toHaveText(/^Applied · move \d+$/);
+  // The drawer draws the version with the other tab's change.
+  await expect(thirdRow).toContainText("Kept in place");
+  await expect(heading).toBeFocused();
+
+  // A later change after the repair: with focus on the page, a newer version moves nothing.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await postCommand(request, planId, { type: "remove_keep", part: third.part });
+  // The window regains focus, so the plan's queries refetch (TanStack Query's focus refetch).
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(thirdRow).toContainText("To decide");
+  await expect(heading).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });

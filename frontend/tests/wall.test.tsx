@@ -30,7 +30,7 @@ import { planWallStorageKey } from "@/lib/view-state/storage";
 import { parseLocationParams, planStepHref, VIEW_QUERY_KEYS } from "@/lib/view-state/urls";
 import { chooseAisle, readStoredAisle, storeAisle } from "@/modules/locations/aisle-choice";
 import { isListMode } from "@/modules/locations/locations-page";
-import { LocationsWall } from "@/modules/locations/locations-wall";
+import { AisleHeader, LocationsWall } from "@/modules/locations/locations-wall";
 
 // Story 10.2 (FR-42, FR-14, FR-22): the bin wall of one aisle with its Key. Rendered to static
 // markup (Vitest has no DOM); the join, scale and aisle choice are tested as pure helpers.
@@ -325,7 +325,9 @@ describe("fr42 wall copy", () => {
       />,
     );
     const plain = text(markup);
-    expect(markup).toMatch(/<h1[^>]*>Locations<\/h1>/);
+    // The page header is `AisleHeader`, drawn by `AisleMode` above the wall (epic-10 retro item 86).
+    expect(markup).not.toContain("<h1");
+    expect(renderToStaticMarkup(<AisleHeader onScopeChange={() => {}} />)).toMatch(/<h1[^>]*>Locations<\/h1>/);
     expect(markup).toContain('role="tablist" aria-label="Aisles"');
     expect(markup.match(/role="tab"/g)).toHaveLength(2);
     expect(markup).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*data-aisle-tab="A"/);

@@ -109,12 +109,11 @@ test("uj7 searches for a part, opens its panel and closes it with Esc", async ({
   await expect(rowPanel.getByRole("heading", { name: stocked.part, level: 2 })).toBeFocused();
   const location = stocked.current_location!;
   await rowPanel.locator(`[data-location-chip="${location.code}"]`).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/plans/${planId}/locations\\?aisle=${location.aisle}&loc=${encodeURIComponent(location.code)}$`),
-  );
   const chipDialog = page.getByRole("dialog", { name: location.code });
   await expect(chipDialog).toBeVisible();
   await expect(chipDialog.locator("button, a[href]").first()).toBeFocused();
+  // Once the dialog is pinned the URL drops `loc` (epic-10 retro item 86).
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${location.aisle}$`));
 
   // A location search on the Locations page opens the wall at that aisle with the dialog pinned.
   const locationsSearch = (await (await request.get(`/api/plans/${planId}/search?q=a-01-01`)).json()) as Search;
@@ -124,10 +123,8 @@ test("uj7 searches for a part, opens its panel and closes it with Esc", async ({
   await expect(locField).toBeFocused();
   await page.keyboard.type("a-01-01");
   await page.locator(`[data-search-location="${target.code}"]`).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}&loc=${encodeURIComponent(target.code)}$`),
-  );
   await expect(page.getByRole("dialog", { name: target.code })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}$`));
 
   // The part panel on the table: opened from a part result, kept across an aisle change, closed
   // with Esc back to the search field.
@@ -220,8 +217,19 @@ test("uj7 search waits for typing to pause and a late older answer never replace
     const q = new URL(route.request().url()).searchParams.get("q") ?? "";
     queries.push(q);
     if (q === "oil") await oilHeld;
-    await route.continue();
+    // The page may have cancelled the outdated "oil" request meanwhile (epic-6 retro item 50).
+    await route.continue().catch(() => {});
   });
+
+  // How the "oil" request ends: answered late, or cancelled by the page once "zzzz" takes over
+  // (queries pass their abort signal, epic-6 retro item 50). Listened for before either can happen.
+  const isOil = (url: string) => url.includes("q=oil");
+  // The losing wait times out later; it must not reject unhandled.
+  const settled = (wait: Promise<unknown>) => wait.then(() => true, () => false);
+  const oilEnded = Promise.race([
+    settled(page.waitForResponse((response) => isOil(response.url()))),
+    settled(page.waitForEvent("requestfailed", (failed) => isOil(failed.url()))),
+  ]);
 
   // A burst of keystrokes sends one request, for the whole query.
   await field.click();
@@ -235,15 +243,15 @@ test("uj7 search waits for typing to pause and a late older answer never replace
   await expect(noMatch).toBeVisible();
   expect(queries).toEqual(["oil", "zzzz"]);
 
-  // The late "oil" answer arrives; the field still shows the answer to "zzzz".
-  const oilAnswered = page.waitForResponse((response) => response.url().includes("q=oil"));
+  // The "oil" request ends (answered late, or already cancelled); the field still shows the answer
+  // to "zzzz".
   releaseOil();
-  await oilAnswered;
+  expect(await oilEnded).toBe(true);
   await expect(noMatch).toBeVisible();
   await expect(results.locator("[data-search-part]")).toHaveCount(0);
 });
 
-test("uj6 a link to the same location reopens its wall dialog after it was closed", async ({ page, request }) => {
+test("uj6 retro86 a link to the same location reopens its wall dialog after it was closed", async ({ page, request }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const planId = (await createSamplePlan(request, `Relink ${randomUUID().slice(0, 8)}`)).id;
@@ -255,21 +263,26 @@ test("uj6 a link to the same location reopens its wall dialog after it was close
   const field = page.getByRole("main").getByRole("searchbox", { name: "Search parts and locations" });
   await field.fill(target.code);
   await page.locator(`[data-search-location="${target.code}"]`).click();
-  const href = new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}&loc=${encodeURIComponent(target.code)}$`);
-  await expect(page).toHaveURL(href);
   const dialog = page.getByRole("dialog", { name: target.code });
   await expect(dialog).toBeVisible();
+  // Once pinned, the URL drops `loc` and keeps the aisle (epic-10 retro item 86).
+  const pinned = new RegExp(`/plans/${planId}/locations\\?aisle=${target.aisle}$`);
+  await expect(page).toHaveURL(pinned);
 
-  // Esc closes it; the URL keeps `loc`.
+  // Esc closes it.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page).toHaveURL(href);
+  await expect(page).toHaveURL(pinned);
 
-  // The same link again: the URL does not change, the dialog opens again.
+  // The same link again adds `loc` again: the dialog opens again, and `loc` leaves again.
   await field.fill("");
   await field.fill(target.code);
+  await expect(page.locator(`[data-search-location="${target.code}"]`)).toHaveAttribute(
+    "href",
+    `/plans/${planId}/locations?aisle=${target.aisle}&loc=${encodeURIComponent(target.code)}`,
+  );
   await page.locator(`[data-search-location="${target.code}"]`).click();
-  await expect(page).toHaveURL(href);
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("button, a[href]").first()).toBeFocused();
+  await expect(page).toHaveURL(pinned);
 });

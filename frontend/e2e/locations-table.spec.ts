@@ -141,8 +141,9 @@ test("uj1 changing the aisle keeps the occupancy filter", async ({ page, request
   const chipCode = (await chip.getAttribute("data-location-chip"))!;
   const chipAisle = view.locations.find((row) => row.location.code === chipCode)!.location.aisle;
   await chip.click();
-  await expect(page).toHaveURL(new RegExp(`\\?aisle=${chipAisle}&loc=${encodeURIComponent(chipCode)}$`));
+  // Once the dialog is pinned the URL drops `loc` (epic-10 retro item 86).
   await expect(page.getByRole("dialog", { name: chipCode })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/locations\\?aisle=${chipAisle}$`));
   await main.getByRole("button", { name: "Open as list" }).click();
   await expect(page).toHaveURL(new RegExp(`\\?aisle=${chipAisle}&mode=list$`));
   await expect(aisleSelect).toHaveValue(chipAisle);
