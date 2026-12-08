@@ -59,6 +59,7 @@
 - source_spec: `.docs/implementation-artifacts/spec-epic-4-retro-item-30-refuse-unlisted-part.md`
   summary: Drag commands (`move_parts`, `put_together`, `swap`) still refuse an unknown part number with "{part} has no stock at {location}." instead of "No part {part} in this plan.", so the same part gets different sentences through `manual_move` and through a drag.
   evidence: `drag._refusal` (`backend/swp/domain/drag.py:85-88`) runs its own stock loop before `check_manual_move`; `test_drag.py:320-321` pins the old sentence. API-only (the wall sends only parts it shows). The item-30 spec kept drag unchanged; the fix is `if part not in data.parts: return not_in_plan(part)` before the stock loop plus the drag test.
+  resolved: 2026-12-08 — `spec-drag-refuses-unlisted-part.md`: `drag._refusal` returns `not_in_plan` for the first moved or moved-back part not in `data.parts`, just before the stock loop; `test_drag.py` rows for `move_parts`, `swap` and `put_together`. The refusal table in spec 12.1 (line 53) still shows the old sentence for this case.
 
 - source_spec: `.docs/implementation-artifacts/spec-epic-6-retro-item-51-launcher-and-delete-hand-offs.md`
   summary: The flow bar's current-step pill links to the bare step URL, so clicking it on `/plans/A/locations?aisle=3&part=P` drops the query and `RememberPlanView` stores the empty view (the launcher half of this was fixed in retro item 51).

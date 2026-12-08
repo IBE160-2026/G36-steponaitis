@@ -26,6 +26,7 @@ from swp.domain.planning import (
     PlanningCopy,
     current_round,
     is_empty,
+    not_in_plan,
     planning_copy,
     stock_at,
 )
@@ -82,6 +83,11 @@ def _refusal(
     both = next((part for part in parts if part in back_set), None)
     if both is not None:
         return f"{both} cannot move both ways."
+    # A part the plan does not hold gets manual_move's sentence, not the stock one; `data.parts`
+    # is exactly the plan's listed parts (see `planning._refusal`).
+    unlisted = next((part for part in (*parts, *back) if part not in data.parts), None)
+    if unlisted is not None:
+        return not_in_plan(unlisted)
     for listed, location in ((parts, from_location), (back, to_location)):
         for part in listed:
             if stock_at(copy, part, location) <= 0:
