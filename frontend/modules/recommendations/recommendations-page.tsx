@@ -32,7 +32,7 @@ import { KeptInPlaceMark, sendKeep } from "@/components/common/keep-in-place";
 import { ManualMoveAction } from "@/components/common/manual-move-dialog";
 import { OtherLocationAction, type OtherLocationActionProps } from "@/components/common/other-location";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
-import { showToast, type ToastOptions } from "@/components/common/toast";
+import { dismissToast as dismissShownToast, showToast, type ToastOptions } from "@/components/common/toast";
 import { UndoLastMove } from "@/components/common/undo-last-move";
 import {
   type CommandEvent,
@@ -398,6 +398,8 @@ export type RecommendationsViewProps = {
   /** The Other location ▾ action (the page wires `OtherLocationAction` with the server's set). */
   otherLocation?: (props: OtherLocationActionProps) => ReactNode;
   notify?: (message: string, options?: ToastOptions) => void;
+  /** Closes the toast that is showing; a confirmed Run calls it so no earlier Undo or View outlives the run. */
+  dismissToast?: () => void;
   /** `?rec=`: the recommendation the page starts with selected (its band expanded when needed). */
   initialRecId?: string;
   /** The detail's wall crops of a recommendation (Story 10.5; the page wires the layout and wall reads). */
@@ -416,6 +418,7 @@ export function RecommendationsView({
   manualMove = () => null,
   otherLocation = () => null,
   notify = showToast,
+  dismissToast = dismissShownToast,
   initialRecId,
   crops,
   showOnWall,
@@ -519,6 +522,9 @@ export function RecommendationsView({
     const refocus = runRefocusesRun(result);
     if (refocus) refocusRun.current = true;
     if (result.outcome === "confirmed") {
+      // The run's announcement is the only word on it: an earlier move toast's Undo would now
+      // outdate this run's recommendations under a toast that does not say so (EXPERIENCE toast rule).
+      dismissToast();
       const done = findEvent(result.events, "run_done");
       if (done) setAnnouncement(runAnnouncement(done));
       setChosenId(undefined);

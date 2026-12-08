@@ -3,10 +3,11 @@
 // `undo_preview` words the control and its `step_undone` words the toast (lib/copy); the client
 // never works out what an undo does or what it outdates (AD-3). A toast's Undo sends that move's
 // number: when it is no longer the last move, the server rejects it and the command flow says so.
+// A toast's Undo clicked while another change is saving sends nothing and toasts `UNDO_BUSY`.
 
 import type { CommandEvent, UndoPreview } from "@/lib/api/plans";
 import type { CommandBody, SendResult } from "@/lib/commands/client";
-import { LOADING_LAST_MOVE, NO_MOVES_TO_UNDO, UNDO_ACTION, undoneToast } from "@/lib/copy";
+import { LOADING_LAST_MOVE, NO_MOVES_TO_UNDO, UNDO_ACTION, UNDO_BUSY, undoneToast } from "@/lib/copy";
 
 export type UndoSend = (body: CommandBody) => Promise<SendResult>;
 export type UndoNotify = (message: string) => void;
@@ -30,7 +31,12 @@ export function undoToastText(events: readonly CommandEvent[]): string | undefin
   return undoneToast(undone, outdated, round);
 }
 
-/** Sends `undo` of move `moveNumber` and notifies the confirmed outcome (never with an Undo action). */
+/**
+ * Sends `undo` of move `moveNumber` and notifies the confirmed outcome (never with an Undo action).
+ * A `busy` send (another change still saving; the command client sent nothing and said nothing)
+ * notifies that nothing was undone, so a toast's Undo, which stays enabled while saving, is never
+ * lost without a word (epic-7 retro item 60).
+ */
 export async function sendUndo(
   send: UndoSend,
   moveNumber: number,
@@ -40,6 +46,8 @@ export async function sendUndo(
   if (result.outcome === "confirmed") {
     const message = undoToastText(result.events);
     if (message) notify(message);
+  } else if (result.outcome === "busy") {
+    notify(UNDO_BUSY);
   }
   return result;
 }

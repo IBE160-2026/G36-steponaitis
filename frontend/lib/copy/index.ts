@@ -346,6 +346,8 @@ export const NO_MOVES_TO_UNDO = "No moves to undo";
 export const LOADING_LAST_MOVE = "Loading the last move…";
 /** The toast action that undoes the move the toast is about. */
 export const UNDO_ACTION = "Undo";
+/** The toast when an Undo is clicked while another change is still saving: nothing was undone. */
+export const UNDO_BUSY = "Undo did not run: the last change is still saving. Try again.";
 
 /**
  * What Undo last move would do (UX-DR38): "Undo move 3: 9723950 A-03-04-02 → A-05-01-03",

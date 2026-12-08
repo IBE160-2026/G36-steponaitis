@@ -340,3 +340,26 @@ test("uj1 wall crops in the recommendation detail, show on the wall and the plan
   expect(counts.length).toBeGreaterThan(0);
   expect(Math.max(...counts)).toBe(2);
 });
+
+// Epic-7 retro item 60 (R3): a confirmed Run from the page closes the move toast, so its Undo
+// cannot reverse a move under the new run without saying so.
+test("uj1 fr35 retro60 a confirmed page run closes the move toast and its undo", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const planId = (await createSamplePlan(request, `Run closes toast ${randomUUID().slice(0, 8)}`)).id;
+  await command(request, planId, { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } });
+  await command(request, planId, { type: "run" });
+
+  await page.goto(`/plans/${planId}/recommendations`);
+  const main = page.getByRole("main");
+  const chip = main.getByTestId("round-chip");
+  await expect(chip).toHaveText("Round 1");
+  const detail = main.getByRole("region", { name: "Selected recommendation" });
+  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  const undo = toasts(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+
+  await main.getByRole("button", { name: "Run recommendations" }).click();
+  await expect(chip).toHaveText("Round 2", { timeout: 30_000 });
+  await expect(undo).toHaveCount(0);
+  await expect(toasts(page).getByText(/^Applied · move/)).toHaveCount(0);
+});

@@ -43,6 +43,11 @@ export function showToast(message: string, options: ToastOptions = {}) {
   );
 }
 
+/** Closes the toast that is showing, if any. */
+export function dismissToast() {
+  toast.dismiss();
+}
+
 type ToastBodyProps = { id: string | number; message: string } & ToastOptions;
 
 export function ToastBody({ id, message, action, icon }: ToastBodyProps) {

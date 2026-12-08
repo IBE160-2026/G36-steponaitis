@@ -2,9 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "@/components/common/button";
+import { dismissToast, showToast } from "@/components/common/toast";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { type CommandEvent, PLANS_KEY, type PlanSummary, planSummaryKey } from "@/lib/api/plans";
 import { CommandsProvider, SAVING_REASON, type SendResult } from "@/lib/commands";
@@ -335,6 +337,33 @@ describe("ux_dr7 registered actions", () => {
     expect(ctx.navigate).toHaveBeenCalledWith(planStepHref(PLAN, "recommendations"));
     expect(ctx.send).toHaveBeenCalledWith({ type: "run" });
     expect(ctx.notify).toHaveBeenCalledWith("Recommendations, round 2, 13 recommendations, 4 no space");
+  });
+
+  it("fr35_retro60_launcher_run_toast_replaces_the_move_toast", async () => {
+    // The launcher's Run toasts (unchanged); showToast closes the move toast and its Undo first.
+    const event = { type: "run_done", round: 2, recommendations: 13, no_space: 4 } as CommandEvent;
+    const ctx = context({ send: vi.fn(async (): Promise<SendResult> => ({ outcome: "confirmed", events: [event], notified: false })) });
+    await RUN.run(ctx);
+    expect(ctx.notify).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ctx.notify).mock.calls[0]).toEqual(["Recommendations, round 2, 13 recommendations, 4 no space"]);
+
+    const order: string[] = [];
+    const dismiss = vi.spyOn(toast, "dismiss").mockImplementation((id) => {
+      order.push(id === undefined ? "dismiss all" : "dismiss one");
+      return id ?? "";
+    });
+    const custom = vi.spyOn(toast, "custom").mockImplementation(() => {
+      order.push("show");
+      return 1;
+    });
+    try {
+      showToast("Recommendations, round 2, 13 recommendations, 4 no space");
+      dismissToast();
+      expect(order).toEqual(["dismiss all", "show", "dismiss all"]);
+    } finally {
+      dismiss.mockRestore();
+      custom.mockRestore();
+    }
   });
 
   it("ux_dr16_fr30_apply_all_disabled_reasons_and_confirm", () => {

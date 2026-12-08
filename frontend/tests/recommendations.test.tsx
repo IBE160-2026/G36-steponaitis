@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement } from "react";
+import { type ComponentProps, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -49,6 +49,18 @@ import {
   runRefocusesRun,
   showsRunStopped,
 } from "@/modules/recommendations/recommendations-page";
+
+// Epic-7 retro item 60: Vitest has no DOM, so the Run button's click handler is read from the
+// props each Button renders with (a pass-through wrapper around the real Button).
+const buttons = vi.hoisted(() => ({ props: [] as { children?: unknown; onClick?: unknown }[] }));
+vi.mock("@/components/common/button", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/common/button")>();
+  function Button(props: ComponentProps<typeof actual.Button>) {
+    buttons.props.push(props);
+    return <actual.Button {...props} />;
+  }
+  return { ...actual, Button };
+});
 
 // Story 5.7 (FR-23–FR-30, UX-DR31–35): the Recommendations page. Rendered to static markup; Vitest
 // has no DOM, so keys, grouping and selection are pure helpers tested directly.
@@ -123,6 +135,33 @@ function render(
       onSend={async () => ({ outcome: "confirmed", events: [], notified: false })}
     />,
   );
+}
+
+/** Renders the view with a move toast's spies and returns the Run button's click (epic-7 retro item 60). */
+function renderRun(result: SendResult) {
+  const sent: CommandBody[] = [];
+  const notify = vi.fn();
+  const dismissToast = vi.fn();
+  const onSend = vi.fn(async (body: CommandBody): Promise<SendResult> => {
+    sent.push(body);
+    return result;
+  });
+  buttons.props.length = 0;
+  renderToStaticMarkup(
+    <View
+      summary={summary()}
+      view={view([rec()])}
+      tab="open"
+      onTabChange={() => {}}
+      onSend={onSend}
+      notify={notify}
+      dismissToast={dismissToast}
+    />,
+  );
+  const runButton = buttons.props.find((props) => props.children === "Run recommendations");
+  if (typeof runButton?.onClick !== "function") throw new Error("no Run button");
+  const onClick = runButton.onClick as () => void;
+  return { click: () => onClick(), sent, notify, dismissToast };
 }
 
 function text(markup: string): string {
@@ -384,6 +423,29 @@ describe("ux_dr34 header and edge states", () => {
     expect(runRefocusesRun({ outcome: "dropped", events: [], notified: true })).toBe(true);
     expect(runRefocusesRun({ outcome: "dropped", events: [], notified: false })).toBe(true);
     expect(runRefocusesRun({ outcome: "busy", events: [], notified: false })).toBe(false);
+  });
+
+  it("fr35_retro60_confirmed_page_run_closes_the_showing_toast", async () => {
+    const run = renderRun({ outcome: "confirmed", events: [{ type: "run_done", round: 2, recommendations: 3, no_space: 0 }], notified: false });
+    run.click();
+    await vi.waitFor(() => expect(run.dismissToast).toHaveBeenCalledTimes(1));
+    expect(run.sent).toEqual([{ type: "run" }]);
+    expect(run.notify).not.toHaveBeenCalled();
+  });
+
+  it("fr35_retro60_dropped_or_busy_page_run_leaves_the_toast", async () => {
+    const results: SendResult[] = [
+      { outcome: "dropped", events: [], notified: false },
+      { outcome: "dropped", events: [], notified: true },
+      { outcome: "busy", events: [], notified: false },
+    ];
+    for (const result of results) {
+      const run = renderRun(result);
+      run.click();
+      await vi.waitFor(() => expect(run.sent).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0)); // run() has settled
+      expect(run.dismissToast).not.toHaveBeenCalled();
+    }
   });
 
   it("ux_dr13_saving_disables_plan_changing_buttons", () => {

@@ -6,6 +6,7 @@ import { UndoLastMove } from "@/components/common/undo-last-move";
 import type { CommandEvent, PlanSummary, UndoPreview } from "@/lib/api/plans";
 import { type CommandBody, SAVING_REASON, type SendResult } from "@/lib/commands";
 import { moveUndoAction, sendUndo, undoToastText } from "@/lib/commands/undo";
+import { UNDO_BUSY } from "@/lib/copy";
 import { LAUNCHER_ACTIONS, type LauncherContext, UNDO_LAST_MOVE_ACTION } from "@/lib/launcher";
 
 // Story 7.3 (FR-35, UX-DR38, UX-DR14): Undo last move in the header, the part panel and the
@@ -216,5 +217,74 @@ describe("fr35 launcher undo last move", () => {
     await UNDO_LAST_MOVE_ACTION.run(ctx);
     expect(ctx.send).toHaveBeenCalledWith({ type: "undo", expected_move_number: 11 });
     expect(ctx.notify).toHaveBeenCalledWith(TOAST);
+  });
+});
+
+// Epic-7 retro item 60 (R2): an Undo clicked while another change is saving. The command client
+// answers `busy` without sending anything; every Undo surface then says nothing was undone.
+describe("fr35 retro60 undo while saving", () => {
+  const MOVED: CommandEvent = {
+    type: "move_made",
+    move_number: 11,
+    part: "1200",
+    from_location: "B-01-01-02",
+    to_location: "A-01-01-01",
+    rule: "manual",
+    round: 1,
+  };
+  const BUSY: SendResult = { outcome: "busy", events: [], notified: false };
+
+  function busySender() {
+    return vi.fn(async (body: CommandBody): Promise<SendResult> => {
+      void body;
+      return BUSY;
+    });
+  }
+
+  it("fr35_retro60_toast_undo_idle_sends_undo_and_toasts_undid_move", async () => {
+    const { send, sent } = sender([UNDONE[0]]);
+    const notify = vi.fn();
+    moveUndoAction(MOVED, send, notify)?.onClick();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(sent).toEqual([{ type: "undo", expected_move_number: 11 }]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("Undid move 11.");
+  });
+
+  it("fr35_retro60_toast_undo_busy_says_nothing_was_undone", async () => {
+    const send = busySender();
+    const notify = vi.fn();
+    moveUndoAction(MOVED, send, notify)?.onClick();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(UNDO_BUSY);
+    expect(UNDO_BUSY).toBe("Undo did not run: the last change is still saving. Try again.");
+  });
+
+  it("fr35_retro60_header_panel_and_launcher_undo_busy_say_so", async () => {
+    // The header and the part panel share UndoLastMove: enabled when rendered, busy by the click.
+    const send = busySender();
+    const notify = vi.fn();
+    const element = UndoLastMove({ preview: PREVIEW, savingReason: undefined, send, notify }) as ReactElement<ButtonProps>;
+    element.props.onClick();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(notify).toHaveBeenCalledWith(UNDO_BUSY);
+
+    const ctx = context(PREVIEW, { send: busySender() });
+    await UNDO_LAST_MOVE_ACTION.run(ctx);
+    expect(ctx.notify).toHaveBeenCalledTimes(1);
+    expect(ctx.notify).toHaveBeenCalledWith(UNDO_BUSY);
+  });
+
+  it("fr35_retro60_send_undo_returns_the_result_unchanged_and_a_drop_adds_no_toast", async () => {
+    const busyNotify = vi.fn();
+    expect(await sendUndo(busySender(), 11, busyNotify)).toBe(BUSY);
+    for (const notified of [false, true]) {
+      const dropped: SendResult = { outcome: "dropped", events: [], notified };
+      const notify = vi.fn();
+      expect(await sendUndo(async () => dropped, 11, notify)).toBe(dropped);
+      expect(notify).not.toHaveBeenCalled();
+    }
   });
 });

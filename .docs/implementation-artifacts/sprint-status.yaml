@@ -604,7 +604,7 @@ action_items:
     action: "Make the toast Undo safe: handle the busy outcome in sendUndo and drop
       the move toast Undo after a confirmed page Run, with Vitest coverage (R2, R3)"
     owner: "dev"
-    status: open
+    status: done
     ref: ".docs/implementation-artifacts/epic-7-retro-2026-11-23.md"
   - id: "epic-7-retro-item-61-align-the-no-op-reset-with-ac1-after-the"
     epic: 7
