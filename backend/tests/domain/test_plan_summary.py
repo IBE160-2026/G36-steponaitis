@@ -209,7 +209,7 @@ def _run_with(*statuses: str, round: int = 1) -> Run:
                 from_location="B-01-01-01",
                 to_location="A-01-01-01",
                 status=status,  # type: ignore[arg-type]
-                outdated=Outdated(cause="marks") if status == "outdated" else None,
+                outdated=Outdated(cause="moved") if status == "outdated" else None,
             )
             for n, status in enumerate(statuses, start=1)
         ],
@@ -283,6 +283,30 @@ def test_fr7_recommendations_checked_when_none_open() -> None:
 
     assert _recommendations_step(_summary(state)) == (True, None)
     assert _recommendations_step(_summary(PlanState(runs=[_run_with()]))) == (True, None)
+
+
+def test_fr7_fr21_recommendations_unchecked_after_marks_outdate_the_run() -> None:
+    """A best-location marks change that outdates the latest run leaves the step unchecked
+    until the next run (decision 2026-12-08), as an undo does; other causes settle a row."""
+    run = _run_with("open", "open")
+    by_marks = run.recommendations[1].model_copy(
+        update={"status": "outdated", "outdated": Outdated(cause="marks")}
+    )
+    run = run.model_copy(update={"recommendations": [run.recommendations[0], by_marks]})
+    state = PlanState(runs=[run], steps=[_applied("run-1:1", 1)], next_move_number=2)
+
+    assert _recommendations_step(_summary(state)) == (False, None)
+    # Only the latest run counts: a new round without a marks-outdated row is done.
+    later = PlanState(runs=[run, _run_with(round=2)], steps=state.steps, next_move_number=2)
+    assert _recommendations_step(_summary(later)) == (True, None)
+    # The causes that settle a recommendation still do.
+    for cause in ("moved", "filled", "partner_aisle"):
+        settled = by_marks.model_copy(update={"outdated": Outdated(cause=cause)})
+        other = run.model_copy(update={"recommendations": [run.recommendations[0], settled]})
+        assert _recommendations_step(_summary(state.model_copy(update={"runs": [other]}))) == (
+            True,
+            None,
+        )
 
 
 def test_fr7_fr35_recommendations_unchecked_after_undo_outdates_the_run() -> None:

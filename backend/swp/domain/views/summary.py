@@ -1,9 +1,10 @@
 """The plan summary view behind GET /api/plans/{id} (FR-7, FR-9, FR-18, AD-3, AD-13).
 
 Pure: built from the stored plan's fields; it never writes. Recommendations is checked
-when the latest run has no open recommendation left and none that an undo outdated
-(`recommendations_done`, UX-DR6). Categories and move list are never checked and carry no
-count: the category rules are shared by every plan, and the move list is the flow's output.
+when the latest run has no open recommendation left and none that an undo or a
+best-location marks change outdated (`recommendations_done`, UX-DR6). Categories and move
+list are never checked and carry no count: the category rules are shared by every plan, and
+the move list is the flow's output.
 Overview and before/after are plan views, not flow steps.
 """
 
@@ -25,7 +26,7 @@ from swp.domain.planning import (
     open_recommendations,
     undo_preview,
 )
-from swp.domain.state import PlanState
+from swp.domain.state import OutdatedCause, PlanState
 
 StepKey = Literal[
     "locations",
@@ -101,16 +102,22 @@ def apply_all_count(state: PlanState) -> int:
     return sum(1 for rec in open_recommendations(state) if rec.part not in state.keep_marks)
 
 
+#: Outdated causes that leave the Recommendations step unchecked until the next run.
+RERUN_CAUSES: frozenset[OutdatedCause] = frozenset({"undo", "marks"})
+
+
 def recommendations_done(state: PlanState) -> bool:
     """The Recommendations check (UX-DR6, epic-7 retro item 59): the latest run exists, has
-    no open recommendation (kept ones included) and none outdated by an undo. Undoing a move
-    older than the latest run outdates that run, and the undo toast asks for a new run; the
-    other outdated causes settle a recommendation."""
+    no open recommendation (kept ones included) and none outdated by an undo or by a
+    best-location marks change. Either one leaves the run resting on moves or marks that no
+    longer hold, so only the next run settles it; the other outdated causes (`moved`,
+    `filled`, `partner_aisle`) settle a recommendation."""
     latest = latest_run(state)
     if latest is None or open_recommendations(state):
         return False
     return not any(
-        rec.outdated is not None and rec.outdated.cause == "undo" for rec in latest.recommendations
+        rec.outdated is not None and rec.outdated.cause in RERUN_CAUSES
+        for rec in latest.recommendations
     )
 
 

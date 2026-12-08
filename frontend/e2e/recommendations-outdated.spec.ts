@@ -8,6 +8,7 @@ import { createSamplePlan } from "./support/sample-plan";
 // UJ-1 (Story 5.5; FR-29, AD-7, UX-DR14, UX-DR28): after a run, removing a best-location mark (a
 // click on the marked aisle's wall) outdates recommendations; the toast counts them and **View** opens the Outdated tab.
 
+type Summary = { steps: { key: string; checked: boolean }[] };
 type Recommendations = {
   version: number;
   recommendations: { status: string; outdated: { cause: string } | null }[];
@@ -53,4 +54,25 @@ test("uj1 sees recommendations outdated by a mark change", async ({ page, reques
   await expect(main.getByRole("tab", { name: /^Outdated, / })).toHaveAttribute("aria-selected", "true");
   const options = main.getByRole("listbox", { name: "Recommendations" }).getByRole("option");
   await expect(options.first()).toHaveAccessibleName(/, outdated, The best-location marks changed\.$/);
+
+  // A marks change that outdates the run leaves Recommendations unchecked until the next run
+  // (decision 2026-12-08), also once every open recommendation left is applied.
+  await command(request, planId, { type: "apply_all" });
+  const settled = await getJson<Recommendations>(request, `/api/plans/${planId}/recommendations`);
+  expect(settled.recommendations.filter((rec) => rec.status === "open")).toEqual([]);
+  const checked = async () =>
+    (await getJson<Summary>(request, `/api/plans/${planId}`)).steps.find((s) => s.key === "recommendations")?.checked;
+  expect(await checked()).toBe(false);
+  await page.reload();
+  const nav = page.getByRole("navigation", { name: "Plan steps" });
+  const step = nav.getByRole("link", { name: /^Recommendations\s*, step 3/ });
+  // The plate shows once the summary has loaded, so the flow bar then holds its checks.
+  await expect(page.getByRole("banner").getByRole("button", { name: /Data as of/ })).toBeVisible();
+  await expect(step).not.toHaveAccessibleName(/, done$/);
+  // The next run with nothing left open checks it again.
+  await command(request, planId, { type: "run" });
+  await command(request, planId, { type: "apply_all" });
+  expect(await checked()).toBe(true);
+  await page.reload();
+  await expect(step).toHaveAccessibleName(/Recommendations\s*, step 3, done$/);
 });
