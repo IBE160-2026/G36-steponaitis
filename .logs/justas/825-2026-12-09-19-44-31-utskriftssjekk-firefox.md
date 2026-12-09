@@ -64,5 +64,7 @@ Etter funnene ba Justas om å rette begge.
   - Funn: papiret ble US Letter (612×792 pt), ikke A4. I Firefox' egen utskriftsvei bestemmer utskriftsprofilen eller dialogen papiret, ikke `@page { size: A4 }`, og det hjelper heller ikke å slå på `print.save_as_pdf.use_page_rule_size_as_paper_size.enabled`. En fersk en-US-profil velger Letter. A4-oppsettet skaleres ned til Letter, og ingenting kuttes. Med norsk eller A4-skriver blir det A4.
   - PDF-en ligger i scratchpad som `firefox-real-print.pdf`. Lukket øyekontrollen i `issues.md`.
 
+- Justas bekreftet utskriftene i Firefox («all works fine»). Push `65195f9..70cbf9b` tok med tittelrettelsen `9859511`, oppdateringen av planleggingsdokumentene og loggene.
+
 ### Åpne punkter
 Ingen.
