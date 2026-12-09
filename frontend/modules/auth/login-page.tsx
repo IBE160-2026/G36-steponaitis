@@ -5,7 +5,8 @@
 // pale-red alert with the server's message, keeps the username and clears, hides and focuses the
 // password. On success the session is refreshed and the saved-plans list opens. With FEATURE_AUTH
 // off the page does not exist. With FEATURE_DEMO on, a full-width tertiary Demo version button with a
-// play glyph sits under an "or" rule and logs in as `demo` (Story 9.5, FR-50).
+// play glyph sits under an "or" rule and logs in as `demo` (Story 9.5, FR-50); a user logged in
+// with their own account (the page opens by URL) is asked first (demo-switch-confirm.tsx).
 
 import { useQueryClient } from "@tanstack/react-query";
 import { notFound, useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ import {
   SIGNUP_TITLE,
 } from "./api";
 import { AuthAlert, AuthCard } from "./auth-card";
+import { useDemoSwitchConfirm } from "./demo-switch-confirm";
 import { PasswordInput } from "./password-input";
 
 const SUBMITTING_REASON = "Logging in.";
@@ -44,6 +46,8 @@ export type LoginCardProps = {
   demo?: boolean;
   usernameRef?: RefObject<HTMLInputElement | null>;
   passwordRef?: RefObject<HTMLInputElement | null>;
+  /** The Demo version button, which takes focus back when its confirm closes. */
+  demoRef?: RefObject<HTMLButtonElement | null>;
   onChange?: (field: keyof LoginForm, value: string) => void;
   onPasswordShownChange?: (shown: boolean) => void;
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
@@ -51,7 +55,15 @@ export type LoginCardProps = {
 };
 
 /** The "or" rule and the full-width Demo version button under the Log in card's link row. */
-function DemoFooter({ busy, onDemo }: { busy: boolean; onDemo: () => void }) {
+function DemoFooter({
+  busy,
+  onDemo,
+  demoRef,
+}: {
+  busy: boolean;
+  onDemo: () => void;
+  demoRef?: RefObject<HTMLButtonElement | null>;
+}) {
   return (
     <div className="flex flex-col gap-4" data-demo-footer="">
       <div className="flex items-center gap-3 text-ink-muted type-caption">
@@ -60,6 +72,7 @@ function DemoFooter({ busy, onDemo }: { busy: boolean; onDemo: () => void }) {
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </div>
       <Button
+        ref={demoRef}
         variant="tertiary"
         className="w-full"
         disabledReason={busy ? SUBMITTING_REASON : undefined}
@@ -81,6 +94,7 @@ export function LoginCard({
   demo = false,
   usernameRef,
   passwordRef,
+  demoRef,
   onChange = () => {},
   onPasswordShownChange = () => {},
   onSubmit,
@@ -97,7 +111,7 @@ export function LoginCard({
       linkPrompt="No account?"
       linkHref={SIGNUP_HREF}
       linkLabel={SIGNUP_TITLE}
-      footer={demo ? <DemoFooter busy={busy} onDemo={onDemo} /> : undefined}
+      footer={demo ? <DemoFooter busy={busy} onDemo={onDemo} demoRef={demoRef} /> : undefined}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {formError && <AuthAlert message={formError} />}
@@ -210,23 +224,29 @@ export function LoginPage() {
     void send(() => runLogin(form.values, effects));
   }
 
+  const demoConfirm = useDemoSwitchConfirm(() => void send(() => runDemo(effects)));
+
   if (session.isPending) return null;
 
   return (
-    <LoginCard
-      values={form.values}
-      formError={form.formError}
-      passwordShown={form.passwordShown}
-      busy={busy}
-      demo={session.data?.feature_demo === true}
-      usernameRef={usernameRef}
-      passwordRef={passwordRef}
-      onChange={(field, value) =>
-        setForm((current) => ({ ...current, values: { ...current.values, [field]: value } }))
-      }
-      onPasswordShownChange={(shown) => setForm((current) => ({ ...current, passwordShown: shown }))}
-      onSubmit={submit}
-      onDemo={() => void send(() => runDemo(effects))}
-    />
+    <>
+      <LoginCard
+        values={form.values}
+        formError={form.formError}
+        passwordShown={form.passwordShown}
+        busy={busy}
+        demo={session.data?.feature_demo === true}
+        usernameRef={usernameRef}
+        passwordRef={passwordRef}
+        demoRef={demoConfirm.openerRef}
+        onChange={(field, value) =>
+          setForm((current) => ({ ...current, values: { ...current.values, [field]: value } }))
+        }
+        onPasswordShownChange={(shown) => setForm((current) => ({ ...current, passwordShown: shown }))}
+        onSubmit={submit}
+        onDemo={demoConfirm.press}
+      />
+      {demoConfirm.dialog}
+    </>
   );
 }

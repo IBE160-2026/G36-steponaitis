@@ -32,6 +32,26 @@ export const LOGIN_LEAD = "Plans are shared by everyone who logs in.";
 export const LOGOUT_LABEL = "Log out";
 export const DEMO_VERSION_LABEL = "Demo version";
 
+/** The seeded demo account's username (FR-50). */
+export const DEMO_USERNAME = "demo";
+export const DEMO_SWITCH_TITLE = "Switch to the demo account?";
+export const DEMO_SWITCH_CONFIRM = "Switch";
+
+/** The Demo version confirm's body: who is logged in and what switching keeps. */
+export function demoSwitchQuestion(user: string): string {
+  return `You are logged in as ${user}. Demo version logs you out and logs you in as demo. To come back, log in again with your own password.`;
+}
+
+/**
+ * Who Demo version would log out (decision 2026-12-09): the session's user when it is set and is
+ * not `demo`, so Demo version asks first; `null` (logged out, `demo`, or an unread session) runs
+ * Demo version at once, as before.
+ */
+export function demoSwitchFrom(user: string | null | undefined): string | null {
+  if (!user || user.toLowerCase() === DEMO_USERNAME) return null;
+  return user;
+}
+
 /** POST the form; resolves with the new username, rejects with an `ApiError`. Never retried. */
 export function postSignup(form: SignupForm, fetchImpl: FetchLike = fetch): Promise<SignupResponse> {
   return sendJson<SignupResponse>("POST", "/api/auth/signup", form, fetchImpl);

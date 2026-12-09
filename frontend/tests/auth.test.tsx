@@ -9,7 +9,11 @@ import { refreshSessionAs, type Session, SESSION_KEY } from "@/lib/api/session";
 import { FRONT_PAGE_HREF, isAuthPath, LOGIN_HREF, SAVED_PLANS_HREF, SIGNUP_HREF } from "@/lib/view-state/urls";
 import {
   afterLoginHref,
+  DEMO_SWITCH_CONFIRM,
+  DEMO_SWITCH_TITLE,
   DEMO_VERSION_LABEL,
+  demoSwitchFrom,
+  demoSwitchQuestion,
   fieldErrorsOf,
   firstFailingField,
   logoutHref,
@@ -743,6 +747,25 @@ describe("fr50 front page guard and Log out (Story 9.6)", () => {
     });
     expect(outcome).toEqual({ kind: "failed", message: "Not found." });
     expect(calls).toEqual(["busy:true", "busy:false", "toast:Not found."]);
+  });
+
+  it("fr50_demo_version_asks_first_only_when_another_user_is_logged_in", () => {
+    // Decision 2026-12-09: someone logged in with their own account is asked before the switch.
+    expect(demoSwitchFrom("Kari7")).toBe("Kari7");
+    // Logged out, already demo (any case) or a session never read: Demo version runs at once.
+    expect(demoSwitchFrom(null)).toBeNull();
+    expect(demoSwitchFrom(undefined)).toBeNull();
+    expect(demoSwitchFrom("")).toBeNull();
+    expect(demoSwitchFrom("demo")).toBeNull();
+    expect(demoSwitchFrom("Demo")).toBeNull();
+  });
+
+  it("fr50_demo_switch_confirm_names_the_user_and_keeps_their_plans", () => {
+    expect(DEMO_SWITCH_TITLE).toBe("Switch to the demo account?");
+    expect(DEMO_SWITCH_CONFIRM).toBe("Switch");
+    expect(demoSwitchQuestion("Kari7")).toBe(
+      "You are logged in as Kari7. Demo version logs you out and logs you in as demo. To come back, log in again with your own password.",
+    );
   });
 });
 

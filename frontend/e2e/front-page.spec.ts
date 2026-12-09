@@ -1,4 +1,4 @@
-import { HEADLINE, LOG_OUT_OPENS_MS, logIn, PANELS, turnDemoOn } from "./support/auth";
+import { HEADLINE, LOG_OUT_OPENS_MS, logIn, PANELS, signUp, turnDemoOn } from "./support/auth";
 import { expect, type Page, test } from "./support/test";
 
 // UJ-5 "an examiner tries the app" (Story 9.6, FR-40, FR-50, NFR-5, UX-DR54): the demo front page.
@@ -133,6 +133,77 @@ test.describe("uj5 the demo front page", () => {
     await expect(page).toHaveURL(/\/$/, { timeout: LOG_OUT_OPENS_MS });
     await expect(page.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
     await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveCount(0);
+  });
+
+  test("fr50 uj5 Demo version asks before switching a user logged in with their own account to demo", async ({
+    page,
+  }) => {
+    const demoPosts: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/auth/demo") demoPosts.push(request.method());
+    });
+    // page.request shares the browser's cookies: the new account's session is the page's session.
+    const username = await signUp(page.request, "uj5");
+    await page.goto("/");
+    const demoButton = hero(page).getByRole("button", { name: "Demo version" });
+    const confirm = page.getByRole("alertdialog", { name: "Switch to the demo account?" });
+
+    // Cancel changes nothing: still the front page, no demo login, focus back on Demo version.
+    await demoButton.click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText(
+      `You are logged in as ${username}. Demo version logs you out and logs you in as demo. To come back, log in again with your own password.`,
+    );
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(demoButton).toBeFocused();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Escape closes it the same way.
+    await demoButton.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(demoButton).toBeFocused();
+    expect(demoPosts).toEqual([]);
+
+    // Switch runs Demo version: the saved-plans list as demo.
+    await demoButton.click();
+    await confirm.getByRole("button", { name: "Switch" }).click();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(page.getByRole("heading", { name: "Saved plans", level: 1 })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveText("DE");
+    expect(demoPosts).toEqual(["POST"]);
+
+    // Logged in as demo, Demo version runs at once with no question.
+    await page.goto("/");
+    await demoButton.click();
+    // No Switch is pressed here: reaching the list proves no question stood in the way.
+    await expect(page).toHaveURL(/\/plans$/);
+    expect(demoPosts).toEqual(["POST", "POST"]);
+
+    // The Log in page, opened by URL while logged in with an own account, asks the same way.
+    const other = await signUp(page.request, "uj5");
+    await page.goto("/login");
+    const card = page.getByRole("region", { name: "Log in" });
+    await card.getByRole("button", { name: "Demo version" }).click();
+    await expect(confirm).toContainText(`You are logged in as ${other}.`);
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(card.getByRole("button", { name: "Demo version" })).toBeFocused();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(demoPosts).toEqual(["POST", "POST"]);
+    await card.getByRole("button", { name: "Demo version" }).click();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(card.getByRole("button", { name: "Demo version" })).toBeFocused();
+    expect(demoPosts).toEqual(["POST", "POST"]);
+    await card.getByRole("button", { name: "Demo version" }).click();
+    await confirm.getByRole("button", { name: "Switch" }).click();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveText("DE");
   });
 
   test("fr40 uj5 Log in and Create account on the front page open their pages", async ({ page }) => {
