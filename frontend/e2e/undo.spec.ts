@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type APIRequestContext, expect, test, toasts } from "./support/test";
 
 import { getJson, planVersion } from "./support/plan-api";
+import { applyButton } from "./support/recommendations";
 import { createSamplePlan } from "./support/sample-plan";
 
 // Story 7.3 (FR-35, UX-DR38, UX-DR14): Undo last move in the Recommendations header names the move
@@ -46,7 +47,7 @@ test("uj3 undoes the last move", async ({ page, request }) => {
   const list = main.getByRole("listbox", { name: "Recommendations" });
   await list.getByRole("option", { name: new RegExp(`^#${rec.number}, ${rec.part}, `) }).click();
   const detail = main.getByRole("region", { name: "Selected recommendation" });
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(
     toasts(page).getByText(`Applied · move 1, round 1 · ${rec.part} ${rec.from_location} → ${rec.to_location}`, {
       exact: true,
@@ -76,7 +77,7 @@ test("uj3 undoes the last move", async ({ page, request }) => {
 
   // The same recommendation applies again (move 2); the toast's Undo takes back exactly that move.
   await option.click();
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(toasts(page).getByText(/^Applied · move 2, round 1 · /)).toBeVisible();
   await toasts(page).getByRole("button", { name: "Undo", exact: true }).click();
   await expect(toasts(page).getByText("Undid move 2.", { exact: true })).toBeVisible();
@@ -86,7 +87,7 @@ test("uj3 undoes the last move", async ({ page, request }) => {
   // A move older than the latest run: round 2 was run with move 3 in the planning copy, so
   // undoing move 3 outdates round 2's recommendations until the next run.
   await option.click();
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(toasts(page).getByText(/^Applied · move 3, round 1 · /)).toBeVisible();
   await command(request, planId, { type: "run" });
   const round2 = await getJson<View>(request, `/api/plans/${planId}/recommendations`);

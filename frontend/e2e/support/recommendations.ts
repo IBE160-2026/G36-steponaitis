@@ -64,3 +64,16 @@ export async function selectRecommendation(main: Locator, row: Pick<RecRow, "num
   await option.click();
   await expect(option).toHaveAttribute("aria-selected", "true");
 }
+
+/**
+ * The detail's Apply, once it can be clicked where it stays. Until the import's layout has loaded,
+ * a fixed 160 px space (`data-crop-placeholder=""`) stands in for the wall crops; the crops that
+ * replace it are taller and move Apply down, so a click at that moment lands on nothing (full e2e
+ * run 2026-12-09, Firefox). The layout is read once per import, so only the first detail waits.
+ */
+export async function applyButton(detail: Locator): Promise<Locator> {
+  const apply = detail.getByRole("button", { name: "Apply", exact: true });
+  await expect(apply).toBeVisible();
+  await expect(detail.locator('[data-crop-placeholder=""]')).toHaveCount(0);
+  return apply;
+}

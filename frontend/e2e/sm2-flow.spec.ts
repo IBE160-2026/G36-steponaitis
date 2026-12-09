@@ -5,6 +5,7 @@ import { expect, test, toasts } from "./support/test";
 import { aisleRow } from "./support/before-after";
 import { openPlate } from "./support/launcher";
 import { type Detail, getJson, locationRows, moveFromPanel, partDetail } from "./support/plan-api";
+import { applyButton } from "./support/recommendations";
 import { newPlanThroughUi } from "./support/sample-plan";
 
 // Milestone 2 gate, SM-2 (Story 12.5, extending the milestone 1 flow of Story 5.8; UJ-1, UJ-2,
@@ -75,7 +76,7 @@ test("uj1 uj2 sm2 fr38 nfr9 milestone 2 flow on the sample data", async ({ page,
   const first = firstOpen!;
   await expect(main.getByTestId("detail-eyebrow")).toContainText(`RULE ${first.rule.slice(-1)}`);
   const detail = main.getByRole("region", { name: "Selected recommendation" });
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(
     toasts(page).getByText(`Applied · move 1, round 1 · ${first.part} ${first.from_location} → ${first.to_location}`, {
       exact: true,

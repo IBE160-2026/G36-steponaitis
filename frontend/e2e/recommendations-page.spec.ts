@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type APIRequestContext, expect, pressTab, test, toasts } from "./support/test";
 
 import { getJson, planVersion } from "./support/plan-api";
-import { plural, type RecRow, type RecView, RULES, visibleOpen } from "./support/recommendations";
+import { applyButton, plural, type RecRow, type RecView, RULES, visibleOpen } from "./support/recommendations";
 import { createSamplePlan } from "./support/sample-plan";
 
 // UJ-1 (Story 5.7; FR-23–FR-30, UX-DR31–35): the planner runs the rules on the Recommendations
@@ -107,7 +107,7 @@ test("uj1 runs, reads and applies recommendations", async ({ page, request }) =>
   // Apply: the toast names the move and offers Undo (Story 7.3), the row moves to Applied, the Open count drops.
   const first = shown[0];
   const detail = main.getByRole("region", { name: "Selected recommendation" });
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(
     toasts(page).getByText(`Applied · move 1, round 1 · ${first.part} ${first.from_location} → ${first.to_location}`, {
       exact: true,
@@ -132,7 +132,7 @@ test("uj1 runs, reads and applies recommendations", async ({ page, request }) =>
   const taken = now[0];
   await expect(eyebrow).toHaveText(eyebrowOf(taken));
   await command(request, planId, { type: "apply", recommendation_id: taken.id });
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   const planChanged = page.getByRole("alertdialog", { name: "This plan has changed" });
   await planChanged.getByRole("button", { name: "Keep going" }).click();
   await expect(planChanged).toHaveCount(0);
@@ -306,7 +306,7 @@ test("uj1 wall crops in the recommendation detail, show on the wall and the plan
 
   // Applied: the detail lists that move first and names it in the undo line.
   await page.goto(`/plans/${planId}/recommendations?tab=open&rec=${encodeURIComponent(recId)}`);
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   await expect(toasts(page).getByText(/^Applied · move/)).toBeVisible();
   type Recent = { recent_moves: { move_number: number }[] };
   const recentOf = () => getJson<Recent>(request, `/api/plans/${planId}/recommendations`);
@@ -354,7 +354,7 @@ test("uj1 fr35 retro60 a confirmed page run closes the move toast and its undo",
   const chip = main.getByTestId("round-chip");
   await expect(chip).toHaveText("Round 1");
   const detail = main.getByRole("region", { name: "Selected recommendation" });
-  await detail.getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(detail)).click();
   const undo = toasts(page).getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
 

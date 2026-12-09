@@ -28,6 +28,7 @@ import {
   type Ref,
 } from "./support/plan-api";
 import {
+  applyButton,
   plural,
   type RecRow,
   recommendationsOf,
@@ -152,7 +153,7 @@ async function expectMarksSaved(page: Page) {
 async function applyFromDetail(page: Page, row: RecRow, round: number, to = row.to_location): Promise<number> {
   const main = page.getByRole("main");
   await selectRecommendation(main, row);
-  await main.getByRole("region", { name: "Selected recommendation" }).getByRole("button", { name: "Apply", exact: true }).click();
+  await (await applyButton(main.getByRole("region", { name: "Selected recommendation" }))).click();
   const toast = toasts(page)
     .getByText(new RegExp(`^Applied · move (\\d+), round ${round} · ${row.part} ${row.from_location} → ${to}$`))
     .last();
