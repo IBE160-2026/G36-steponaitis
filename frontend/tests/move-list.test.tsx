@@ -119,7 +119,7 @@ describe("fr38 move list header", () => {
 describe("fr38 move list rounds and lines", () => {
   it("fr38_bands_per_round_with_round_0_label_and_gap", () => {
     const markup = html(VIEW);
-    const bodies = [...markup.matchAll(/<tbody data-round="(\d+)">/g)].map((m) => m[1]);
+    const bodies = [...markup.matchAll(/<tbody data-round="(\d+)"[^>]*>/g)].map((m) => m[1]);
     expect(bodies).toEqual(["0", "2"]);
     const bands = [...markup.matchAll(/<tr data-round-band[^>]*>(.*?)<\/tr>/g)].map((m) => text(m[1]));
     expect(bands).toEqual(["ROUND 0before the first run", "ROUND 2one walk · from-location before to-location"]);
@@ -336,6 +336,28 @@ describe("uxdr52 move list paper in print", () => {
     expect(rows.map(([move]) => move)).toEqual(["9", "3"]);
     expect(rows[0][1]).toContain("break-after-avoid");
     expect(rows[1][1]).not.toContain("break-after-avoid");
+  });
+
+  it("uxdr52_band_and_first_two_lines_share_an_unbreakable_body", () => {
+    // Firefox ignores break-after between rows, so the band and two lines sit in one break-inside body.
+    const bodies = (view: MoveListData) =>
+      [...html(view).matchAll(/<tbody ([^>]*)>(.*?)<\/tbody>/g)].map((m) => ({
+        attrs: m[1],
+        band: /<tr data-round-band/.test(m[2]),
+        lines: [...m[2].matchAll(/<tr data-move-line="(\d+)"/g)].map((l) => l[1]),
+      }));
+    // Round 0 has one line, round 2 has three: the third line goes to the round's second body.
+    const split = bodies(VIEW);
+    expect(split.map((body) => body.lines)).toEqual([["5"], ["9", "3"], ["4"]]);
+    expect(split.map((body) => body.band)).toEqual([true, true, false]);
+    expect(split.map((body) => /data-round="(\d+)"/.exec(body.attrs)?.[1])).toEqual(["0", "2", undefined]);
+    expect(classOf(split[0].attrs)).toContain("break-inside-avoid");
+    expect(classOf(split[1].attrs)).toContain("break-inside-avoid");
+    expect(/data-round-rest="(\d+)"/.exec(split[2].attrs)?.[1]).toBe("2");
+    expect(classOf(split[2].attrs)).not.toContain("break-inside-avoid");
+    // A two-line round fits in its first body: no second body.
+    const two: MoveListData = { ...VIEW, rounds: [{ round: 2, label: null, lines: [line(9, 2), line(3, 2)] }] };
+    expect(bodies(two).map((body) => body.lines)).toEqual([["9", "3"]]);
   });
 
   it("uxdr52_empty_message_prints_black", () => {

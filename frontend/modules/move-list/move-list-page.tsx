@@ -7,7 +7,8 @@
 // the view again and calls `window.print()` only after the new response has been rendered
 // (lib/print), so every printout carries a fresh generated time. In print media (Story 8.4, NFR-9) only the paper
 // prints: the actions and any error are `print:hidden`, the paper drops its gutter and shadow, and
-// bands keep at least two lines with them; `@page` (A4 portrait, page numbers) is in globals.css.
+// bands keep at least two lines with them (RoundBody); `@page` (A4 portrait, page numbers) is in
+// globals.css. Firefox draws no `@page` margin boxes: there its own print footer numbers the pages.
 
 import Link from "next/link";
 import { useState } from "react";
@@ -59,39 +60,66 @@ function RuleCell({ line }: { line: MoveListLine }) {
   );
 }
 
-function RoundBody({ round }: { round: MoveListRound }) {
+/** Lines that stay on the band's page: the band never ends a page alone or with a single line. */
+const BAND_KEEPS = 2;
+
+function LineRow({ line, keepsNext }: { line: MoveListLine; keepsNext: boolean }) {
   return (
-    <tbody data-round={round.round}>
-      <tr data-round-band className="break-inside-avoid break-after-avoid border-y-2 border-print-ink">
-        <th scope="rowgroup" colSpan={COLUMN_COUNT} className="px-2 py-2 text-left font-normal">
-          <span className="mr-3 inline-block border-[1.5px] border-print-ink px-1.5 py-0.5 type-print-round">
-            {roundBandTag(round.round)}
-          </span>
-          <span className="type-print-body">{roundBandNote(round)}</span>
-        </th>
-      </tr>
-      {round.lines.map((line, index) => (
-        <tr
-          key={line.move_number}
-          data-move-line={line.move_number}
-          // The band keeps at least two lines with it: the first line of a longer round stays with the second.
-          className={`break-inside-avoid border-b border-print-ink${index === 0 && round.lines.length >= 2 ? " break-after-avoid" : ""}`}
-        >
-          <td className="px-2 py-2 align-top">
-            <span aria-hidden="true" className="inline-block size-[14px] border-[1.5px] border-print-ink" />
-          </td>
-          <td className="px-2 py-2 align-top tabular-nums">{formatNumber(line.round)}</td>
-          <td className="px-2 py-2 align-top type-print-code">{line.part}</td>
-          <td className="px-2 py-2 align-top">{line.description}</td>
-          <td className="px-2 py-2 align-top type-print-code whitespace-nowrap">{line.from_location}</td>
-          <td className="px-2 py-2 align-top type-print-code whitespace-nowrap">{line.to_location}</td>
-          <td className="px-2 py-2 align-top">
-            <RuleCell line={line} />
-          </td>
-          <td className="min-w-24 px-2 py-2" />
+    <tr
+      data-move-line={line.move_number}
+      className={`break-inside-avoid border-b border-print-ink${keepsNext ? " break-after-avoid" : ""}`}
+    >
+      <td className="px-2 py-2 align-top">
+        <span aria-hidden="true" className="inline-block size-[14px] border-[1.5px] border-print-ink" />
+      </td>
+      <td className="px-2 py-2 align-top tabular-nums">{formatNumber(line.round)}</td>
+      <td className="px-2 py-2 align-top type-print-code">{line.part}</td>
+      <td className="px-2 py-2 align-top">{line.description}</td>
+      <td className="px-2 py-2 align-top type-print-code whitespace-nowrap">{line.from_location}</td>
+      <td className="px-2 py-2 align-top type-print-code whitespace-nowrap">{line.to_location}</td>
+      <td className="px-2 py-2 align-top">
+        <RuleCell line={line} />
+      </td>
+      <td className="min-w-24 px-2 py-2" />
+    </tr>
+  );
+}
+
+/**
+ * One round: the band and its first two lines in an unbreakable body, the rest in a second body.
+ * Firefox ignores `break-after: avoid` between table rows but keeps a `break-inside: avoid` body
+ * whole, so the band never ends a page alone or with one line there; Chromium honours both rules
+ * (WebKit unverified: Playwright cannot print it to PDF). Keep the two bodies: the band's
+ * `scope="rowgroup"` then covers only its own body (the Round column still names every line's
+ * round), and merging them again brings the Firefox break back.
+ */
+function RoundBody({ round }: { round: MoveListRound }) {
+  const kept = round.lines.slice(0, BAND_KEEPS);
+  const rest = round.lines.slice(BAND_KEEPS);
+  return (
+    <>
+      <tbody data-round={round.round} className="break-inside-avoid">
+        <tr data-round-band className="break-inside-avoid break-after-avoid border-y-2 border-print-ink">
+          <th scope="rowgroup" colSpan={COLUMN_COUNT} className="px-2 py-2 text-left font-normal">
+            <span className="mr-3 inline-block border-[1.5px] border-print-ink px-1.5 py-0.5 type-print-round">
+              {roundBandTag(round.round)}
+            </span>
+            <span className="type-print-body">{roundBandNote(round)}</span>
+          </th>
         </tr>
-      ))}
-    </tbody>
+        {kept.map((line, index) => (
+          // Each kept line stays with the next kept one (the rule Chromium honours).
+          <LineRow key={line.move_number} line={line} keepsNext={index < kept.length - 1} />
+        ))}
+      </tbody>
+      {rest.length > 0 && (
+        <tbody data-round-rest={round.round}>
+          {rest.map((line) => (
+            <LineRow key={line.move_number} line={line} keepsNext={false} />
+          ))}
+        </tbody>
+      )}
+    </>
   );
 }
 

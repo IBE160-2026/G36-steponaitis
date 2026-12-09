@@ -111,6 +111,27 @@ test("uj2 nfr9 prints the move list on A4 in black and white", async ({ page, re
   await expect(band).toHaveCSS("border-top-color", BLACK);
   await expect(band).toHaveCSS("break-after", "avoid");
   await expect(band).toHaveCSS("break-inside", "avoid");
+  // Firefox ignores break-after between rows: the band and its first two lines share one
+  // break-inside: avoid body, so the band never ends a page alone or with one line.
+  const heads = main.locator("tbody[data-round]");
+  await expect(heads).toHaveCount(rounds);
+  let restBodies = 0;
+  for (const head of await heads.all()) {
+    const round = await head.getAttribute("data-round");
+    expect(round).toMatch(/^\d+$/);
+    await expect(head).toHaveCSS("break-inside", "avoid");
+    await expect(head.locator("[data-round-band]")).toHaveCount(1);
+    const rest = main.locator(`tbody[data-round-rest="${round}"]`);
+    const restLines = (await rest.count()) === 0 ? 0 : await rest.locator("[data-move-line]").count();
+    const headLines = await head.locator("[data-move-line]").count();
+    expect(headLines).toBe(Math.min(2, headLines + restLines));
+    if (restLines > 0) {
+      restBodies += 1;
+      await expect(rest).toHaveCSS("break-inside", "auto");
+    }
+  }
+  // The sample plan's round is long enough that the rest body is exercised.
+  expect(restBodies).toBeGreaterThan(0);
   const tag = band.locator("span").first();
   await expect(tag).toHaveText(/^ROUND \d+$/);
   await expect(tag).toHaveClass(/(^|\s)border-\[1\.5px\](\s|$)/);
