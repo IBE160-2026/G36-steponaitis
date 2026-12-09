@@ -1254,11 +1254,12 @@ test.describe("user journeys of a logged-in planner", () => {
 // -------------------------------------------------------------------------------------------------
 // UJ-1 stage 2 (Epic 13): the category check of the planning copy. Keyword rules and aisle
 // categories are global, seeded with the starter list (FR-47), and the browsers run at the same
-// time, so each project changes only its own aisle (categories.spec uses G–I; no test writes aisle
+// time, so each project changes only its own aisle (categories.spec uses F–I; no test writes aisle
 // A), every added rule and category is unique to the run, only the test's own row is read, and the
-// test deletes its rule and gives its aisle the list it had before.
+// test deletes its rule and gives its aisle the list it had before. It holds its aisle's lock while
+// the list is changed, because `aisle-names` reads the starter lists of B and D (`aisleLock`).
 
-/** One aisle per browser project, so parallel runs never replace each other's aisle list. */
+/** One aisle per browser project (webkit gets B), so parallel runs never replace each other's aisle list. */
 const CHECK_AISLE_BY_PROJECT: Record<string, string> = { chromium: "C", firefox: "D", msedge: "E" };
 
 type CheckView = {
@@ -1322,8 +1323,12 @@ test.describe("user journey steps of stage 2", () => {
     await expect(inAisleA.first().getByRole("cell").nth(2)).not.toHaveText(/^(Filters|Fluids)$/);
   });
 
-  test("uj1 fr46 the category check lists a part outside its aisle's categories", async ({ page, request }, testInfo) => {
-    test.setTimeout(180_000);
+  test("uj1 fr46 the category check lists a part outside its aisle's categories", async (
+    { page, request, aisleLock },
+    testInfo,
+  ) => {
+    // Room to wait for `aisle-names`, which holds B and D while it reads them.
+    test.setTimeout(300_000);
     const run = randomUUID().slice(0, 8);
     const aisle = CHECK_AISLE_BY_PROJECT[testInfo.project.name] ?? "B";
     const planId = (await createSamplePlan(request, `Category check ${run}`)).id;
@@ -1337,6 +1342,7 @@ test.describe("user journey steps of stage 2", () => {
     expect(aisleACategories.length, "aisle A has categories").toBeGreaterThan(0);
 
     // Save the aisle's list (leftovers of a killed run dropped) and clear it.
+    await aisleLock([aisle]);
     const saved = await aisleCategoryList(request, aisle);
     await removeCategories(request, [aisleRule.keyword], aisle, []);
     try {

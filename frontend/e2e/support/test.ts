@@ -1,5 +1,7 @@
 import { expect as baseExpect, test as base } from "@playwright/test";
 
+import { AisleLocks } from "./aisle-lock";
+
 import type { BrowserContextOptions, Locator, Page, PlaywrightWorkerArgs } from "@playwright/test";
 
 export { type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -178,7 +180,11 @@ async function logInE2eUser(playwright: PlaywrightWorkerArgs["playwright"], base
 // - After the test body, unroute all page.route handlers with ignoreErrors before the page closes,
 //   so a handler still inside route.fetch/continue cannot report "route.fetch: Test ended" outside
 //   any test (CI run 45017052318). Not "wait": a handler awaiting a held promise would hang teardown.
-export const test = base.extend<object, { e2eSession: StorageState | undefined }>({
+// - `aisleLock(["B", "D"])` waits for those aisles' locks (see `aisle-lock.ts`); teardown frees them.
+export const test = base.extend<
+  { aisleLock: (aisles: readonly string[]) => Promise<void> },
+  { e2eSession: StorageState | undefined }
+>({
   e2eSession: [
     async ({ playwright }, provide, workerInfo) => {
       await provide(await logInE2eUser(playwright, workerInfo.project.use.baseURL));
@@ -195,5 +201,10 @@ export const test = base.extend<object, { e2eSession: StorageState | undefined }
   page: async ({ page }, runTest) => {
     await runTest(page);
     await page.unrouteAll({ behavior: "ignoreErrors" });
+  },
+  aisleLock: async ({}, provide) => {
+    const locks = new AisleLocks();
+    await provide((aisles) => locks.take(aisles));
+    locks.release();
   },
 });

@@ -5,18 +5,21 @@ import { expect, test } from "./support/test";
 
 // UJ-1, FR-45 (user request 2026-12-01): the Locations and Best locations steps name an aisle with
 // its categories: "Aisle A (Filters, Fluids)" over the wall, "Filters, Fluids" on the aisle's tab.
-// Aisle categories are global and start from the seeded starter list (FR-47); no spec writes aisle
-// A or B, so their starter categories are read here as they are. `categories.spec.ts` covers a
-// category added on the Categories page.
+// Aisle categories are global and start from the seeded starter list (FR-47), read here as they are.
+// No spec writes aisle A; `user-journeys` fr46 replaces one aisle's list per browser (B and D among
+// them), so each test first takes the lock of the aisles it reads besides A (`aisleLock`).
+// `categories.spec.ts` covers a category added on the Categories page.
 
 test.describe("uj1 aisle names", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test("uj1 fr45 the locations step names each aisle with its categories", async ({ page, request }) => {
-    test.setTimeout(120_000);
+  test("uj1 fr45 the locations step names each aisle with its categories", async ({ page, request, aisleLock }) => {
+    // Room to wait for fr46, which holds its aisle while it changes the list.
+    test.setTimeout(240_000);
     const planId = (await createSamplePlan(request, `Aisle names ${randomUUID().slice(0, 8)}`)).id;
+    await aisleLock(["B", "D"]);
     const main = page.getByRole("main");
 
     // One aisle: every tab lists its aisle's categories; several come in the server's order (by name).
@@ -64,9 +67,10 @@ test.describe("uj1 aisle names", () => {
     await expect(page).toHaveURL(new RegExp(`/plans/${planId}/locations\\?aisle=B&mode=list$`));
   });
 
-  test("uj1 fr45 the best locations step names each aisle with its categories", async ({ page, request }) => {
-    test.setTimeout(120_000);
+  test("uj1 fr45 the best locations step names each aisle with its categories", async ({ page, request, aisleLock }) => {
+    test.setTimeout(240_000);
     const planId = (await createSamplePlan(request, `Aisle names best ${randomUUID().slice(0, 8)}`)).id;
+    await aisleLock(["B"]);
     const main = page.getByRole("main");
 
     // The marking wall: the tabs and the open aisle's heading.
