@@ -43,6 +43,7 @@ Etter funnene ba Justas om å rette begge.
 - Firefox er nå installert på maskinen. PDF-ene ligger i scratchpad:
   - `move-list-firefox-3rounds.pdf`
   - `firefox-band-stranded-example.pdf`
+- Etterpå, på Justas' ønske: push `dcd3c3b..0e4a37a`. Den tok med en ventende loggcommit (detalj-hopp), rettelsen `e67016c` og denne loggen.
 
 ### Åpne punkter
 - Justas skal se over Firefox-PDF-ene og ta en ekte ⌘P-utskrift av flyttelista i desktop-Firefox. Sjekk at:
