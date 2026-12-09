@@ -54,8 +54,15 @@ Etter funnene ba Justas om å rette begge.
   - Sjekker: ESLint, tsc og trace er rene. Vitest: 1076 bestått. Full e2e i fire nettlesere: 760 bestått, 0 feilet, 0 ustabile, 0 hoppet over.
   - Lukket i `issues.md`: planleggingsdokumentene, og avgjørelsen om tittel, URL og dato.
 
+- Til slutt, på Justas' ønske («fix the last issue»), en ekte utskrift gjennom Firefox' egen utskriftsvei:
+  - Oppsett: `window.print()` på skriveren «Mozilla Save to PDF», stille utskrift, desktop-Firefox 162, planen med 333 flyttinger i 3 runder. Dette er samme vei som ⌘P og Print-knappen.
+  - Resultat: 20 sider.
+    - Toppteksten viser «Move list · Print check Firefox» og URL-en.
+    - Foten viser «N of 20» og datoen på hver side.
+    - ROUND 2 står midt på side 11 med 8 linjer under seg. ROUND 3 begynner side 19 med 17 linjer.
+    - Sidetoppen og kolonneoverskriftene gjentas på hver side.
+  - Funn: papiret ble US Letter (612×792 pt), ikke A4. I Firefox' egen utskriftsvei bestemmer utskriftsprofilen eller dialogen papiret, ikke `@page { size: A4 }`, og det hjelper heller ikke å slå på `print.save_as_pdf.use_page_rule_size_as_paper_size.enabled`. En fersk en-US-profil velger Letter. A4-oppsettet skaleres ned til Letter, og ingenting kuttes. Med norsk eller A4-skriver blir det A4.
+  - PDF-en ligger i scratchpad som `firefox-real-print.pdf`. Lukket øyekontrollen i `issues.md`.
+
 ### Åpne punkter
-- Justas skal se over Firefox-PDF-ene og ta en ekte ⌘P-utskrift av flyttelista i desktop-Firefox. Sjekk at:
-  - Firefox-foten viser «1 of N»;
-  - toppteksten viser «Move list · <plan>»;
-  - ingen bånd står alene nederst på en side.
+Ingen.
