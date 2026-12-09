@@ -45,10 +45,17 @@ Etter funnene ba Justas om å rette begge.
   - `firefox-band-stranded-example.pdf`
 - Etterpå, på Justas' ønske: push `dcd3c3b..0e4a37a`. Den tok med en ventende loggcommit (detalj-hopp), rettelsen `e67016c` og denne loggen.
 
+- Deretter, på Justas' ønske («fix the last 2 issues»), commit `98595115f4a414d11430fbba068966955834b1f8`:
+  - Utskriftssiden setter fanetittelen til «Move list · <plan>» mens den er åpen, og setter den gamle tittelen tilbake når man går ut. Firefox skriver da riktig plan i sin egen topptekst, og «Save to PDF» foreslår det navnet.
+  - URL og dato i Firefox' topp- og bunntekst kan ikke slås av fra siden, bare i nettleserens utskriftsinnstillinger. De er godtatt.
+  - E2e-testen `uj2 prints the move list` sjekker begge titlene.
+  - Planleggingsdokumentene er oppdatert: UX-DR52, AD-17 og kriteriet for Story 8.4 i `epics.md`, regelen for utskriftsruten i `ARCHITECTURE-SPINE.md` og toppteksten i `EXPERIENCE.md`. Historikklistene (`ARCHITECTURE-SPINE.md:524`, `EXPERIENCE.md:505`) står som før.
+  - Punktet i `deferred-work.md` er markert som løst.
+  - Sjekker: ESLint, tsc og trace er rene. Vitest: 1076 bestått. Full e2e i fire nettlesere: 760 bestått, 0 feilet, 0 ustabile, 0 hoppet over.
+  - Lukket i `issues.md`: planleggingsdokumentene, og avgjørelsen om tittel, URL og dato.
+
 ### Åpne punkter
 - Justas skal se over Firefox-PDF-ene og ta en ekte ⌘P-utskrift av flyttelista i desktop-Firefox. Sjekk at:
   - Firefox-foten viser «1 of N»;
+  - toppteksten viser «Move list · <plan>»;
   - ingen bånd står alene nederst på en side.
-  
-  Avgjør også om det er greit at Firefox skriver ut sidetittelen, URL-en (localhost og plan-id) og datoen i topp- og bunnteksten.
-- Planleggingsdokumentene beskriver fortsatt de gamle utskriftsreglene for flyttelista. Det gjelder `epics.md:288` og `:1872`, `ARCHITECTURE-SPINE.md:297` og `EXPERIENCE.md:326`. Se `deferred-work.md`.
