@@ -1,4 +1,4 @@
-import { HEADLINE, LOG_OUT_OPENS_MS, PANELS, turnDemoOn } from "./support/auth";
+import { HEADLINE, LOG_OUT_OPENS_MS, logIn, PANELS, turnDemoOn } from "./support/auth";
 import { expect, type Page, test } from "./support/test";
 
 // UJ-5 "an examiner tries the app" (Story 9.6, FR-40, FR-50, NFR-5, UX-DR54): the demo front page.
@@ -145,5 +145,58 @@ test.describe("uj5 the demo front page", () => {
     await hero(page).getByRole("link", { name: "Create account" }).click();
     await expect(page).toHaveURL(/\/signup$/);
     await expect(page.getByRole("region", { name: "Create account" })).toBeVisible();
+  });
+
+  test("fr50 uj5 opening the app always starts on the front page, signed in or not, and the opened page follows", async ({
+    page,
+  }) => {
+    // Signed out: a link into a page opens the front page first; Log in then opens the linked page.
+    await page.goto("/plans/new?from=link");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(hero(page).getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
+    await hero(page).getByRole("link", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await logIn(page, "demo", "demo");
+    await expect(page).toHaveURL(/\/plans\/new\?from=link$/);
+    await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveText("DE");
+
+    // Signed in, the app link opens the front page with its three ways in, not the saved-plans list.
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/$/);
+    const main = hero(page);
+    await expect(main.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Log in" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Create account" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Demo version" })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveCount(0);
+
+    // Signed in, a fresh open of the saved-plans list lands on the front page; Demo version opens it.
+    await page.goto("/plans");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(main.getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
+    await main.getByRole("button", { name: "Demo version" }).click();
+    await expect(page).toHaveURL(/\/plans$/);
+    await expect(page.getByRole("heading", { name: "Saved plans", level: 1 })).toBeVisible();
+
+    // A reload is not opening the app: the page stays open.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Saved plans", level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/\/plans$/);
+
+    // A tab opened from an app page opens the clicked page, not the front page. The demo routes
+    // cover the whole context, so the new tab sees the demo flag on too.
+    await turnDemoOn(page.context());
+    const [tab] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.evaluate(() => void window.open("/plans/new", "_blank")),
+    ]);
+    await expect(tab).toHaveURL(/\/plans\/new$/);
+    await expect(tab.getByRole("banner").getByRole("button", { name: "User menu" })).toHaveText("DE");
+    await expect(tab).toHaveURL(/\/plans\/new$/);
+    // The same tab opening the app by address does land on the front page: the rule is live there.
+    await tab.goto("/plans");
+    await expect(tab).toHaveURL(/\/$/);
+    await expect(hero(tab).getByRole("heading", { level: 1, name: HEADLINE })).toBeVisible();
+    await tab.close();
   });
 });

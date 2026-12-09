@@ -5,23 +5,63 @@
 // in app/layout.tsx around the shell, so a logged-out visitor never sees the toolbar, the launcher
 // or plan data, and no plan query fires. While the session is pending nothing renders; a failed
 // session read still renders the app (the API guard keeps the data protected). The page it sends to
-// Log in (path and query) opens again after Log in (epic-9 retro item 80).
+// Log in (path and query) opens again after Log in (epic-9 retro item 80). On the public deployment
+// (FEATURE_AUTH and FEATURE_DEMO on) the app always opens on the landing page `/`: the first page of
+// a load that opens the app (a link, a typed address, a new tab or window, Back from another site, a
+// reopened or restored tab) that is not `/`, Log in or Create account is replaced with `/`, signed
+// in or not, and opens after Log in, Create account or Demo version. A reload, or a tab opened from
+// an app page (same-origin referrer), keeps its page, and later pages of the load open as usual.
 
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 
 import { type Session, useSession } from "@/lib/api/session";
 import { sessionExpiry } from "@/lib/api/session-expiry";
-import { isAuthPath, isFrontPagePath, LOGIN_HREF } from "@/lib/view-state/urls";
+import { FRONT_PAGE_HREF, isAuthPath, isFrontPagePath, LOGIN_HREF } from "@/lib/view-state/urls";
 
-export type GuardDecision = "render" | "wait" | "redirect";
+/** `front-page`: the fresh-open rule sends this first page of a load to the landing page `/`. */
+export type GuardDecision = "render" | "wait" | "redirect" | "front-page";
 
 export type GuardSession = { isPending: boolean; data?: Session };
 
-/** What the guard does on `pathname` for this session state. */
-export function guardDecision(pathname: string, session: GuardSession): GuardDecision {
+/**
+ * The first page of the document, for the fresh-open rule. `navigationType` is how the document
+ * was loaded (`PerformanceNavigationTiming.type`: "navigate" for a link, a typed address, a new tab
+ * or window; "back_forward" for Back from another site or a reopened or restored tab; "prerender";
+ * "reload"; null when unknown). `fromApp` is true when the load came from an app page (its
+ * `document.referrer` is same-origin: a tab opened from the app, a hard navigation mid-session).
+ * `handled` is true once the rule has had its one chance in this document.
+ */
+export type FirstPage = { navigationType: string | null; fromApp: boolean; handled: boolean };
+
+/** The rule never fires: no first page is given (e.g. a test of the other decisions). */
+const NO_FIRST_PAGE: FirstPage = { navigationType: null, fromApp: false, handled: true };
+
+/** Load types that open the app; a reload (or an unknown type) keeps its page. */
+const OPENING_TYPES = new Set(["navigate", "back_forward", "prerender"]);
+
+/** True when this first page opens the app: a load not from an app page, of an opening type. */
+function opensTheApp(first: FirstPage): boolean {
+  return !first.handled && !first.fromApp && first.navigationType !== null && OPENING_TYPES.has(first.navigationType);
+}
+
+/** What the guard does on `pathname` for this session state and (optionally) the load's first page. */
+export function guardDecision(
+  pathname: string,
+  session: GuardSession,
+  first: FirstPage = NO_FIRST_PAGE,
+): GuardDecision {
   if (isAuthPath(pathname)) return "render";
   if (session.isPending) return "wait";
+  // Opening the app always starts on the landing page (public deployment only).
+  if (
+    opensTheApp(first) &&
+    session.data?.feature_auth === true &&
+    session.data.feature_demo === true &&
+    !isFrontPagePath(pathname)
+  ) {
+    return "front-page";
+  }
   // The demo front page (Story 9.6, FR-50): `/` is public when FEATURE_DEMO is on.
   if (isFrontPagePath(pathname) && session.data?.feature_auth === true && session.data.feature_demo === true) {
     return "render";
@@ -34,10 +74,11 @@ export function guardDecision(pathname: string, session: GuardSession): GuardDec
 export type GuardRecorder = { remember: (href: string) => void };
 
 /**
- * Act on a decision: a visitor without a session is sent to Log in (replacing the page). `href`
- * (the page's path and query), when given, is recorded first, so Log in opens it again (a deep
- * link, epic-9 retro item 80). The front page `/` is not recorded: after Log in it is the
- * saved-plans list anyway. The recorder skips auth pages and keeps the first page recorded.
+ * Act on a decision: a visitor without a session is sent to Log in, and the first page of a fresh
+ * load to the landing page `/` (replacing the page). `href` (the page's path and query), when
+ * given, is recorded first, so Log in, Create account or Demo version opens it again (a deep link,
+ * epic-9 retro item 80). The front page `/` is not recorded: after Log in it is the saved-plans
+ * list anyway. The recorder skips auth pages and keeps the first page recorded.
  */
 export function followGuard(
   decision: GuardDecision,
@@ -45,9 +86,58 @@ export function followGuard(
   href?: string,
   recorder: GuardRecorder = sessionExpiry,
 ): void {
-  if (decision !== "redirect") return;
+  if (decision !== "redirect" && decision !== "front-page") return;
   if (href !== undefined && !isFrontPagePath(href.split(/[?#]/)[0])) recorder.remember(href);
-  router.replace(LOGIN_HREF);
+  router.replace(decision === "front-page" ? FRONT_PAGE_HREF : LOGIN_HREF);
+}
+
+/** How this document was loaded (`FirstPage.navigationType`); null outside a browser. */
+export function navigationType(): string | null {
+  if (typeof performance === "undefined" || typeof performance.getEntriesByType !== "function") return null;
+  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type ?? null;
+}
+
+/** True when the document was loaded from an app page (`document.referrer` is same-origin). */
+export function cameFromApp(): boolean {
+  if (typeof document === "undefined" || typeof location === "undefined" || document.referrer === "") return false;
+  try {
+    return new URL(document.referrer).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The fresh-open rule's state for this document (module-level, so only a new document resets it).
+ * `handled` turns true at the first decision that is not `wait`. `leavingFrom` is the page the rule
+ * sent to `/` while that navigation is on its way: the page stays blank (no flash of it, no plan
+ * query) until the path changes.
+ */
+export type FirstPageState = { handled: boolean; leavingFrom: string | null };
+
+const firstPageState: FirstPageState = { handled: false, leavingFrom: null };
+
+/** The load's first page as `guardDecision` sees it on `pathname`. */
+export function firstPageOf(
+  pathname: string,
+  state: FirstPageState = firstPageState,
+  type: string | null = navigationType(),
+  fromApp: boolean = cameFromApp(),
+): FirstPage {
+  return { navigationType: type, fromApp, handled: state.handled && state.leavingFrom !== pathname };
+}
+
+/** Record what the guard decided on `pathname` (from its effect): the rule acts once per document. */
+export function noteFirstPage(
+  decision: GuardDecision,
+  pathname: string,
+  state: FirstPageState = firstPageState,
+): void {
+  if (state.leavingFrom !== null && state.leavingFrom !== pathname) state.leavingFrom = null;
+  if (decision === "wait") return;
+  if (decision === "front-page" && !state.handled) state.leavingFrom = pathname;
+  state.handled = true;
 }
 
 /**
@@ -112,9 +202,10 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const session = useSession();
   const router = useRouter();
-  const decision = guardDecision(pathname, session);
+  const decision = guardDecision(pathname, session, firstPageOf(pathname));
 
   useEffect(() => {
+    noteFirstPage(decision, pathname);
     // The query from the address bar, not `useSearchParams`: that would need a Suspense boundary
     // around the whole app (the guard is in the root layout). Effects run in the browser only.
     const follow = () => followGuardAfterLogout(decision, pathname, router, Date.now(), window.location.search);

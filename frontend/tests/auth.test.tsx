@@ -29,11 +29,17 @@ import {
 } from "@/modules/auth/api";
 import {
   AuthGuard,
+  cameFromApp,
+  type FirstPage,
+  type FirstPageState,
+  firstPageOf,
   followGuard,
   followGuardAfterLogout,
   guardDecision,
   LEAVE_HOLD_MS,
   leaveTo,
+  navigationType,
+  noteFirstPage,
 } from "@/modules/auth/auth-guard";
 import {
   DEMO_VERSION_BUSY_REASON,
@@ -862,6 +868,181 @@ describe("fr40 retro80 deep link after Log in", () => {
     // The hold is gone: a later ordinary redirect records its page again.
     followGuardAfterLogout("redirect", "/plans/p2/parts", router, lapsed + 1, "?aisle=B", recorder);
     expect(recorder.remember).toHaveBeenCalledExactlyOnceWith("/plans/p2/parts?aisle=B");
+  });
+});
+
+// The landing page is never skipped (spec-landing-page-never-skipped): on the public deployment the
+// first page of a fresh load opens `/` first, signed in or not, and that page opens after Log in,
+// Create account or Demo version. A reload, back/forward or a later page of the load is unchanged.
+describe("fr50 the app opens on the landing page", () => {
+  const PUBLIC: Session = { ...AUTH_ON, feature_demo: true };
+  const SIGNED_IN: Session = { ...PUBLIC, user: "Kari7" };
+  const FRESH: FirstPage = { navigationType: "navigate", fromApp: false, handled: false };
+  const answered = (data?: Session) => ({ isPending: false, data });
+
+  it("fr50_a_fresh_open_of_a_deep_link_goes_to_the_landing_page_signed_in_or_not", () => {
+    for (const session of [PUBLIC, SIGNED_IN, { ...PUBLIC, user: "demo" }]) {
+      expect(guardDecision("/plans/5/locations", answered(session), FRESH)).toBe("front-page");
+      expect(guardDecision(SAVED_PLANS_HREF, answered(session), FRESH)).toBe("front-page");
+    }
+  });
+
+  it("fr50_the_landing_page_and_the_ways_in_are_not_sent_anywhere_on_a_fresh_open", () => {
+    expect(guardDecision(FRONT_PAGE_HREF, answered(SIGNED_IN), FRESH)).toBe("render");
+    expect(guardDecision(FRONT_PAGE_HREF, answered(PUBLIC), FRESH)).toBe("render");
+    for (const path of [LOGIN_HREF, SIGNUP_HREF, `${LOGIN_HREF}/`]) {
+      expect(guardDecision(path, answered(SIGNED_IN), FRESH)).toBe("render");
+      expect(guardDecision(path, answered(PUBLIC), FRESH)).toBe("render");
+    }
+  });
+
+  it("fr50_a_reload_keeps_its_page_and_back_forward_or_prerender_opens_the_landing_page", () => {
+    for (const type of ["reload", null]) {
+      const first: FirstPage = { navigationType: type, fromApp: false, handled: false };
+      expect(guardDecision("/plans/5/overview", answered(SIGNED_IN), first)).toBe("render");
+      // Signed out, it still needs a login, as before.
+      expect(guardDecision("/plans/5/overview", answered(PUBLIC), first)).toBe("redirect");
+    }
+    // Back from another site, a reopened or restored tab, a prerendered activation: opening the app.
+    for (const type of ["back_forward", "prerender"]) {
+      const first: FirstPage = { navigationType: type, fromApp: false, handled: false };
+      expect(guardDecision("/plans/5/overview", answered(SIGNED_IN), first)).toBe("front-page");
+      expect(guardDecision("/plans/5/overview", answered(PUBLIC), first)).toBe("front-page");
+    }
+  });
+
+  it("fr50_a_tab_opened_from_an_app_page_opens_its_page", () => {
+    for (const type of ["navigate", "back_forward", "prerender"]) {
+      const first: FirstPage = { navigationType: type, fromApp: true, handled: false };
+      expect(guardDecision("/plans/5/overview", answered(SIGNED_IN), first)).toBe("render");
+      // Signed out, it still needs a login, as before.
+      expect(guardDecision("/plans/5/overview", answered(PUBLIC), first)).toBe("redirect");
+    }
+  });
+
+  it("fr50_a_same_origin_referrer_is_from_the_app_and_none_or_another_site_is_not", () => {
+    expect(cameFromApp()).toBe(false); // no document in Vitest
+    const at = (referrer: string) => {
+      vi.stubGlobal("document", { referrer });
+      vi.stubGlobal("location", { origin: "https://swp.example" });
+      try {
+        return cameFromApp();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(at("https://swp.example/plans/5/overview")).toBe(true);
+    expect(at("")).toBe(false);
+    expect(at("https://www.google.com/")).toBe(false);
+    expect(at("http://swp.example/plans")).toBe(false);
+    expect(at("not a url")).toBe(false);
+  });
+
+  it("fr50_a_later_page_of_the_load_opens_as_usual", () => {
+    const later: FirstPage = { navigationType: "navigate", fromApp: false, handled: true };
+    expect(guardDecision("/plans/5/overview", answered(SIGNED_IN), later)).toBe("render");
+    expect(guardDecision("/plans/5/overview", answered(PUBLIC), later)).toBe("redirect");
+  });
+
+  it("nfr5_with_the_demo_flags_off_a_fresh_open_is_unchanged", () => {
+    const local: Session = { ...AUTH_ON, user: "Kari7" };
+    expect(guardDecision("/plans/5/overview", answered(local), FRESH)).toBe("render");
+    expect(guardDecision("/plans/5/overview", answered(AUTH_ON), FRESH)).toBe("redirect");
+    expect(guardDecision(FRONT_PAGE_HREF, answered(AUTH_ON), FRESH)).toBe("redirect");
+    const authOff: Session = { ...PUBLIC, feature_auth: false };
+    expect(guardDecision("/plans/5/overview", answered(authOff), FRESH)).toBe("render");
+  });
+
+  it("fr50_a_pending_or_failed_session_read_keeps_todays_behaviour", () => {
+    expect(guardDecision("/plans/5/overview", { isPending: true }, FRESH)).toBe("wait");
+    expect(guardDecision("/plans/5/overview", answered(undefined), FRESH)).toBe("render");
+  });
+
+  it("fr50_the_landing_page_replaces_the_deep_link_and_log_in_opens_it", () => {
+    const expiry = new SessionExpiry();
+    const router = { replace: vi.fn() };
+    followGuardAfterLogout("front-page", "/plans/5/locations", router, Date.now(), "?aisle=A", expiry);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(FRONT_PAGE_HREF);
+    expect(expiry.isWaiting()).toBe(false);
+    expect(afterLoginHref("Kari7", expiry)).toBe("/plans/5/locations?aisle=A");
+    expect(afterLoginHref("Kari7", expiry)).toBe(SAVED_PLANS_HREF);
+  });
+
+  it("fr50_signed_in_demo_version_then_opens_the_page_that_was_opened", () => {
+    const expiry = new SessionExpiry();
+    followGuard("front-page", { replace: vi.fn() }, SAVED_PLANS_HREF, expiry);
+    expect(afterLoginHref("demo", expiry)).toBe(SAVED_PLANS_HREF);
+    followGuard("front-page", { replace: vi.fn() }, "/plans/5/overview", expiry);
+    expect(afterLoginHref("demo", expiry)).toBe("/plans/5/overview");
+  });
+
+  it("fr50_the_rule_acts_once_per_document_and_keeps_the_page_left_blank_until_it_is_gone", () => {
+    const state: FirstPageState = { handled: false, leavingFrom: null };
+    const deep = "/plans/5/overview";
+    const decide = (pathname: string, session: Session) =>
+      guardDecision(pathname, answered(session), firstPageOf(pathname, state, "navigate", false));
+
+    // While the session is pending nothing is decided yet.
+    expect(guardDecision(deep, { isPending: true }, firstPageOf(deep, state, "navigate", false))).toBe("wait");
+    noteFirstPage("wait", deep, state);
+    expect(state.handled).toBe(false);
+
+    // The session answers: the first page goes to `/` and stays blank until the path changes.
+    expect(decide(deep, SIGNED_IN)).toBe("front-page");
+    noteFirstPage("front-page", deep, state);
+    expect(decide(deep, SIGNED_IN)).toBe("front-page");
+    noteFirstPage("front-page", deep, state);
+
+    // `/` opens: the rule is spent, and in-app navigation is unchanged from here on.
+    expect(decide(FRONT_PAGE_HREF, SIGNED_IN)).toBe("render");
+    noteFirstPage("render", FRONT_PAGE_HREF, state);
+    expect(state).toEqual({ handled: true, leavingFrom: null });
+    expect(decide(deep, SIGNED_IN)).toBe("render");
+    expect(decide(SAVED_PLANS_HREF, SIGNED_IN)).toBe("render");
+  });
+
+  it("fr50_a_first_page_that_needs_no_landing_page_spends_the_rule", () => {
+    // `/` and Log in are not sent anywhere; with the demo flags off no page is.
+    for (const [path, session] of [
+      [FRONT_PAGE_HREF, PUBLIC],
+      [LOGIN_HREF, PUBLIC],
+      [SAVED_PLANS_HREF, { ...AUTH_ON, user: "Kari7" }],
+    ] as const) {
+      const state: FirstPageState = { handled: false, leavingFrom: null };
+      const decision = guardDecision(path, answered(session), firstPageOf(path, state, "navigate", false));
+      expect(decision).toBe("render");
+      noteFirstPage(decision, path, state);
+      expect(state.handled).toBe(true);
+      // The next page of the load (e.g. after Log in) opens without the landing page.
+      expect(guardDecision(SAVED_PLANS_HREF, answered(SIGNED_IN), firstPageOf(SAVED_PLANS_HREF, state, "navigate", false))).toBe(
+        "render",
+      );
+    }
+  });
+
+  it("fr50_the_guard_renders_nothing_on_a_deep_link_opened_fresh", () => {
+    expect(navigationType()).toBeNull(); // no browser navigation entry in Vitest
+    const spy = vi.spyOn(performance, "getEntriesByType");
+    try {
+      const app = (
+        <AuthGuard>
+          <p>app</p>
+        </AuthGuard>
+      );
+      nav.pathname = "/plans/5/overview";
+      nav.session = answered(SIGNED_IN);
+      spy.mockReturnValue([{ type: "navigate" } as unknown as PerformanceEntry]);
+      expect(navigationType()).toBe("navigate");
+      expect(html(app)).toBe("");
+      spy.mockReturnValue([{ type: "reload" } as unknown as PerformanceEntry]);
+      expect(html(app)).toBe("<p>app</p>");
+      // Flags off: a fresh open renders the page as before.
+      spy.mockReturnValue([{ type: "navigate" } as unknown as PerformanceEntry]);
+      nav.session = answered({ ...AUTH_ON, user: "Kari7" });
+      expect(html(app)).toBe("<p>app</p>");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

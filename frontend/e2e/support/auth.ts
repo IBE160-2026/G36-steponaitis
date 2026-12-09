@@ -1,4 +1,4 @@
-import type { Route } from "@playwright/test";
+import type { BrowserContext, Route } from "@playwright/test";
 
 import { type APIRequestContext, expect, type Page } from "./test";
 
@@ -61,7 +61,8 @@ const DEMO_LOGIN_WAIT_MS = 500;
  * The e2e server runs as a local install (FEATURE_DEMO off, which keeps the suite free of the
  * 50-plan demo cap), so the demo is turned on in this browser only: GET /api/session is rewritten
  * to `feature_demo: true` and POST /api/auth/demo is forwarded to a real `demo`/`demo` login.
- * `onDemo` sees the method of every request to /api/auth/demo.
+ * `onDemo` sees the method of every request to /api/auth/demo. Given a browser context instead of a
+ * page, the routes apply to every page of it, including tabs the app opens.
  *
  * With the demo on, `demo` is not throttled (FR-50, AD-18). The local install does throttle it:
  * attempts are counted before the password check, so five `demo` logins in flight at once (the
@@ -69,7 +70,7 @@ const DEMO_LOGIN_WAIT_MS = 500;
  * success clears the count. A `demo` login through these routes therefore sends a 429 again, as
  * the worker login in support/test.ts does, so the page sees what the demo deployment gives.
  */
-export async function turnDemoOn(page: Page, onDemo?: (method: string) => void) {
+export async function turnDemoOn(page: Page | BrowserContext, onDemo?: (method: string) => void) {
   const demoLogin = async (route: Route, headers: Record<string, string>) => {
     const url = new URL("/api/auth/login", route.request().url()).toString();
     const postData = JSON.stringify({ username: "demo", password: "demo" });

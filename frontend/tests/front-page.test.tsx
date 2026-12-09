@@ -72,7 +72,9 @@ describe("fr50 the start page decides on the client", () => {
 
   it("fr50_home_decision_for_every_session_state", () => {
     expect(homeDecision(PUBLIC)).toBe("front-page"); // public, logged out
-    expect(homeDecision({ ...PUBLIC, user: "demo" })).toBe("saved-plans"); // public, logged in
+    // Public, logged in: the app always opens on the landing page, signed in or not.
+    expect(homeDecision({ ...PUBLIC, user: "demo" })).toBe("front-page");
+    expect(homeDecision({ ...PUBLIC, user: "Kari7" })).toBe("front-page");
     expect(homeDecision({ ...PUBLIC, feature_demo: false })).toBe("saved-plans"); // local (the guard sends it to Log in first)
     expect(homeDecision({ ...PUBLIC, feature_auth: false, feature_demo: false })).toBe("saved-plans"); // auth off
     expect(homeDecision({ ...PUBLIC, feature_auth: false })).toBe("saved-plans"); // demo on, auth off: no login exists
@@ -82,13 +84,24 @@ describe("fr50 the start page decides on the client", () => {
   it("fr50_home_page_renders_nothing_while_pending_and_the_front_page_for_a_public_visitor", () => {
     nav.session = { isPending: true, data: undefined };
     expect(html(<HomePage demoAction={SLOT} />)).toBe("");
-    nav.session = { isPending: false, data: { ...PUBLIC, user: "demo" } };
+    nav.session = { isPending: false, data: { ...PUBLIC, feature_demo: false, user: "demo" } };
     expect(html(<HomePage demoAction={SLOT} />)).toBe("");
     nav.session = { isPending: false, data: PUBLIC };
     const markup = html(<HomePage demoAction={SLOT} />);
     expect(markup).toContain("Every move comes with a reason.");
     expect(markup).toContain("Demo slot");
     expect(SAVED_PLANS_HREF).toBe("/plans");
+  });
+
+  it("fr50_home_page_shows_the_landing_page_with_its_three_ways_in_to_a_signed_in_visitor", () => {
+    nav.session = { isPending: false, data: { ...PUBLIC, user: "Kari7" } };
+    const markup = html(<HomePage demoAction={SLOT} />);
+    expect(markup).toContain("Every move comes with a reason.");
+    expect(anchor(markup, "Log in")).toContain(`href="${LOGIN_HREF}"`);
+    expect(anchor(markup, "Create account")).toContain(`href="${SIGNUP_HREF}"`);
+    expect(markup).toContain("Demo slot");
+    // No Continue or Open saved plans button.
+    expect(markup).not.toMatch(/>Continue<|Open saved plans/);
   });
 });
 
