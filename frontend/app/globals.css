@@ -377,7 +377,7 @@ tr[data-row-index]:focus-visible {
  * the page box, its page numbers, the page ground and the sonner toast portal. Firefox (checked
  * in 162) draws no `@page` margin boxes; there the page numbers come from its own print footer
  * ("Print headers and footers", on by default but remembered once unticked). Firefox prints them
- * as "1 of N" and adds the page title, URL and date to its header and footer.
+ * as "1 of N" and adds the tab title (the move list sets "Move list · <plan>"), URL and date.
  */
 @media print {
   @page {

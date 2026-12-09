@@ -35,6 +35,8 @@ test("uj2 prints the move list", async ({ page, request }) => {
 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: `Move list · ${name}`, level: 1 })).toBeVisible();
+  // The tab title is the paper's: Firefox prints it in its page header, and it names a saved PDF.
+  await expect(page).toHaveTitle(`Move list · ${name}`);
   await expect(main.locator("[data-move-list-data]")).toContainText("Data as of");
   await expect(main.locator("[data-move-list-data]")).toHaveText(/ · \d+ rounds?$/);
   await expect(main.locator("[data-move-list-generated]")).toContainText("Generated");
@@ -82,6 +84,7 @@ test("uj2 prints the move list", async ({ page, request }) => {
   // Back on the step with the view cached: the paper waits for the mount fetch (AD-17).
   await main.getByRole("link", { name: "Back to Recommendations", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/plans/${planId}/recommendations$`));
+  await expect(page).toHaveTitle("Smart Warehouse Planner");
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;

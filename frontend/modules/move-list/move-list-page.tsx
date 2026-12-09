@@ -11,7 +11,7 @@
 // globals.css. Firefox draws no `@page` margin boxes: there its own print footer numbers the pages.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button, buttonClassName } from "@/components/common/button";
 import { PlanLoadError, PlanOpening, showsLoadError } from "@/components/common/plan-status";
@@ -179,6 +179,16 @@ export type MoveListViewProps = {
 export function MoveListView({ planId, view, onPrint, printing = false, error = null }: MoveListViewProps) {
   const empty = view.rounds.length === 0;
   const disabledReason = empty ? NO_MOVES_TO_PRINT : printing ? PRINT_BUSY : undefined;
+  // The tab title is the paper's title: Firefox prints it in its own page header (with the URL
+  // and date, which a page cannot turn off), and browsers offer it as the "Save to PDF" name.
+  const title = moveListTitle(view.header.name);
+  useEffect(() => {
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
   return (
     <div className="flex flex-col gap-4 px-page-gutter py-5 print:p-0">
       <div data-move-list-actions className="flex flex-wrap items-center gap-3 print:hidden">
