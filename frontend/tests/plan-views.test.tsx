@@ -18,6 +18,7 @@ import { openingText, showsLoadError } from "@/components/common/plan-status";
 import { SettingsList, settingsRows } from "@/components/common/settings-list";
 import { ApiError, INTERNAL_MESSAGE, internalError } from "@/lib/api/errors";
 import { planAisleCategoriesKey } from "@/lib/api/aisle-categories";
+import { SESSION_KEY } from "@/lib/api/session";
 import {
   fetchPlans,
   fetchPlanSummary,
@@ -546,6 +547,29 @@ describe("ad12 retro50 plan_not_found is scoped to the plan on screen", () => {
     expect(await commands.sendWithEvents(OTHER_ID, mark)).toEqual({ outcome: "dropped", events: [], notified: true });
     expect(notify).toHaveBeenCalledTimes(2);
     expect(replace).toHaveBeenCalledTimes(2);
+  });
+
+  it("fr40_fr50_a_401_get_after_log_out_leaves_the_page_open", async () => {
+    // Log out opened the demo front page; a list query that refetched as the cache was cleared
+    // answers 401 there.
+    vi.stubGlobal("window", { location: { pathname: "/", search: "" } });
+    const replace = vi.fn();
+    const { queryClient } = createAppQueryClient({ replace }, vi.fn());
+    const session = { feature_auth: true, feature_demo: true, max_upload_bytes: 1, user: "demo" };
+    const unauthenticated = () => Promise.reject(new ApiError(401, "unauthenticated", "Log in to continue."));
+
+    // Logged out already: nothing opens.
+    queryClient.setQueryData(SESSION_KEY, { ...session, user: null });
+    await expect(queryClient.fetchQuery({ queryKey: ["plans"], queryFn: unauthenticated })).rejects.toBeInstanceOf(ApiError);
+    expect(replace).not.toHaveBeenCalled();
+
+    // Still logged in (the session ended at the server): Log in opens, as before.
+    queryClient.setQueryData(SESSION_KEY, session);
+    await expect(queryClient.fetchQuery({ queryKey: ["plans", 2], queryFn: unauthenticated })).rejects.toBeInstanceOf(
+      ApiError,
+    );
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/login");
+    expect(queryClient.getQueryData<{ user: string | null }>(SESSION_KEY)?.user).toBeNull();
   });
 });
 

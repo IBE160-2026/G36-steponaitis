@@ -40,11 +40,24 @@ export function createAppQueryClient(
     // The plan in the address bar now: a late 404 for a plan the planner has left is ignored.
     planOnScreen: () => planIdOfPath(window.location.pathname),
   };
+  // A 401 GET once the cached session is already logged out (Log out, or an expiry already on its
+  // way to Log in) changes nothing: the guard sends a guarded page to Log in, and a public page
+  // stays. Without this, a query that refetched as Log out cleared the cache (the saved-plans list
+  // still mounted) answered 401 on the demo front page Log out had opened, and Log in opened instead.
+  // Commands keep `shared`: they wait on the expiry's promise for Log in.
+  const queries: QueryErrorEffects = {
+    ...shared,
+    sessionExpired: () => {
+      const session = client.getQueryData<Session>(SESSION_KEY);
+      if (session?.feature_auth === true && session.user == null) return Promise.resolve("other-user");
+      return shared.sessionExpired();
+    },
+  };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
     // One shared hook for every GET (AD-12): a deleted plan on screen goes back to the
     // saved-plans list, an ended session to Log in.
-    queryCache: new QueryCache({ onError: queryErrorHandler(shared) }),
+    queryCache: new QueryCache({ onError: queryErrorHandler(queries) }),
   });
   return { queryClient: client, effects: shared };
 }
