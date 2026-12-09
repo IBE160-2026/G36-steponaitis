@@ -341,6 +341,32 @@ test("uj1 wall crops in the recommendation detail, show on the wall and the plan
   expect(Math.max(...counts)).toBe(2);
 });
 
+// UX-DR34 (full e2e run 2026-12-09): the detail opens with its wall crops at their own size, so
+// Apply stays where it first showed while the crops' walls arrive. A fresh page has no layout
+// cached; a fixed-height stand-in for the crops used to move Apply down under a click. The layout
+// answers 1 s late, so a detail shown before it would be measured before its crops.
+test("uj1 ux_dr34 apply keeps its place while the detail's wall crops load", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const planId = (await createSamplePlan(request, `Crops in place ${randomUUID().slice(0, 8)}`)).id;
+  await command(request, planId, { type: "set_best_mark", mark: { kind: "aisle", aisle: "A" } });
+  await command(request, planId, { type: "run" });
+  await page.route("**/api/imports/*/layout", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
+
+  await page.goto(`/plans/${planId}/recommendations`);
+  const detail = page.getByRole("main").getByRole("region", { name: "Selected recommendation" });
+  const apply = detail.getByRole("button", { name: "Apply", exact: true });
+  await expect(apply).toBeVisible();
+  const first = await apply.boundingBox();
+  await expect(detail.locator("[data-crop]").first()).toBeVisible();
+  const drawn = await apply.boundingBox();
+  expect(first).not.toBeNull();
+  expect(drawn?.y).toBe(first?.y);
+  expect(drawn?.x).toBe(first?.x);
+});
+
 // Epic-7 retro item 60 (R3): a confirmed Run from the page closes the move toast, so its Undo
 // cannot reverse a move under the new run without saying so.
 test("uj1 fr35 retro60 a confirmed page run closes the move toast and its undo", async ({ page, request }) => {

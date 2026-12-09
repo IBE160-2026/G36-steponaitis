@@ -66,10 +66,10 @@ export async function selectRecommendation(main: Locator, row: Pick<RecRow, "num
 }
 
 /**
- * The detail's Apply, once it can be clicked where it stays. Until the import's layout has loaded,
- * a fixed 160 px space (`data-crop-placeholder=""`) stands in for the wall crops; the crops that
- * replace it are taller and move Apply down, so a click at that moment lands on nothing (full e2e
- * run 2026-12-09, Firefox). The layout is read once per import, so only the first detail waits.
+ * The detail's Apply, once it can be clicked where it stays: the import layout has loaded, so no
+ * stand-in for the wall crops (`data-crop-placeholder=""`) is left to be replaced. The page waits
+ * for the layout before it shows the detail; this keeps the tests' clicks safe should that change
+ * (full e2e run 2026-12-09, Firefox: a click landed while the crops moved Apply down).
  */
 export async function applyButton(detail: Locator): Promise<Locator> {
   const apply = detail.getByRole("button", { name: "Apply", exact: true });

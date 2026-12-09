@@ -219,7 +219,8 @@ export function CropsView({
   );
 }
 
-/** A fixed-height space while the layout loads, so the detail does not jump. */
+/** A space while the layout loads. The Recommendations page waits for the layout before it shows
+ * the detail, so this shows only where the layout is not read first. */
 function CropsLoading() {
   return <div aria-hidden="true" className="h-40 rounded-lg bg-band" data-crop-placeholder="" />;
 }

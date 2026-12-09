@@ -12,6 +12,7 @@
 // The selected row's detail is detail.tsx; its wall crops and Show on the Locations wall
 // (Story 10.5) are crops.tsx, wired here as render props that read the layout and walls.
 
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Popover, Tabs } from "radix-ui";
 import {
@@ -42,6 +43,7 @@ import {
   usePlanRecommendations,
   usePlanSummary,
 } from "@/lib/api/plans";
+import { importLayoutQueryOptions } from "@/lib/api/imports";
 import { type CommandBody, type SendResult, useConsistentPlanQueries, usePlanCommands } from "@/lib/commands";
 import { applyCommand, applyOtherCommand, applyReason, sendApply as sendApplyFlow } from "@/lib/commands/apply";
 import { sendReset } from "@/lib/commands/reset";
@@ -738,6 +740,11 @@ export function RecommendationsPage({ planId }: { planId: string }) {
   const summary = usePlanSummary(planId);
   const recommendations = usePlanRecommendations(planId);
   const data = useConsistentPlanQueries([summary, recommendations]);
+  // The import layout is waited for with the view (unless it fails), so the detail opens with its
+  // wall crops at their own size: a stand-in of a fixed height that the crops then replaced moved
+  // Apply under a click. Read once per import and kept (`importLayoutQueryOptions`).
+  const importId = summary.data?.import_id;
+  const layout = useQuery({ ...importLayoutQueryOptions(importId ?? ""), enabled: importId !== undefined });
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
   const searchParams = useSearchParams();
   const tab = parseRecommendationsTab(searchParams);
@@ -746,7 +753,7 @@ export function RecommendationsPage({ planId }: { planId: string }) {
     (next: RecommendationsTab) => window.history.replaceState(null, "", recommendationsTabHref(planId, next)),
     [planId],
   );
-  if (data) {
+  if (data && !layout.isPending) {
     const [summaryData, view] = data;
     return (
       <RecommendationsView
