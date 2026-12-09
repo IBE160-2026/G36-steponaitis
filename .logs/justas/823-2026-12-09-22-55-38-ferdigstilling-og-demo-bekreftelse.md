@@ -1,0 +1,21 @@
+# Ferdigstilling og bekreftelse før Demo version
+
+## 2026-12-09 kl. 22:55 — Justas
+
+### Oppgave
+Justas har testet alle funksjonene og spurte hva som gjenstår før appen er ferdig, og om den kan leveres til læreren slik den er. Deretter: fiks de gjenværende åpne punktene først.
+
+### Plan
+- Gikk gjennom `sprint-status.yaml` (alle 109 stories og 126 retro-action items `done`), `issues.md` (to åpne punkter), siste logg, CI og den offentlige siden (`/api/health` svarer ok, forsiden 200, `feature_auth` og `feature_demo` på).
+- Beslutninger fra Justas: Demo version skal spørre først når en innlogget bruker (ikke demo) trykker den; låsegrensen på 3 s lukkes som «fungerer som planlagt».
+- Bygget med `bmad-build` (oneshot); spec: [spec-demo-version-asks-before-switching.md](../../.docs/implementation-artifacts/spec-demo-version-asks-before-switching.md).
+
+### Resultat
+- Commit `eefebe277c3f90207f7f92c9d44178f50a4c58c9`: bekreftelsesdialog «Switch to the demo account?» med «You are logged in as <bruker>. Demo version logs you out and logs you in as demo. To come back, log in again with your own password.», Cancel (fokusert) og Switch. Cancel/Escape endrer ingenting og gir fokuset tilbake til Demo version; Switch kjører Demo version. Gjelder forsiden og Log in-siden; utlogget besøkende og `demo` spørres aldri. Ny felles hook `frontend/modules/auth/demo-switch-confirm.tsx`, logikk og tekst i `frontend/modules/auth/api.ts`; EXPERIENCE.md oppdatert.
+- Review (blind hunter): teksten «Your own plans stay saved.» var misvisende (planer er felles for alle brukere) – Justas valgte ny tekst; testsvakheter rettet; DemoFooter som dupliserer Demo version-knappen ført i `deferred-work.md`; resten avvist med begrunnelse i specens Review Triage Log.
+- Lukket issues-punktet om 3 s `lock_timeout` (Story 6.4): fungerer som planlagt – en travel lagring får 503, og kommandoklienten prøver igjen 4 ganger (1, 2, 4, 8 s, `RETRY_DELAYS_MS` i `frontend/lib/commands/client.ts`), så ingenting går tapt. Ingen kodeendring.
+- Verifisert: Vitest 1092 bestått; lint, typecheck, lint:imports og trace OK; pytest 1579 bestått, 2 hoppet over – to NFR-8-tidstester feilet under last fra samtidig e2e, men bestod når de ble kjørt alene (backend ikke endret); `npm run e2e` 768 bestått i chromium, firefox, msedge og webkit (0 feilet/flaky/hoppet over).
+
+### Åpne punkter
+- Etter deploy: klikk gjennom den offentlige siden (Demo version, en plan, Log out) og prøv den nye bekreftelsen med en egen konto.
+- Sjekk kursets innleveringskrav (rapport, refleksjonsnotat, presentasjon, format, lærerens tilgang til GitHub-repoet) mot repoet – kravene finnes ikke i repoet.
