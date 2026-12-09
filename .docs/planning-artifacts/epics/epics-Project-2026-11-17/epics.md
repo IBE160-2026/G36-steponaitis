@@ -252,7 +252,7 @@ From `DESIGN.md` (visual tokens and components) and `EXPERIENCE.md` (behaviour, 
 - UX-DR25 `[M1]`: Search field (Parts, Locations and wall headers; not the launcher): one field over part numbers, descriptions and location codes, results listed separately for parts and locations; a part result opens the part panel (M2: and selects its location on the wall); a location result opens the Locations table filtered to its aisle with the row focused (M2: opens the wall at that bin); no-match copy.
 - UX-DR26 `[M1]`: Manual move dialog: from-location preselected when the part has one, to-location autocomplete over the Locations file; inline refusals for the from-location and virtual locations ("This is the from-location. Choose another." / "FLSKRS is a virtual location, not a shelf."); "to an occupied location: stock is added together"; driven by the server preview (AD-3). Since 2026-11-29 an occupied to-location shows the drop dialog's occupied question in place of **Move** ("<to> is occupied", parts to move back, keep-in-place warning, **Swap** / **Put together** / **Cancel**, UX-DR50) and sends `swap` or `put_together`. Shipped in M1 with Story 4.3 (not only from M2): the move-back case says "This undoes move 4: … and the move is removed." with confirm **Remove move**, and an FR-34 merge toast "Combined into one move: … (Manual)."
 - UX-DR27 `[M1]`: Locations table (M1 page, later Open as list): FR-14 columns, aisle / occupied-empty / best filters, per-aisle and whole-warehouse occupancy line.
-- UX-DR28 `[M1]`: Best-location marking on the table (M1): Whole aisle | Level | Single location mode, Level picker with "in this aisle | in all aisles", Mark/Unmark per row in Single mode, the mode's button unmarks an exactly equal mark, live "best · empty" counts and **Reset** (the filter's aisle or all locations, behind a destructive confirm; changed 2026-11-30: the list of marks with remove buttons is gone); mark change toast "Best-location marks changed · N recommendations are now outdated" with View.
+- UX-DR28 `[M1]`: Best-location marking on the table (M1): Whole aisle | Level | Single location mode, Level picker with "in this aisle | in all aisles", Mark/Unmark per row in Single mode, the mode's button unmarks an exactly equal mark, live "best · empty" counts and **Reset** (the filter's aisle or all locations, behind a destructive confirm; changed 2026-11-30: the list of marks with remove buttons is gone); mark change toast "Best-location marks changed · N recommendations are now outdated · Run recommendations to continue" with View.
 - UX-DR29 `[M1]`: Pick groups data table under the heading "Overview of parts often picked together": part A, part B, shared jobs, each part's current location (other locations with stock on a second line), "Same aisle" (ink with link glyph) / "Different aisles"; server order; empty-state copy.
 - UX-DR30 `[M2]`: Saved-plans list: rows (name, data-as-of, upload date, created/edited by and at) open the plan; row menu with Delete… and New Plan from this import; delete confirm dialog copy; empty state "No plans yet…" with "Demo files: data/sample/"; New Plan primary.
 
@@ -1355,7 +1355,7 @@ So that I only apply moves I understand and that still make sense.
 
 **Given** a best-location mark change that outdates recommendations
 **When** the mark command succeeds
-**Then** the mark toast from Epic 3 reads "Best-location marks changed · 3 recommendations are now outdated" with **View**, which opens the Outdated tab, and no Undo (UX-DR14, UX-DR28).
+**Then** the mark toast from Epic 3 reads "Best-location marks changed · 3 recommendations are now outdated · Run recommendations to continue" with **View**, which opens the Outdated tab, and no Undo (UX-DR14, UX-DR28).
 
 ### Story 5.6: Apply all
 
@@ -2284,7 +2284,7 @@ So that I can mark aisles, levels and single locations where I can see them.
 
 **Given** a confirmed mark change
 **When** recommendations become outdated
-**Then** the toast "Best-location marks changed · 3 recommendations are now outdated" offers **View** (opens the Outdated tab) and no Undo, and the rails, frames, BEST tags and counts redraw from the server (FR-29, UX-DR14)
+**Then** the toast "Best-location marks changed · 3 recommendations are now outdated · Run recommendations to continue" offers **View** (opens the Outdated tab) and no Undo, and the rails, frames, BEST tags and counts redraw from the server (FR-29, UX-DR14)
 **And** no drag happens in this step: a click always means mark.
 
 **Given** a Playwright run

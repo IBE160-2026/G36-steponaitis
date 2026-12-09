@@ -194,12 +194,13 @@ export const VIEW_LABEL = "View";
 
 /**
  * The toast after a mark change (UX-DR14, UX-DR28): "Best-location marks changed · 3
- * recommendations are now outdated" (singular for 1); the plain sentence when none are.
+ * recommendations are now outdated · Run recommendations to continue" (singular for 1); the plain
+ * sentence when none are. The Recommendations step stays unchecked until the next run (UX-DR6).
  */
 export function marksChangedText(outdatedCount: number): string {
   if (outdatedCount <= 0) return MARKS_CHANGED;
   const verb = outdatedCount === 1 ? "is" : "are";
-  return `Best-location marks changed · ${plural(outdatedCount, "recommendation", "recommendations")} ${verb} now outdated`;
+  return `Best-location marks changed · ${plural(outdatedCount, "recommendation", "recommendations")} ${verb} now outdated · Run recommendations to continue`;
 }
 
 /** A move's rule as words: "Rule 1", "Rule 2", "Rule 3" or "Manual" (the move toast, the move list). */

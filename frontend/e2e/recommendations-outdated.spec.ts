@@ -44,7 +44,7 @@ test("uj1 sees recommendations outdated by a mark change", async ({ page, reques
   expect(outdated).toBeGreaterThan(0);
   const noun = outdated === 1 ? "recommendation is" : "recommendations are";
   await expect(toast).toHaveText(
-    `Best-location marks changed · ${outdated.toLocaleString("en-US")} ${noun} now outdated`,
+    `Best-location marks changed · ${outdated.toLocaleString("en-US")} ${noun} now outdated · Run recommendations to continue`,
   );
   await expect(toasts(page).getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
 

@@ -312,8 +312,8 @@ describe("uxdr best locations step", () => {
 
     const onView = vi.fn();
     for (const [events, message, hasView] of [
-      [[removed, marks, filled], "Best-location marks changed · 3 recommendations are now outdated", true],
-      [[removed, { ...marks, count: 1 }], "Best-location marks changed · 1 recommendation is now outdated", true],
+      [[removed, marks, filled], "Best-location marks changed · 3 recommendations are now outdated · Run recommendations to continue", true],
+      [[removed, { ...marks, count: 1 }], "Best-location marks changed · 1 recommendation is now outdated · Run recommendations to continue", true],
       [[removed], MARKS_CHANGED, false],
     ] as const) {
       const notify = vi.fn();

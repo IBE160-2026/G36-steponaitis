@@ -553,7 +553,7 @@ test("uj1 unmarking an aisle on the wall outdates recommendations with View and 
   const outdated = after.recommendations.filter((rec) => rec.outdated?.cause === "marks").length;
   expect(outdated).toBeGreaterThan(0);
   const noun = outdated === 1 ? "recommendation is" : "recommendations are";
-  await expect(toast).toHaveText(`Best-location marks changed · ${n(outdated)} ${noun} now outdated`);
+  await expect(toast).toHaveText(`Best-location marks changed · ${n(outdated)} ${noun} now outdated · Run recommendations to continue`);
   await expect(toasts(page).getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await expect(main.getByText("No best locations yet.", { exact: false })).toBeVisible();
 

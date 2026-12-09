@@ -134,11 +134,11 @@ describe("fr29 outdated causes and the marks toast", () => {
   });
 
   it("fr29_marks_toast_singular_and_plural", () => {
-    expect(marksChangedText(3)).toBe("Best-location marks changed · 3 recommendations are now outdated");
-    expect(marksChangedText(1)).toBe("Best-location marks changed · 1 recommendation is now outdated");
+    expect(marksChangedText(3)).toBe("Best-location marks changed · 3 recommendations are now outdated · Run recommendations to continue");
+    expect(marksChangedText(1)).toBe("Best-location marks changed · 1 recommendation is now outdated · Run recommendations to continue");
     expect(marksChangedText(0)).toBe("Best-location marks changed.");
     expect(MARKS_CHANGED).toBe("Best-location marks changed.");
-    expect(marksChangedText(1200)).toBe("Best-location marks changed · 1,200 recommendations are now outdated");
+    expect(marksChangedText(1200)).toBe("Best-location marks changed · 1,200 recommendations are now outdated · Run recommendations to continue");
   });
 });
 
