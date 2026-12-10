@@ -60,6 +60,15 @@ test.describe("uj3 reopen a plan", () => {
     await expect(page).toHaveURL(viewUrl);
     await expect(page.getByRole("complementary", { name: part })).toBeVisible();
 
+    // The flow bar's step on screen keeps the view: Locations links to the current URL, and a click
+    // leaves the aisle, the list and the part panel as they are (epic-6 retro item 51, flow bar half).
+    const locationsPill = page.getByRole("navigation", { name: "Plan steps" }).getByRole("link", { name: /Locations/ });
+    await expect(locationsPill).toHaveAttribute("aria-current", "step");
+    await expect(locationsPill).toHaveAttribute("href", `/plans/${plan.id}/locations?aisle=B&mode=list&part=${encodeURIComponent(part)}`);
+    await locationsPill.click();
+    await expect(page).toHaveURL(viewUrl);
+    await expect(page.getByRole("complementary", { name: part })).toBeVisible();
+
     await reopenFromList(page, plan.name);
 
     await expect(page).toHaveURL(viewUrl);

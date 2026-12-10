@@ -32,7 +32,7 @@ import {
   stepCountLines,
   stepState,
 } from "@/lib/launcher";
-import { FLOW_STEPS, type StepKey } from "@/lib/view-state/steps";
+import { FLOW_STEPS, isStepView, type StepKey } from "@/lib/view-state/steps";
 import {
   NEW_PLAN_HREF,
   newPlanFromHref,
@@ -44,7 +44,6 @@ import {
 } from "@/lib/view-state/urls";
 import {
   entryTarget,
-  isStepView,
   Launcher,
   LauncherBody,
   type LauncherBodyProps,

@@ -6,6 +6,7 @@
 - source_spec: `.docs/implementation-artifacts/spec-16-0-production-hardening-before-going-public.md`
   summary: The Recommendations page ignores Alt+A (and Alt+K, Alt+O) without feedback while a change is saving.
   evidence: `recommendations-page.tsx` `onRegionKeyDown` returns when `savingReason` is set; the e2e flake at `recommendations-page.spec.ts:25` (2/20 on baseline) was this. The test now waits for Apply to be enabled; the shortcut itself still gives no feedback.
+  resolved: 2026-12-10 — dropped for good (won't fix) by Justas: keyboard use is not important. `spec-flow-bar-current-step-keeps-view-and-demo-footer-reuse.md`.
 
 - source_spec: `.docs/implementation-artifacts/spec-16-1-live-on-the-public-vercel-url.md`
   summary: Unverified (would be medium): the `api` service's `functions."swp/main.py".excludeFiles` in `vercel.json` may resolve against the repo root instead of the service root, so `backend/tests/` and `backend/var/` (local SQLite files) could be bundled into the Vercel function.
@@ -65,6 +66,7 @@
 - source_spec: `.docs/implementation-artifacts/spec-epic-6-retro-item-51-launcher-and-delete-hand-offs.md`
   summary: The flow bar's current-step pill links to the bare step URL, so clicking it on `/plans/A/locations?aisle=3&part=P` drops the query and `RememberPlanView` stores the empty view (the launcher half of this was fixed in retro item 51).
   evidence: `toolbar.tsx` passes `hrefFor={(step) => planStepHref(planId, step)}` to `FlowBar`; pre-existing, and R3 and item 51's intent name only the launcher. Decide whether the current-step pill should keep the view or act as a reset.
+  resolved: 2026-12-10 — `spec-flow-bar-current-step-keeps-view-and-demo-footer-reuse.md`: Justas chose keep the view; the current-step pill links to the current URL on a step's own view (`stepOnScreenHref`/`stepLinkHref` in `lib/view-state/urls.ts`, shared with the launcher).
 - source_spec: `.docs/implementation-artifacts/spec-epic-10-retro-item-87-level-mode-marking-accessible.md`
   summary: In Firefox the wall's scroll region (`AisleWall`, `[data-wall-scroll]`) is its own tab stop when the wall overflows, so Level mode has Reset → region → toolbar → grid, and the Locations wall gets the extra stop too.
   evidence: A debug Tab run on 2026-12-08 at 1440×900 gave Reset → "Aisle A wall, scrollable" → level button → cell in Firefox; Chromium skips the region. It predates item 87 (the epic-10 retro's "the 10.2 scroll region adds no tab stop" holds only for Chromium). A fix (`tabIndex={-1}` on the region) changes the shared wall and drops Firefox's keyboard scrolling of the box, so decide it on its own.
@@ -76,3 +78,4 @@
 - source_spec: `.docs/implementation-artifacts/spec-demo-version-asks-before-switching.md`
   summary: The Log in page's `DemoFooter` builds its own Demo version button instead of reusing `DemoVersionButtonView` from demo-version-button.tsx.
   evidence: Pre-existing duplication; the demo-switch change had to wire the focus ref into both buttons (`demoRef` and `buttonRef`).
+  resolved: 2026-12-10 — `spec-flow-bar-current-step-keeps-view-and-demo-footer-reuse.md`: `DemoFooter` renders `DemoVersionButtonView`.

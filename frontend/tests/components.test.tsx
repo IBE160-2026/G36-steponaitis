@@ -9,7 +9,7 @@ import { CONFIRM_BUTTON_ORDER } from "@/components/common/confirm-dialog";
 import { Icon, ICON_NAMES } from "@/components/common/icons";
 import { Input, InputError, InputErrorSlot } from "@/components/common/input";
 import { toastDurationMs } from "@/components/common/toast";
-import { planStepHref } from "@/lib/view-state/urls";
+import { planStepHref, stepLinkHref, stepOnScreenHref } from "@/lib/view-state/urls";
 
 // Shared components (UX-DR3, UX-DR6, UX-DR10, UX-DR11, UX-DR14, UX-DR16) under NFR-10 (WCAG 2.2 AA)
 // and NFR-11 (English UI, glossary terms). Rendered to static markup; Vitest has no DOM.
@@ -217,6 +217,29 @@ describe("nfr11 flow bar steps", () => {
     expect(markup).not.toContain('href="/plans/p1/overview"');
     expect(markup).not.toContain('href="/plans/p1/before-after"');
     expect(markup).not.toContain('href="/plans/p1/move-list"');
+  });
+
+  it("fr9_flow_bar_step_on_screen_keeps_the_query", () => {
+    const here = "/plans/p1/locations?aisle=3&part=P";
+    expect(stepOnScreenHref("/plans/p1/locations", "aisle=3&part=P")).toBe(here);
+    expect(stepOnScreenHref("/plans/p1/locations", "")).toBe("/plans/p1/locations");
+    expect(stepOnScreenHref("/plans/p1/print", "aisle=A")).toBe("/plans/p1/print?aisle=A");
+    // Not a step's own view: no current href.
+    for (const path of ["/plans/p1/categories/check", "/plans/p1/overview", "/plans/p1/settings", "/plans", "/plans/new"]) {
+      expect(stepOnScreenHref(path, "aisle=3")).toBeUndefined();
+    }
+
+    // The pill on screen links to the current URL; every other step to its own bare URL.
+    const markup = html(
+      <FlowBar currentStep="locations" hrefFor={(step) => stepLinkHref("p1", step, "locations", here)} />,
+    );
+    expect(markup.match(/<a /g)).toHaveLength(7);
+    expect(markup).toMatch(/<a [^>]*aria-current="step" href="\/plans\/p1\/locations\?aisle=3&amp;part=P"/);
+    expect(markup).toContain('href="/plans/p1/best-locations"');
+    expect(markup).toContain('href="/plans/p1/print"');
+    // On the Category check, Categories opens `/categories`.
+    const check = stepOnScreenHref("/plans/p1/categories/check", "aisle=3");
+    expect(stepLinkHref("p1", "categories", "categories", check)).toBe("/plans/p1/categories");
   });
 });
 

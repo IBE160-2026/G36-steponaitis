@@ -5,7 +5,14 @@
 // (`/plans/new`, with `?from=<planId>` to reuse that plan's import, FR-2). So is the plan's last view, kept per browser (`swp:plan:<id>:view`, Story 6.2),
 // which the bare `/plans/<id>` opens.
 
-import { type ViewKey, viewFromKey, viewFromSegment, viewSegment } from "@/lib/view-state/steps";
+import {
+  isStepView,
+  type StepKey,
+  type ViewKey,
+  viewFromKey,
+  viewFromSegment,
+  viewSegment,
+} from "@/lib/view-state/steps";
 import { planViewKey, readStored, writeStored } from "@/lib/view-state/storage";
 
 /**
@@ -290,4 +297,23 @@ export function parsePlanPath(pathname: string): PlanPath | null {
     return null;
   }
   return { planId, view: isCheck ? "categories/check" : segments[2] };
+}
+
+/**
+ * The current path and query when the page on screen is a flow step's own view
+ * (`/plans/<id>/<segment>`); undefined elsewhere (`categories/check`, Overview, Settings, …).
+ * The step on screen links here, so following it keeps the view (epic-6 retro item 51).
+ */
+export function stepOnScreenHref(pathname: string, search: string): string | undefined {
+  const planPath = parsePlanPath(pathname);
+  if (!planPath || !isStepView(planPath.view)) return undefined;
+  return search ? `${pathname}?${search}` : pathname;
+}
+
+/**
+ * A flow step link's `href` (the launcher and the flow bar): `currentHref` for the step on screen
+ * when it is set (`stepOnScreenHref`), the step's own bare URL for every other step.
+ */
+export function stepLinkHref(planId: string, step: StepKey, currentStep?: StepKey, currentHref?: string): string {
+  return step === currentStep && currentHref !== undefined ? currentHref : planStepHref(planId, step);
 }

@@ -2,7 +2,9 @@
 
 // Flow bar (UX-DR6, UX-DR58): the seven plan steps as navigation. From 1024px wide it is a track of
 // steps; below that it collapses to one button that opens the same list in a popover. With no plan
-// there is nothing to link to, so steps are plain text until `hrefFor` is given (Story 1.9).
+// there is nothing to link to, so steps are plain text until `hrefFor` is given (Story 1.9). The
+// link of `onScreenStep`, which goes to the page already on screen, neither scrolls the page nor
+// prefetches it (its query changes as the view changes, and the page is already loaded).
 
 import Link from "next/link";
 import { Popover } from "radix-ui";
@@ -15,6 +17,8 @@ export type FlowBarProps = {
   currentStep?: StepKey;
   doneSteps?: readonly StepKey[];
   hrefFor?: (step: StepKey) => string;
+  /** The step whose link is the page on screen (its own view, with its query); it does not scroll. */
+  onScreenStep?: StepKey;
 };
 
 type StepState = "current" | "done" | "not-reached";
@@ -82,12 +86,14 @@ function StepItem({
   done,
   tone,
   hrefFor,
+  onScreen,
 }: {
   step: FlowStep;
   state: StepState;
   done: boolean;
   tone: Tone;
   hrefFor?: (step: StepKey) => string;
+  onScreen: boolean;
 }) {
   const className = cn(
     "flex items-center gap-1.5 whitespace-nowrap type-button font-medium",
@@ -101,17 +107,23 @@ function StepItem({
         : "text-ink",
   );
   const ariaCurrent = state === "current" ? ("step" as const) : undefined;
+  const linkProps = {
+    className,
+    "aria-current": ariaCurrent,
+    scroll: !onScreen,
+    prefetch: onScreen ? false : undefined,
+  };
   return (
     <li>
       {hrefFor ? (
         tone === "paper" ? (
           <Popover.Close asChild>
-            <Link href={hrefFor(step.key)} className={className} aria-current={ariaCurrent}>
+            <Link href={hrefFor(step.key)} {...linkProps}>
               <StepContent step={step} state={state} done={done} tone={tone} />
             </Link>
           </Popover.Close>
         ) : (
-          <Link href={hrefFor(step.key)} className={className} aria-current={ariaCurrent}>
+          <Link href={hrefFor(step.key)} {...linkProps}>
             <StepContent step={step} state={state} done={done} tone={tone} />
           </Link>
         )
@@ -127,7 +139,7 @@ function StepItem({
 const POPOVER_FADE =
   "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 duration-150";
 
-export function FlowBar({ currentStep, doneSteps = [], hrefFor }: FlowBarProps) {
+export function FlowBar({ currentStep, doneSteps = [], hrefFor, onScreenStep }: FlowBarProps) {
   const items = (tone: Tone) =>
     FLOW_STEPS.map((step) => (
       <StepItem
@@ -137,6 +149,7 @@ export function FlowBar({ currentStep, doneSteps = [], hrefFor }: FlowBarProps) 
         done={doneSteps.includes(step.key)}
         tone={tone}
         hrefFor={hrefFor}
+        onScreen={step.key === onScreenStep}
       />
     ));
 

@@ -519,6 +519,8 @@ describe("fr50 demo version", () => {
     expect(button![0]).toContain("border-border"); // tertiary
     expect(button![0]).toContain('data-icon="play"');
     expect(button![0]).toContain('type="button"');
+    // It renders exactly as the shared Demo version button (the front page's).
+    expect(on).toContain(html(<DemoVersionButtonView className="w-full" />));
     // The "or" rule sits after the Create account link and before the button.
     const or = on.indexOf(">or<");
     expect(or).toBeGreaterThan(on.indexOf(">Create account</a>"));

@@ -7,10 +7,12 @@
 // On Log in and Create account (Story 9.1) it holds only the product mark and name.
 // On plan paths the launcher slot (Story 6.5) follows the flow bar; the toolbar never imports a module.
 // On every page but Log in and Create account the account slot (the avatar user menu, Story 9.3) sits at the right end.
+// The flow bar's step on screen links to the current path and query, so clicking it keeps the view
+// (as the launcher does, epic-6 retro item 51); it reads the query in its own Suspense boundary.
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
 
 import { FlowBar } from "@/components/common/app-shell/flow-bar";
 import { PlanPlate, PlanPlatePlaceholder, planMenuItems } from "@/components/common/app-shell/plan-plate";
@@ -18,7 +20,29 @@ import { ProductMark } from "@/components/common/app-shell/product-mark";
 import { usePlans, usePlanSummary } from "@/lib/api/plans";
 import { usePlanCommands } from "@/lib/commands";
 import { type StepKey, stepFromSegment } from "@/lib/view-state/steps";
-import { isAuthPath, parsePlanPath, planStepHref, SAVED_PLANS_HREF } from "@/lib/view-state/urls";
+import {
+  isAuthPath,
+  parsePlanPath,
+  SAVED_PLANS_HREF,
+  stepLinkHref,
+  stepOnScreenHref,
+} from "@/lib/view-state/urls";
+
+type PlanFlowBarProps = { planId: string; currentStep?: StepKey; doneSteps: StepKey[] };
+
+/** The flow bar on a plan path: the step on screen links to the current URL with its query. */
+function PlanFlowBar({ planId, currentStep, doneSteps }: PlanFlowBarProps) {
+  const pathname = usePathname() ?? "";
+  const currentHref = stepOnScreenHref(pathname, useSearchParams()?.toString() ?? "");
+  return (
+    <FlowBar
+      currentStep={currentStep}
+      doneSteps={doneSteps}
+      hrefFor={(step) => stepLinkHref(planId, step, currentStep, currentHref)}
+      onScreenStep={currentHref !== undefined ? currentStep : undefined}
+    />
+  );
+}
 
 function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
   const summary = usePlanSummary(planId);
@@ -28,6 +52,7 @@ function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
   // Opening the menu refetches the list, so a plan deleted elsewhere leaves it (epic-6 retro item 51).
   const plans = usePlans();
   const { saved } = usePlanCommands(planId);
+  const currentStep = stepFromSegment(view);
   const doneSteps: StepKey[] = summary.data?.steps.filter((step) => step.checked).map((step) => step.key) ?? [];
   return (
     <>
@@ -45,11 +70,13 @@ function PlanToolbarParts({ planId, view }: { planId: string; view: string }) {
       ) : (
         <PlanPlatePlaceholder />
       )}
-      <FlowBar
-        currentStep={stepFromSegment(view)}
-        doneSteps={doneSteps}
-        hrefFor={(step) => planStepHref(planId, step)}
-      />
+      <Suspense
+        fallback={
+          <FlowBar currentStep={currentStep} doneSteps={doneSteps} hrefFor={(step) => stepLinkHref(planId, step)} />
+        }
+      >
+        <PlanFlowBar planId={planId} currentStep={currentStep} doneSteps={doneSteps} />
+      </Suspense>
     </>
   );
 }

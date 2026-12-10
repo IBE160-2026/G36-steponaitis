@@ -13,14 +13,12 @@ import { notFound, useRouter } from "next/navigation";
 import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/common/button";
-import { Icon } from "@/components/common/icons";
 import { Input } from "@/components/common/input";
 import { refreshSessionAs, useSession } from "@/lib/api/session";
 import { SIGNUP_HREF } from "@/lib/view-state/urls";
 
 import {
   afterLoginHref,
-  DEMO_VERSION_LABEL,
   LOGIN_LEAD,
   LOGIN_TITLE,
   type LoginForm,
@@ -31,6 +29,7 @@ import {
 } from "./api";
 import { AuthAlert, AuthCard } from "./auth-card";
 import { useDemoSwitchConfirm } from "./demo-switch-confirm";
+import { DemoVersionButtonView } from "./demo-version-button";
 import { PasswordInput } from "./password-input";
 
 const SUBMITTING_REASON = "Logging in.";
@@ -71,16 +70,7 @@ function DemoFooter({
         <span>or</span>
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </div>
-      <Button
-        ref={demoRef}
-        variant="tertiary"
-        className="w-full"
-        disabledReason={busy ? SUBMITTING_REASON : undefined}
-        onClick={onDemo}
-      >
-        <Icon name="play" />
-        {DEMO_VERSION_LABEL}
-      </Button>
+      <DemoVersionButtonView busy={busy} className="w-full" buttonRef={demoRef} onClick={onDemo} />
     </div>
   );
 }

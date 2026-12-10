@@ -68,8 +68,8 @@ import {
   YOU_ARE_HERE,
 } from "@/lib/launcher";
 import { cn } from "@/lib/utils";
-import { type StepKey, stepFromSegment, viewSegment } from "@/lib/view-state/steps";
-import { parsePlanPath, planOpenHref, planStepHref } from "@/lib/view-state/urls";
+import { type StepKey, stepFromSegment } from "@/lib/view-state/steps";
+import { parsePlanPath, planOpenHref, planStepHref, stepLinkHref, stepOnScreenHref } from "@/lib/view-state/urls";
 
 export const LAUNCHER_LABEL = "Launcher";
 export const OPEN_LAUNCHER_LABEL = "Open the launcher";
@@ -273,7 +273,7 @@ function StepMarking({
     <div role="group" aria-label={step.name} className="relative flex min-w-0 flex-col">
       <StepMarker state={state} />
       <Link
-        href={step.key === currentStep && currentHref !== undefined ? currentHref : planStepHref(planId, step.key)}
+        href={stepLinkHref(planId, step.key, currentStep, currentHref)}
         aria-current={current ? "step" : undefined}
         onClick={preventAnd(() => onActivate({ kind: "step", id: `step:${step.key}`, step }))}
         className={cn(
@@ -600,15 +600,6 @@ export function LauncherClose() {
 // The button, the shortcut, the dialog and the confirm.
 
 /**
- * Whether the plan path's view (`parsePlanPath(...).view`) is a flow step's own view: `locations`
- * is, `categories/check` (under Categories) and `overview` are not.
- */
-export function isStepView(view: string): boolean {
-  const step = stepFromSegment(view);
-  return step !== undefined && view === viewSegment(step);
-}
-
-/**
  * Where activating an entry goes: undefined for an action, null for the step on screen (`currentStep`
  * with `currentHref` set: the drawer only closes and the page keeps its query), else the entry's href.
  */
@@ -640,19 +631,16 @@ type PendingConfirm = { confirm: LauncherConfirm; run: () => void };
 function PlanLauncher({
   planId,
   currentStep,
-  onStepView,
   actions,
 }: {
   planId: string;
   currentStep?: StepKey;
-  /** The page on screen is `currentStep`'s own view (`/plans/<id>/<segment>`, no sub-view). */
-  onStepView: boolean;
   actions: readonly LauncherAction[];
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "";
   const viewQuery = useSearchParams()?.toString() ?? "";
-  const currentHref = onStepView ? (viewQuery ? `${pathname}?${viewQuery}` : pathname) : undefined;
+  const currentHref = stepOnScreenHref(pathname, viewQuery);
   const summary = usePlanSummary(planId).data;
   const { data: plans, refetch: refetchPlans } = usePlans();
   const { sendWithEvents, disabledReason } = usePlanCommands(planId);
@@ -929,7 +917,6 @@ export function Launcher({ actions = LAUNCHER_ACTIONS }: { actions?: readonly La
         key={planPath.planId}
         planId={planPath.planId}
         currentStep={currentStep}
-        onStepView={isStepView(planPath.view)}
         actions={actions}
       />
     </Suspense>

@@ -51,3 +51,12 @@ export function stepFromSegment(segment: unknown): StepKey | undefined {
   const first = segment.split("/")[0];
   return FLOW_STEPS.find((step) => step.segment === first)?.key;
 }
+
+/**
+ * Whether a plan path's view (`parsePlanPath(...).view`) is a flow step's own view: `locations`
+ * is, `categories/check` (under Categories) and `overview` are not.
+ */
+export function isStepView(view: string): boolean {
+  const step = stepFromSegment(view);
+  return step !== undefined && view === viewSegment(step);
+}
