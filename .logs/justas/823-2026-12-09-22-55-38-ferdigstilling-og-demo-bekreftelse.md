@@ -40,3 +40,17 @@ Commit og push, og fiks de to siste åpne punktene (sjekk av den offentlige side
 
 ### Åpne punkter
 - Justas: skriv refleksjonsrapporten (del 2, 30 %): utviklingsprosessen, utfordringer og løsninger, kritisk vurdering av hvordan KI påvirket sluttresultatet, etiske og teknologiske implikasjoner. Sjekk lengde, format og frist i Canvas.
+
+## 2026-12-10 kl. 16:26 — Justas
+
+### Oppgave
+Justas ba om å markere det siste åpne punktet (refleksjonsrapporten) som ferdig, fordi Justas skriver den selv.
+
+### Plan
+- Lukket punktet i `issues.md` etter Justas' beslutning; ingen andre endringer.
+
+### Resultat
+- `issues.md`: punktet om refleksjonsrapporten (IBE160 del 2, 30 %) markert `[x]` – Justas skriver rapporten selv. Ingen åpne punkter står igjen.
+
+### Åpne punkter
+Ingen.
