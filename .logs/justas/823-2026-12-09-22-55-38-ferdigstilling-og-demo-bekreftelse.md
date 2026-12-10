@@ -20,20 +20,23 @@ Justas har testet alle funksjonene og spurte hva som gjenstår før appen er fer
 - Etter deploy: klikk gjennom den offentlige siden (Demo version, en plan, Log out) og prøv den nye bekreftelsen med en egen konto.
 - Sjekk kursets innleveringskrav (rapport, refleksjonsnotat, presentasjon, format, lærerens tilgang til GitHub-repoet) mot repoet – kravene finnes ikke i repoet.
 
-## 2026-12-10 kl. 06:45 — Justas
+## 2026-12-10 kl. 06:51 — Justas
 
 ### Oppgave
-Commit og push, og fiks de to siste åpne punktene (sjekk av den offentlige siden etter deploy, og kursets innleveringskrav).
+Commit og push, og fiks de to siste åpne punktene (sjekk av den offentlige siden etter deploy, og kursets innleveringskrav). Deretter: fiks det siste punktet (innleveringskravene).
 
 ### Plan
 - Pushet `main` (9d2d932..9077d52), ventet på Vercel og CI.
 - Sjekket den offentlige siden med `npm run e2e:public` og et eget skript i scratchpad som bare i nettleseren lot `/api/session` melde en innlogget egen bruker – slik ble bekreftelsen prøvd uten å lage en konto på den offentlige demoen.
-- Lette etter innleveringskravene i repoet, i GitHub-organisasjonen IBE160-2026 og med nettsøk.
+- Lette etter innleveringskravene i repoet, i GitHub-organisasjonen IBE160-2026 og med nettsøk; fant emnesiden https://www.himolde.no/studier/emner/log/2026/host/ibe160.html.
+- Sammenlignet kravene med repoet og skrev den dokumentasjonen som manglet for del 1. Refleksjonsrapporten (del 2) er gruppens egen vurdering og ble ikke skrevet av KI.
 
 ### Resultat
 - Vercel-deploy av `9077d52` vellykket (GitHub-status «Vercel success» 05:35). CI på `main` grønn i alle jobber (Frontend, Python, tests/app på Postgres 17, E2E Chromium).
 - `npm run e2e:public`: 3 bestått. Live-sjekk: dialogen «Switch to the demo account?» vises med riktig tekst, Cancel sender ingen `/api/auth/demo`, adressen forblir `/`, og fokus går tilbake til Demo version. Et første forsøk ventet forgjeves 30 s på Demo version-knappen (trolig kaldstart på Vercel); de to neste forsøkene gikk på første sidelasting.
-- Innleveringskrav: repoet er offentlig (læreren har tilgang). Lærerens mal-README (commit `71ed207`) krever bare «applikasjon og dokumentasjon av utvikling, testing og kvalitetssikring med KI» – dekket av README, `.docs/` (brief, PRD, arkitektur, UX, epics, specs, retroer) og `.logs/`. Selve oppgaveteksten finnes ikke i repoet, i GitHub-organisasjonen eller på nett.
+- Innleveringskrav (emnesiden for høst 2026): mappeinnlevering i grupper. Del 1, 70 %: prosjektkode og funksjonalitet – en KI-generert applikasjon, der dokumentasjonen må vise hvordan KI ble brukt og hvordan koden ble kvalitetssikret. Del 2, 30 %: refleksjonsrapport med utviklingsprosessen, utfordringer og løsninger, kritisk vurdering av hvordan KI påvirket sluttresultatet, og etiske og teknologiske implikasjoner. Arbeidskrav: godkjent proposal – oppfylt (faglærerens tilbakemelding på briefen 6. okt.: «Gruppen kan gå videre»). Lengde, format og frist står ikke på emnesiden.
+- Repoet er offentlig (læreren har tilgang). Del 1 dekket: appen og bevisene (specs, gjennomganger, tester, CI, retroer, logger) fantes, men ingen samlet oversikt. Commit `02fe5339f6145c71f1b29c0840545749fbe51eeb`: ny side [.docs/ki-bruk-og-kvalitetssikring.md](../../.docs/ki-bruk-og-kvalitetssikring.md) (verktøy, prosess med datoer, kvalitetssikring i åtte punkter, tall, kjente begrensninger, lenker til kildene; alle lenker sjekket) og en Dokumentasjon-seksjon i README som lenker til den.
+- Del 2: ingen refleksjonsrapport i repoet.
 
 ### Åpne punkter
-- Justas: sammenlign oppgaveteksten fra kurset (Canvas e.l.) med repoet – f.eks. om rapport, refleksjonsnotat, presentasjon eller et bestemt innleveringsformat kreves.
+- Justas: skriv refleksjonsrapporten (del 2, 30 %): utviklingsprosessen, utfordringer og løsninger, kritisk vurdering av hvordan KI påvirket sluttresultatet, etiske og teknologiske implikasjoner. Sjekk lengde, format og frist i Canvas.
