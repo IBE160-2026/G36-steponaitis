@@ -54,3 +54,21 @@ Justas ba om å markere det siste åpne punktet (refleksjonsrapporten) som ferdi
 
 ### Åpne punkter
 Ingen.
+
+## 2026-12-10 kl. 17:49 — Justas
+
+### Oppgave
+Justas spurte hva som gjenstår før appen kan leveres. Svar: ingen åpne punkter, alle stories `done`, bare refleksjonsrapporten (del 2, Justas skriver selv) og tre små punkter i `deferred-work.md`. Justas bestemte: dropp punkt 1 for godt (Alt+A/K/O gjør ingenting mens en endring lagres – tastatur er ikke viktig), fiks punkt 2 (flytlinjens nåværende steg mister view-query) og 3 (Log in-sidens DemoFooter dupliserer Demo version-knappen). Deretter: commit og push når e2e passerer.
+
+### Plan
+- Bygget med `bmad-build` (oneshot); spec: [spec-flow-bar-current-step-keeps-view-and-demo-footer-reuse.md](../../.docs/implementation-artifacts/spec-flow-bar-current-step-keeps-view-and-demo-footer-reuse.md).
+- Punkt 2 løst likt launcher-fiksen fra retro item 51: steget på skjermen beholder visningen.
+- Blind review (10 funn): 2 lappet, 1 delvis lappet, 3 false, 4 low avvist – begrunnet i specens Review Triage Log.
+
+### Resultat
+- Commit `17c24abb69bf1459d2731e71b6ab3836c87ba274`: flytlinjens steg på skjermen lenker til gjeldende adresse med query (aisle, listevisning, åpen del), uten scroll og prefetch; fra Category check åpner Categories fortsatt `/categories`. Felles hjelpere `stepOnScreenHref`/`stepLinkHref` i `frontend/lib/view-state/urls.ts` brukes av både launcheren og flytlinjen; `isStepView` flyttet til `frontend/lib/view-state/steps.ts`. `DemoFooter` på Log in bruker nå `DemoVersionButtonView` (ingen synlig endring). EXPERIENCE.md: flytlinje-raden har beslutningen, og snarveistabellen sier at Alt+A/O/K ikke gjør noe mens en endring lagres (ikke fikset, beslutning 2026-12-10). `deferred-work.md`: alle tre punktene markert løst.
+- Overraskelse: første fulle e2e-kjøring feilet `uj7 searches for a part, opens its panel and closes it with Esc` i alle fire nettlesere – med delpanelet åpent ble Parts-lenken `?part=…`, og Next forhåndslastet den (`_rsc`-forespørsel). Rettet med `prefetch={false}` på lenken til siden som allerede vises.
+- Verifisert: Vitest 1093 bestått; lint, typecheck, lint:imports, trace og ruff OK; `npm run e2e` 768 bestått i chromium, firefox, msedge og webkit (0 feilet/flaky/hoppet over). pytest ikke kjørt (ingen backend-endring).
+
+### Åpne punkter
+Ingen.
