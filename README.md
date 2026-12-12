@@ -20,24 +20,18 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 
 Alle skjermbildene (forside, best locations, før/etter, etiketter med QR-kode, kategorisjekk og oversikt med innstillinger) ligger i [`.docs/screenshots/`](.docs/screenshots/). De er tatt av `npm run screenshots` på dataene i `data/sample/`.
 
-Hvordan KI ble brukt og koden kvalitetssikret: [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md). Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes. Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
+Godt å vite:
 
-## Demo og data
-
-Den offentlige demoen inneholder **bare syntetiske demodata**. Ekte firmadata lastes aldri opp dit. Demofilene ligger i `data/sample/` (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`) og lages av `data/generate_demo_data.py`.
-
-Slik kommer du inn i appen:
-
-- **Demo version** på forsiden: hopper over innloggingen og åpner appen med demokontoen.
-- **Log in** med demokontoen: brukernavn `demo`, passord `demo`.
-- **Create account**: lag din egen konto med brukernavn og passord (ingen e-post).
-
-Første gang: velg **New Plan** og last opp de tre filene fra [`data/sample/`](data/sample/) i dette repoet (last dem ned fra GitHub hvis du bruker den offentlige siden). En lokal installasjon har ingen forside, ingen Demo version og ingen innlogging (kontoer er av som standard), så appen åpner rett på listen over planer. Slik slår du på innlogging lokalt: se *Accounts, secrets and the public demo* under.
+- Den offentlige demoen inneholder **bare syntetiske demodata**. Ekte firmadata lastes aldri opp dit. Filene i trinn 2 lages av `data/generate_demo_data.py`.
+- I stedet for **Demo version**, som åpner appen med demokontoen uten innlogging, kan du også bruke **Log in** med brukernavn `demo` og passord `demo`, eller **Create account** for en egen konto med brukernavn og passord (ingen e-post).
+- En lokal installasjon har ingen forside, ingen Demo version og ingen innlogging (kontoer er av som standard), så appen åpner rett på listen over planer. Slik slår du på innlogging lokalt: se *Accounts, secrets and the public demo* under.
 
 ## Dokumentasjon
 
-- [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene.
+- [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene. Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes.
 - Planlegging (brief, PRD, UX, arkitektur, epics): `.docs/planning-artifacts/`. Specs, retrospektiver og sprintstatus: `.docs/implementation-artifacts/`. Sesjonslogger: `.logs/justas/`.
+
+Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
 
 ## Run locally
 
