@@ -39,3 +39,23 @@ Justas ba om den korte innledningen for sensor øverst i README (åpent punkt fr
 
 ### Åpne punkter
 Ingen nye.
+
+## 2026-12-12 kl. 18:33 — Justas
+
+### Oppgave
+Justas ba om to ting: en tabell over vurderingskriteriene for del 1 med hvor hvert kriterium kan sjekkes, og skjermbilder av appen i README. Bakgrunnen var en sammenligning med de andre IBE160-repoene: 38 av 83 grupper har skjermbilder i README, og G74 har en vurderingsmatrise.
+
+### Plan
+- Kriteriene og vektene er hentet fra faglærerens tilbakemelding på briefen (sensorveiledningen for del 1, sju kriterier). Hver lenke er sjekket mot en fil som finnes.
+- Skjermbildene tas med et eget Playwright-oppsett som ikke er en del av e2e-porten. Det bygger produksjonsappen, slår på innlogging og demo og går gjennom sensorstegene på `data/sample/`.
+
+### Resultat
+- `.docs/ki-bruk-og-kvalitetssikring.md` har fått seksjonen «Vurderingskriteriene for del 1»: sju kriterier med vekt, hvor hvert kan sjekkes og kjente begrensninger.
+- Retting av min egen vurdering tidligere i dag: README-en *er* kjørt av en person utenfor gruppen fra en ren checkout (5. des., SM-2, logg 852). Tabellen sier dette.
+- Skjermbildene er tatt med det nye skriptet `npm run screenshots`, som bruker `frontend/playwright.screenshots.config.ts` og `frontend/screenshots/readme.spec.ts` og skriver sju PNG-er til `.docs/screenshots/` (01 forside … 07 etiketter). Alle er sett over. Skriptet bruker vanlig Playwright-`test`, ikke e2e-fixturen som logger inn som en testbruker. Det åpner sidene med en referrer fra appen, fordi demoen ellers sender en side som åpnes utenfra til forsiden (spec-landing-page-never-skipped). Serveren går i APP_ENV=local med FEATURE_AUTH og FEATURE_DEMO på, mot `backend/var/e2e.db`.
+- README: under «Kom i gang (for sensor)» står en rad med tre bilder (02, 04 og 06), en lenke til mappa og en lenke til kriterieseksjonen.
+- `npm run lint` og `npm run typecheck` er grønne, og Vitest plukker ikke opp skjermbildeskriptet (det tar bare med `tests/**`).
+- Endringene er ukommittert: README, KI-dokumentet, `package.json`, de to nye filene i `frontend/` og `.docs/screenshots/`.
+
+### Åpne punkter
+Ingen nye.
