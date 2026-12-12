@@ -4,10 +4,14 @@ Gruppeprosjekt i **IBE160 Programmering med KI** ved Høgskolen i Molde, høsten
 
 Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og kvalitetssikring med KI.
 
+## Medlemmer
+
+- Justas Steponaitis
+
 ## Kom i gang (for sensor)
 
-1. Åpne https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto.
-2. Last ned de tre filene i [`data/sample/`](data/sample/) (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`). Trykk **New Plan**, gi planen et navn, legg filene i de tre feltene og trykk **New Plan**.
+1. Åpne https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
+2. Last ned de tre filene i [`data/sample/`](data/sample/) (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`). Trykk **New Plan**, gi planen et navn, legg filene i de tre feltene og trykk **New Plan** nederst i skjemaet.
 3. Følg stegene i linjen øverst: **Best locations** (merk for eksempel gang A), **Recommendations** (trykk **Run recommendations**, velg et forslag og trykk **Apply**), og til slutt **Move list**, som er den utskrivbare flyttelista. Alt kan angres.
 
 | Lagerveggen (Locations) | Et forslag med begrunnelse (Recommendations) | Flyttelista (Move list) |
@@ -17,12 +21,6 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 Alle skjermbildene (forside, best locations, før/etter, etiketter med QR-kode, kategorisjekk og oversikt med innstillinger) ligger i [`.docs/screenshots/`](.docs/screenshots/). De er tatt av `npm run screenshots` på dataene i `data/sample/`.
 
 Hvordan KI ble brukt og koden kvalitetssikret: [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md). Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes. Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
-
-## Applikasjon
-
-Applikasjonen er publisert på Vercel: https://g36steponaitis.vercel.app
-
-Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
 
 ## Demo og data
 
@@ -40,10 +38,6 @@ Første gang: velg **New Plan** og last opp de tre filene fra [`data/sample/`](d
 
 - [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene.
 - Planlegging (brief, PRD, UX, arkitektur, epics): `.docs/planning-artifacts/`. Specs, retrospektiver og sprintstatus: `.docs/implementation-artifacts/`. Sesjonslogger: `.logs/justas/`.
-
-## Medlemmer
-
-- Justas Steponaitis
 
 ## Run locally
 
@@ -87,7 +81,7 @@ cp backend/.env.example backend/.env
 set -a; . backend/.env; set +a; npm run dev
 ```
 
-Log in as `demo` with the password `demo`. This demo account is created when the backend starts or `swp db upgrade` runs (set `DEMO_PASSWORD` before the first start to choose another password). The same seed loads the starter categories with `demo`: the keyword rules and aisle categories in `backend/settings/starter_categories.toml`, drafted from the synthetic `data/sample/` files, stored only when both category lists are empty, so the planner's own rules and aisle categories are never overwritten. If both lists are emptied, the next backend start (or `swp db upgrade`) loads the starter list again. A local install has no front page and no Demo version button.
+Log in as `demo` with the password `demo`. This demo account is created when the backend starts or `swp db upgrade` runs (set `DEMO_PASSWORD` before the first start to choose another password). The same seed loads the starter categories with `demo`: the keyword rules and aisle categories in `backend/settings/starter_categories.toml`, drafted from the synthetic `data/sample/` files, stored only when both category lists are empty, so the planner's own rules and aisle categories are never overwritten. If both lists are emptied, the next backend start (or `swp db upgrade`) loads the starter list again.
 
 Every setting is a backend environment variable; `backend/.env.example` lists them all with placeholder values only. Never commit a real value. The frontend reads no environment variable: it gets the flags at runtime from `GET /api/session`, so there is no frontend example file.
 
@@ -121,7 +115,7 @@ Generate a `JWT_SECRET` with `python -c "import secrets; print(secrets.token_url
 
 `npm run e2e:production` runs the same checks locally: Playwright builds and starts the app with `APP_ENV=production`, `FEATURE_AUTH` and `FEATURE_DEMO` on and throwaway secrets it generates for that run, then walks the examiner journey (front page, Demo version as `demo`, Log out, Log in as `demo` with that run's password, the Secure session cookie). It never reuses a running server, so stop `npm run dev` first. `npm run e2e:public` runs the same tests against the public deployment (or the origin in `PUBLIC_URL`; set `E2E_DEMO_PASSWORD` too if that deployment's demo password is not `demo`) with the password `demo`. It starts no server and creates no plan and no new account (Demo version recreates the `demo` account if its row is missing); Log in as `demo` writes nothing while Demo version is on. Run it by hand after a deploy. It is not part of CI, which finishes before Vercel deploys.
 
-The public deployment at https://g36steponaitis.vercel.app holds synthetic data only (the files in `data/sample/`); real company data is never uploaded there or committed here. *Deploy* below sets it up with `APP_ENV`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `JWT_SECRET`, `DEMO_PASSWORD`, `FEATURE_AUTH` and `FEATURE_DEMO`. Its `DEMO_PASSWORD` is `demo` and published on purpose, so examiners can Log in as `demo`/`demo`: Demo version already gives the same access without a password. `JWT_SECRET` and the connection strings stay secret. While Demo version is on (`FEATURE_DEMO`), Log in as `demo` is not throttled: wrong passwords for `demo` are not counted and never lock it, because **Demo version** already gives the same session without a password. Every other username is still locked for a minute after five failed logins, and so is `demo` when Demo version is off.
+*Deploy* below sets up the public deployment at https://g36steponaitis.vercel.app with `APP_ENV`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `JWT_SECRET`, `DEMO_PASSWORD`, `FEATURE_AUTH` and `FEATURE_DEMO`. Its `DEMO_PASSWORD` is `demo` and published on purpose, so examiners can Log in as `demo`/`demo`; `JWT_SECRET` and the connection strings stay secret. While Demo version is on (`FEATURE_DEMO`), wrong passwords for `demo` are not counted and never lock it, because **Demo version** already gives the same session without a password. Every other username is still locked for a minute after five failed logins, and so is `demo` when Demo version is off.
 
 ## Deploy
 
@@ -167,7 +161,7 @@ The public URL https://g36steponaitis.vercel.app is one Vercel project with two 
 
 ## Milestone 2 demo
 
-A step-by-step walk through milestone 2 (Epics 1–12) on the synthetic files in `data/sample/`. The public deployment holds synthetic data only; real company data is never uploaded there or committed here.
+A step-by-step walk through milestone 2 (Epics 1–12) on the synthetic files in `data/sample/`.
 
 1. **Install:** `npm install` (Node.js 24, uv and Python 3.12 as in *Run locally*).
 2. **Start:** `npm run dev`, then open http://localhost:3000.
