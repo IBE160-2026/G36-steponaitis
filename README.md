@@ -2,6 +2,8 @@
 
 Gruppeprosjekt i **IBE160 Programmering med KI** ved Høgskolen i Molde, høsten 2026 (15 studiepoeng).
 
+**Smart Warehouse Planner** gjør lagerets eksportfiler om til en plan for flytting av deler. Hver flytting viser regelen og tallene bak den, og ingenting endres før du trykker **Apply**.
+
 Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og kvalitetssikring med KI.
 
 ## Medlemmer
