@@ -22,3 +22,20 @@ Justas ba om en ærlig vurdering av hele applikasjonen: vanskelighetsgrad, funks
 ### Åpne punkter
 - Forbered en muntlig gjennomgang av kjernen (`domain/recommendations.py`, `domain/planning.py`, `app/commands.py`), slik at du kan forklare reglene, replay og samtidighetskontrollen uten hjelp.
 - Vurder en kort inngang for sensor øverst i README (3 steg: åpne demo, last opp `data/sample/`, kjør → bruk), og flytt deploy- og hemmelighetsdetaljene lenger ned.
+
+## 2026-12-12 kl. 18:05 — Justas
+
+### Oppgave
+Justas ba om den korte innledningen for sensor øverst i README (åpent punkt fra vurderingen over).
+
+### Plan
+- Hente knappenavn og stegnavn fra koden (`frontend/lib/view-state/steps.ts`, `frontend/e2e/sm2-flow.spec.ts`, `frontend/e2e/new-plan.spec.ts`), slik at teksten stemmer med grensesnittet.
+- Legge en ny seksjon foran «Applikasjon» uten å endre resten av README.
+
+### Resultat
+- `README.md` har fått seksjonen «Kom i gang (for sensor)» med tre steg: Demo version, New Plan med filene fra `data/sample/`, og deretter Best locations → Recommendations (Run recommendations, Apply) → Move list. Seksjonen lenker også til KI-dokumentet.
+- README-endringen er ukommittert, og ingenting ble kjørt i nettleseren.
+- Deploy-detaljene ble ikke flyttet. Ingen andre seksjoner ble endret.
+
+### Åpne punkter
+Ingen nye.
