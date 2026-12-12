@@ -4,6 +4,14 @@ Gruppeprosjekt i **IBE160 Programmering med KI** ved Høgskolen i Molde, høsten
 
 Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og kvalitetssikring med KI.
 
+## Kom i gang (for sensor)
+
+1. Åpne https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto.
+2. Last ned de tre filene i [`data/sample/`](data/sample/) (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`). Trykk **New Plan**, gi planen et navn, legg filene i de tre feltene og trykk **New Plan**.
+3. Følg stegene i linjen øverst: **Best locations** (merk for eksempel gang A), **Recommendations** (trykk **Run recommendations**, velg et forslag og trykk **Apply**), og til slutt **Move list**, som er den utskrivbare flyttelista. Alt kan angres.
+
+Hvordan KI ble brukt og koden kvalitetssikret: [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md). Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
+
 ## Applikasjon
 
 Applikasjonen er publisert på Vercel: https://g36steponaitis.vercel.app
