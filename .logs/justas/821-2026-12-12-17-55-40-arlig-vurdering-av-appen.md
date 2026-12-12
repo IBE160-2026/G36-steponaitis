@@ -59,4 +59,4 @@ Justas ba om to ting: en tabell over vurderingskriteriene for del 1 med hvor hve
 
 ### Åpne punkter
 Ingen nye.
-- Tillegg (Justas ba om det): to nye skjermbilder i samme skript. `08-category-check.png` viser kategorisjekken: 1 355 deler ligger utenfor gangens kategorier. `09-overview-settings.png` viser hele oversikten med Settings-seksjonen, tatt etter første kjøring, så innstillingene står som «Read-only» med knappen «View settings». README-lista over skjermbilder er oppdatert. Lint og typecheck er grønne, og alt er fortsatt ukommittert.
+- Tillegg (Justas ba om det): to nye skjermbilder i samme skript. `08-category-check.png` viser kategorisjekken: 1 355 deler ligger utenfor gangens kategorier. `09-overview-settings.png` viser hele oversikten med Settings-seksjonen, tatt etter første kjøring, så innstillingene står som «Read-only» med knappen «View settings». README-lista over skjermbilder er oppdatert. Lint og typecheck er grønne. Alt er committet som `de0de1a` og pushet til `origin/main` sammen med loggcommitene `c28414c` og `df9015a`.
