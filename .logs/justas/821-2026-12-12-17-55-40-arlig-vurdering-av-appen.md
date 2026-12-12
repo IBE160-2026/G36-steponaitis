@@ -1,0 +1,24 @@
+# Ærlig vurdering av appen
+
+## 2026-12-12 kl. 17:55 — Justas
+
+### Oppgave
+Justas ba om en ærlig vurdering av hele applikasjonen: vanskelighetsgrad, funksjonalitet, kodekvalitet, bruk av KI-verktøy og helhetsinntrykk.
+
+### Plan
+- Lese README, GOAL.md, `.docs/ki-bruk-og-kvalitetssikring.md`, `issues.md` og `deferred-work.md`.
+- Se på deler av kjernekoden: `domain/recommendations.py`, `app/commands.py`, `store/plans.py`, `wall-grid.tsx`, `lib/copy`.
+- Kjøre alle statiske sjekker, testene og `npm run trace`, og sjekke `/api/health` på den offentlige siden.
+
+### Resultat
+- Alt er grønt: ruff, ruff format, import-linter, ESLint og tsc. pytest ga 1581 bestått og 2 hoppet over, Vitest 1093 bestått. `npm run trace` er OK, og NFR-3 og NFR-4 mangler test, slik dokumentet sier.
+- Den offentlige `/api/health` svarte 200 på 3,3 s (kaldstart).
+- E2E ble ikke kjørt, og ingen klikket seg gjennom brukergrensesnittet. Ingen kode ble endret.
+- Tall: om lag 30 000 linjer kildekode (4 400 av dem er generert `schema.ts`), om lag 83 000 linjer tester, om lag 86 000 ord i planleggingsdokumentene, 761 commits (335 av dem fra 21. til 23. nov.) og om lag 1 100 krav-ID-er i kommentarene i kildekoden.
+- Vurderingen i korte trekk:
+  - **Sterkt:** svært høy vanskelighetsgrad og et stort omfang for IBE160. Arkitekturen er ryddig: lagene håndheves, og kjernen er en steglogg med replay og angring, optimistisk samtidighetskontroll og idempotente kommandoer. Sporbarheten fra krav til test er god, og KI-dokumentet er åpent om hvordan KI ble brukt.
+  - **Svakt:** det er veldig mye dokumentasjon, og kommentarene er fulle av krav-ID-er. Flere filer er over 900 linjer. README-en leses som en driftsmanual. Det er en risiko å måtte forklare kode agenten skrev muntlig. KI-dokumentet skriver «gruppen» om én person, og 78 av 115 specs ble godkjent av agenten selv.
+
+### Åpne punkter
+- Forbered en muntlig gjennomgang av kjernen (`domain/recommendations.py`, `domain/planning.py`, `app/commands.py`), slik at du kan forklare reglene, replay og samtidighetskontrollen uten hjelp.
+- Vurder en kort inngang for sensor øverst i README (3 steg: åpne demo, last opp `data/sample/`, kjør → bruk), og flytt deploy- og hemmelighetsdetaljene lenger ned.
