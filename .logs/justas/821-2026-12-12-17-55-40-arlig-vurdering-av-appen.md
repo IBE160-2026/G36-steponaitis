@@ -34,7 +34,7 @@ Justas ba om den korte innledningen for sensor øverst i README (åpent punkt fr
 
 ### Resultat
 - `README.md` har fått seksjonen «Kom i gang (for sensor)» med tre steg: Demo version, New Plan med filene fra `data/sample/`, og deretter Best locations → Recommendations (Run recommendations, Apply) → Move list. Seksjonen lenker også til KI-dokumentet.
-- README-endringen er ukommittert, og ingenting ble kjørt i nettleseren.
+- README-endringen er committet som `bdaf155` og pushet til `origin/main` sammen med de to loggcommitene før den. CI og deploy ble ikke fulgt opp. Ingenting ble kjørt i nettleseren.
 - Deploy-detaljene ble ikke flyttet. Ingen andre seksjoner ble endret.
 
 ### Åpne punkter
