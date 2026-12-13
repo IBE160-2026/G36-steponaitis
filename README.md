@@ -12,9 +12,19 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 
 ## Kom i gang (for sensor)
 
-1. Åpne https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
-2. Last ned de tre filene i [`data/sample/`](data/sample/) (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`). Trykk **New Plan**, gi planen et navn, legg filene i de tre feltene og trykk **New Plan** nederst i skjemaet.
-3. Følg stegene i linjen øverst: **Best locations** (merk for eksempel gang A), **Recommendations** (trykk **Run recommendations**, velg et forslag og trykk **Apply**), og til slutt **Move list**, som er den utskrivbare flyttelista. Alt kan angres. Hele gjennomgangen står i *Demo walkthrough* under.
+Hele appen kan prøves i nettleseren på de syntetiske filene i `data/sample/`, og alt kan angres. Har du bare noen minutter, holder trinn 1, 2, 4, 5, 6 og 10.
+
+1. **Åpne demoen:** gå til https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
+2. **Ny plan:** last ned de tre filene i [`data/sample/`](data/sample/). Trykk **New Plan**, gi planen et navn og legg `Locations.xlsx` i Locations, `Inventory.xlsx` i Inventory og `transactions.xlsx` i Transactions. Trykk **New Plan** nederst i skjemaet. Planen åpnes på **Overview** med «Data as of 2026-09-30».
+3. **Se deg rundt:** **Parts** viser hver del med klasse (fast, medium, slow, dead) og antall plukk, og klasseknappene filtrerer lista. **Pick groups** viser delene som plukkes sammen. **Locations** viser hylleveggen per gang (**One aisle**) eller hele lageret (**Whole warehouse**).
+4. **Best locations:** åpne **Best locations** og trykk **Open as list**. Velg gang `A` og trykk **Mark aisle A**. Velg så **Level**, nivå `1` og **in all aisles**, og trykk **Mark level 1 in all aisles**. (Steget kan også åpnes som en vegg der du merker ved å klikke. I modusen **Single location** kan du dra over flere plasser for å merke dem på én gang. **Reset** under **Marks** fjerner best locations i den åpne gangen eller i alle ganger.)
+5. **Kjør forslag:** åpne **Recommendations** og trykk **Run recommendations**. Runde 1 viser flyttingene under regel 1, 2 og 3, hver med begrunnelsen i tall og et utsnitt av veggen, pluss oppføringene der det ikke er plass («no space»).
+6. **Apply:** velg et forslag og trykk **Apply** (eller `Alt`/`⌥`+`A`). En melding bekrefter «Applied · move 1, round 1 · …». **Apply all (n)** bruker alle åpne forslag i kjøringen på én gang.
+7. **Manuell flytting og angre:** søk etter en del (`Ctrl`/`⌘`+`/`), åpne den, trykk **Manual move…**, skriv en tom til-plass og bekreft. (Er til-plassen opptatt, spør appen om **Swap** eller **Put together**, som når du drar.) Forslagene som flyttingen berører, vises som utdatert. **Undo last move** øverst i Recommendations (eller **Undo** i meldingen) angrer siste flytting, én om gangen, og forslagene blir som før flyttingen, så du trenger ikke kjøre på nytt. Bare når du angrer en flytting som er eldre enn siste kjøring, blir forslagene i den kjøringen utdatert.
+8. **Dra på veggen:** åpne **Locations**, behold **One aisle**, og dra en del med musa til en tom plass for å flytte den, eller til en opptatt plass og velg **Swap** (eller **Put together**). En swap er to manuelle flyttinger, og angre tar dem tilbake én om gangen. Alt du kan gjøre ved å dra, kan også gjøres med tastaturet via **Manual move…**.
+9. **Før og etter:** trykk `Ctrl`/`⌘`+`K` (eller rutenettknappen i verktøylinja) og åpne **Before/after**. Der ser du per gang hvilke deler som ble flyttet inn og ut, raske deler i best locations, plukkgrupper som holdes samlet, og fyllingsgrad, før → etter.
+10. **Flytteliste og utskrift:** åpne **Move list**. Den viser alle flyttinger per runde i gårekkefølge, med regelen (eller Manual, og «Swap 1/2» for en swap). Trykk **Print** for lista i svart-hvitt på A4.
+11. **Kategorisjekk:** åpne **Categories** i verktøylinja. **Keyword rules** har allerede startreglene (for eksempel `filter` → Filters), og **Aisle categories** gir hver gang A–I sine kategorier, så du trenger ikke sette opp noe. Trykk **Category check**: den viser delene som har en kategori gangen deres ikke har, med tellelinja «… parts outside their aisle's categories · 0 aisles without categories». De fleste delene havner der, fordi de syntetiske dataene plasserer delene tilfeldig; på ekte data er lista kort. Åpne en del for å flytte den, som i trinn 7. Eller trykk **Move parts to categories**: én liste flytter hver del som kan flyttes til en gang med kategorien, og nevner delene som ikke kan flyttes, med årsaken (for eksempel en del i en best location, eller at gangen er full: to ganger i demodataene har flere deler som hører hjemme der enn plasser). En flytting går til en tom plass, eller til en plass som en annen flytting på lista tømmer. En slik rad sier «after» den delen, og **Apply** på den gjør den første flyttingen også. Trykk **Apply** eller **Skip** på én flytting, eller **Apply all** og **Skip all**. **Cancel** (og **Cancel all**) tar en brukt flytting tilbake, eller legger en hoppet-over flytting tilbake på lista. Disse flyttingene tar aldri en del ut av eller inn i en best location, de lar plasser med flere deler være, og de lagres som manuelle flyttinger.
 
 | Lagerveggen (Locations) | Et forslag med begrunnelse (Recommendations) | Flyttelista (Move list) |
 | --- | --- | --- |
@@ -27,48 +37,14 @@ Godt å vite:
 - Den offentlige demoen inneholder **bare syntetiske demodata**. Ekte firmadata lastes aldri opp dit. Filene i trinn 2 lages av `data/generate_demo_data.py`.
 - I stedet for **Demo version**, som åpner appen med demokontoen uten innlogging, kan du også bruke **Log in** med brukernavn `demo` og passord `demo`, eller **Create account** for en egen konto med brukernavn og passord (ingen e-post).
 - En lokal installasjon har ingen forside, ingen Demo version og ingen innlogging (kontoer er av som standard), så appen åpner rett på listen over planer. Slik slår du på innlogging lokalt: se *Accounts, secrets and the public demo* under.
+- 2026-12-05 fulgte en person utenfor gruppen demoflyten i README-en fra en ren checkout, uten feil (SM-2).
 
 ## Dokumentasjon
 
 - [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene. Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes.
 - Planlegging (brief, PRD, UX, arkitektur, epics): `.docs/planning-artifacts/`. Specs, retrospektiver og sprintstatus: `.docs/implementation-artifacts/`. Sesjonslogger: `.logs/justas/`.
 
-Resten av README-en går gjennom hele appen steg for steg (*Demo walkthrough*) og beskriver lokal kjøring, innstillinger og deploy.
-
-## Demo walkthrough
-
-A step-by-step walk through the finished app on the synthetic files in `data/sample/`, from New Plan to the printed move list and the category check. On the public demo, skip steps 1–2 and press **Demo version** instead.
-
-1. **Install:** `npm install` (Node.js 24, uv and Python 3.12 as in *Run locally* below).
-2. **Start:** `npm run dev`, then open http://localhost:3000.
-3. **New Plan:** choose **New Plan**, type a plan name and pick the three files from `data/sample/`: `Locations.xlsx` for Locations, `Inventory.xlsx` for Inventory and `transactions.xlsx` for Transactions. Press **New Plan**. The plan opens on **Overview** with "Data as of 2026-09-30".
-4. **Look around:** **Parts** lists every part with its class (fast, medium, slow, dead) and picks; the class buttons filter the list. **Pick groups** lists the parts that are picked together; **Locations** shows the bin wall per aisle (**One aisle**) or the whole warehouse (**Whole warehouse**).
-5. **Best locations:** open **Best locations** and press **Open as list**. Pick aisle `A` and press **Mark aisle A**. Then choose **Level**, pick level `1`, choose **in all aisles** and press **Mark level 1 in all aisles**. (The step also opens as a wall where you mark by clicking; in **Single location** mode you can also drag across several locations to mark them at once. **Reset** under **Marks** removes the best locations of the open aisle or of all aisles.)
-6. **Run recommendations:** open **Recommendations** and press **Run recommendations**. Round 1 lists the moves under rule 1, rule 2 and rule 3, each with its reason in numbers and a crop of the wall, plus the "no space" entries.
-7. **Apply:** select a recommendation and press **Apply** (or `Alt`/`⌥`+`A`). A toast confirms "Applied · move 1, round 1 · …". **Apply all (n)** applies every open recommendation of the run at once.
-8. **Planning copy — manual move and undo:** search for a part (`Ctrl`+`/`), open it, press **Manual move…**, type an empty to-location and confirm. (Typing an occupied to-location asks **Swap** or **Put together** instead, as a drag does.) The remaining recommendations that the move touches show as outdated. **Undo last move** in the Recommendations header (or **Undo** in the toast) takes back the latest move, one move at a time, and the recommendations are again as they were before that move, so you do not have to run again. Only undoing a move that is older than the latest run makes that run's recommendations outdated.
-9. **Drag on the wall:** open **Locations**, keep **One aisle**, and drag a bin with the mouse onto an empty location to move it, or onto an occupied one and choose **Swap** (or **Put together**). A swap is two manual moves; undo takes them back one at a time. Every drag move can also be made with the keyboard through **Manual move…**.
-10. **Before/after:** press `Ctrl`+`K` (or the grid button in the toolbar) and open **Before/after** to see, per aisle, which parts moved in and out, fast-moving parts in best locations, pick groups kept together and occupancy, before → after.
-11. **Move list and print:** open **Move list**. It lists every move by round in walking order, with the rule (or Manual, and "Swap 1/2" for a swap). Press **Print** for the black-and-white A4 list.
-12. **Category check:** open **Categories** in the toolbar. **Keyword rules** already holds the starter rules (for example `filter` → Filters) and **Aisle categories** gives each aisle A–I its categories, so there is nothing to set up. Press **Category check**: it lists the parts whose category is not among their aisle's categories, with a count line "… parts outside their aisle's categories · 0 aisles without categories". Most parts show up there, because the synthetic data places parts in random locations; on real data the list is short. Open a part to move it, as in step 8. Or press **Move parts to categories**: one list moves every part that can move to an aisle that has its category, and names the parts it cannot move with the reason (for example a part in a best location, or no room in the aisle: two aisles of the demo data have more parts meant for them than locations). A move goes to an empty location, or to one that another move on the list leaves; such a row says "after" that part, and **Apply** on it makes the earlier move too. **Apply** or **Skip** a move, or use **Apply all** and **Skip all**; **Cancel** (and **Cancel all**) takes an applied move back or puts a skipped one back on the list. These moves never take a part out of a best location or put one into a best location, they leave a location that holds several parts alone, and they are saved as manual moves.
-13. **Run every check:**
-
-    ```sh
-    npm run lint:py
-    uv run --directory backend --locked ruff format --check
-    npm run lint:imports
-    npm run lint
-    npm run typecheck
-    npm test
-    npm run trace
-    npx --workspace frontend playwright install chromium firefox webkit   # once; Edge as in Run locally
-    npm run e2e
-    npm run e2e:production
-    ```
-
-    `npm test` includes the answer-key suite (`backend/tests/domain/test_answer_key.py`, all 20 answer-key steps, the move list and the final state, with no skips), the timing check (`backend/tests/app/test_nfr8_timing.py`: import under 10 s, a run under 5 s, one command plus the plan views under 1 s in total, and every plan view under 4 MB on a generated import at `MAX_ROWS_PER_FILE`) and the traceability check. `npm run trace` prints every core requirement (FR-1–FR-40, FR-42, FR-50, FR-51) and every NFR with the test names that carry its ID, and fails if a core FR has no test (SM-7). `npm run e2e` includes `frontend/e2e/sm2-flow.spec.ts`, which in Chromium, Firefox, Edge and WebKit goes through New Plan, Overview, Parts, Pick groups, the aisle A and level 1 marks, a run, applying one recommendation, one manual move, Before/after and the Move list with its print layout.
-
-SM-2 done (2026-12-05): someone outside the group followed this README from a clean checkout and ran the demo flow without errors.
+Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
 
 ## Run locally
 
@@ -100,6 +76,8 @@ Checks:
 | End-to-end against the public deployment, after a deploy (Chromium, by hand only) | `npm run e2e:public` |
 
 Before the first end-to-end run, install the browsers once: `npx --workspace frontend playwright install chromium firefox webkit` (WebKit is Safari's engine). The Edge project uses the installed Microsoft Edge; if it is missing, install it from https://www.microsoft.com/edge or with `npx --workspace frontend playwright install msedge`. Playwright builds and starts the app itself on port 3000 (stop `npm run dev` first) against `backend/var/e2e.db`, which is deleted each time Playwright starts the server itself (a server already running on port 3000 is reused as it is).
+
+`npm test` includes the answer-key suite (`backend/tests/domain/test_answer_key.py`, all 20 answer-key steps, the move list and the final state, with no skips), the timing check (`backend/tests/app/test_nfr8_timing.py`: import under 10 s, a run under 5 s, one command plus the plan views under 1 s in total, and every plan view under 4 MB on a generated import at `MAX_ROWS_PER_FILE`) and the traceability check. `npm run trace` prints every core requirement (FR-1–FR-40, FR-42, FR-50, FR-51) and every NFR with the test names that carry its ID, and fails if a core FR has no test (SM-7). `npm run e2e` includes `frontend/e2e/sm2-flow.spec.ts`, which in Chromium, Firefox, Edge and WebKit goes through New Plan, Overview, Parts, Pick groups, the aisle A and level 1 marks, a run, applying one recommendation, one manual move, Before/after and the Move list with its print layout.
 
 CI (`.github/workflows/ci.yml`) runs on every push: the lint, format, layer, typecheck and test checks above (the traceability check runs inside `npm test`, as a pytest test), the end-to-end tests in Chromium only, `npm run e2e:production`, and `tests/app` against Postgres 17. It does not run Firefox, Edge or WebKit, nor `npm run e2e:public`. To run `tests/app` on Postgres locally, start Postgres (for example `docker run -d --name swp-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=swp_test -p 55432:5432 postgres:17`) and run `uv run --directory backend --locked pytest tests/app --database-url postgresql://postgres:postgres@localhost:55432/swp_test`; without `--database-url`, `tests/app` uses a temporary SQLite file. `docker run -d` returns before Postgres is ready, so wait until `docker exec swp-pg pg_isready` succeeds before running pytest, and remove the container afterwards with `docker rm -f swp-pg`.
 
