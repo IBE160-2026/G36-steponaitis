@@ -14,9 +14,9 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 
 Appen er laget for planleggeren på et reservedelslager, som bestemmer hvor delene skal stå. Deler som plukkes ofte, bør stå på plassene som er raskest å nå, så plukketurene blir korte.
 
-- **Klasser:** hver del får en klasse etter antall plukk de siste 12 månedene: fast (24 eller flere), medium, slow eller dead stock. Grensene kan endres per plan.
+- **Klasser:** hver del får en klasse etter antall plukk i de 12 månedene fram til datoen i dataene: fast (24 eller flere), medium, slow eller dead stock. Grensene kan endres per plan.
 - **Best locations:** plassene som er raskest å plukke fra. Planleggeren merker dem selv, for eksempel en hel gang eller et nivå.
-- **Tre regler:** regel 1 fyller tomme best locations, fra kolonne 1 og utover, med raske deler først og så medium. Regel 2 flytter deler i klassene slow og dead stock ut av best locations. Regel 3 flytter en del inn i gangen til en del den ofte plukkes sammen med, så én tur henter begge. Deler flyttes bare til tomme plasser.
+- **Tre regler:** regel 1 fyller tomme best locations, fra kolonne 1 og utover, med raske deler først og så medium. Regel 2 flytter deler i klassene slow og dead stock ut av best locations. Regel 3 flytter en del inn i gangen til en del den ofte plukkes sammen med, så én tur henter begge. Reglene flytter bare deler til tomme plasser.
 - **Runder:** hver kjøring av reglene er én runde og én tur på flyttelista. Som regel trengs to: runde 2 fyller de best locations som runde 1 tømte.
 
 På forsiden av den offentlige demoen forklarer **How it works** det samme med et eksempel.
