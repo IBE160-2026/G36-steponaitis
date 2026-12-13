@@ -14,7 +14,7 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 
 1. Åpne https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
 2. Last ned de tre filene i [`data/sample/`](data/sample/) (`Locations.xlsx`, `Inventory.xlsx`, `transactions.xlsx`). Trykk **New Plan**, gi planen et navn, legg filene i de tre feltene og trykk **New Plan** nederst i skjemaet.
-3. Følg stegene i linjen øverst: **Best locations** (merk for eksempel gang A), **Recommendations** (trykk **Run recommendations**, velg et forslag og trykk **Apply**), og til slutt **Move list**, som er den utskrivbare flyttelista. Alt kan angres.
+3. Følg stegene i linjen øverst: **Best locations** (merk for eksempel gang A), **Recommendations** (trykk **Run recommendations**, velg et forslag og trykk **Apply**), og til slutt **Move list**, som er den utskrivbare flyttelista. Alt kan angres. Hele gjennomgangen står i *Demo walkthrough* under.
 
 | Lagerveggen (Locations) | Et forslag med begrunnelse (Recommendations) | Flyttelista (Move list) |
 | --- | --- | --- |
@@ -33,7 +33,42 @@ Godt å vite:
 - [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene. Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes.
 - Planlegging (brief, PRD, UX, arkitektur, epics): `.docs/planning-artifacts/`. Specs, retrospektiver og sprintstatus: `.docs/implementation-artifacts/`. Sesjonslogger: `.logs/justas/`.
 
-Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
+Resten av README-en går gjennom hele appen steg for steg (*Demo walkthrough*) og beskriver lokal kjøring, innstillinger og deploy.
+
+## Demo walkthrough
+
+A step-by-step walk through the finished app on the synthetic files in `data/sample/`, from New Plan to the printed move list and the category check. On the public demo, skip steps 1–2 and press **Demo version** instead.
+
+1. **Install:** `npm install` (Node.js 24, uv and Python 3.12 as in *Run locally* below).
+2. **Start:** `npm run dev`, then open http://localhost:3000.
+3. **New Plan:** choose **New Plan**, type a plan name and pick the three files from `data/sample/`: `Locations.xlsx` for Locations, `Inventory.xlsx` for Inventory and `transactions.xlsx` for Transactions. Press **New Plan**. The plan opens on **Overview** with "Data as of 2026-09-30".
+4. **Look around:** **Parts** lists every part with its class (fast, medium, slow, dead) and picks; the class buttons filter the list. **Pick groups** lists the parts that are picked together; **Locations** shows the bin wall per aisle (**One aisle**) or the whole warehouse (**Whole warehouse**).
+5. **Best locations:** open **Best locations** and press **Open as list**. Pick aisle `A` and press **Mark aisle A**. Then choose **Level**, pick level `1`, choose **in all aisles** and press **Mark level 1 in all aisles**. (The step also opens as a wall where you mark by clicking; in **Single location** mode you can also drag across several locations to mark them at once. **Reset** under **Marks** removes the best locations of the open aisle or of all aisles.)
+6. **Run recommendations:** open **Recommendations** and press **Run recommendations**. Round 1 lists the moves under rule 1, rule 2 and rule 3, each with its reason in numbers and a crop of the wall, plus the "no space" entries.
+7. **Apply:** select a recommendation and press **Apply** (or `Alt`/`⌥`+`A`). A toast confirms "Applied · move 1, round 1 · …". **Apply all (n)** applies every open recommendation of the run at once.
+8. **Planning copy — manual move and undo:** search for a part (`Ctrl`+`/`), open it, press **Manual move…**, type an empty to-location and confirm. (Typing an occupied to-location asks **Swap** or **Put together** instead, as a drag does.) The remaining recommendations that the move touches show as outdated. **Undo last move** in the Recommendations header (or **Undo** in the toast) takes back the latest move, one move at a time, and the recommendations are again as they were before that move, so you do not have to run again. Only undoing a move that is older than the latest run makes that run's recommendations outdated.
+9. **Drag on the wall:** open **Locations**, keep **One aisle**, and drag a bin with the mouse onto an empty location to move it, or onto an occupied one and choose **Swap** (or **Put together**). A swap is two manual moves; undo takes them back one at a time. Every drag move can also be made with the keyboard through **Manual move…**.
+10. **Before/after:** press `Ctrl`+`K` (or the grid button in the toolbar) and open **Before/after** to see, per aisle, which parts moved in and out, fast-moving parts in best locations, pick groups kept together and occupancy, before → after.
+11. **Move list and print:** open **Move list**. It lists every move by round in walking order, with the rule (or Manual, and "Swap 1/2" for a swap). Press **Print** for the black-and-white A4 list.
+12. **Category check:** open **Categories** in the toolbar. **Keyword rules** already holds the starter rules (for example `filter` → Filters) and **Aisle categories** gives each aisle A–I its categories, so there is nothing to set up. Press **Category check**: it lists the parts whose category is not among their aisle's categories, with a count line "… parts outside their aisle's categories · 0 aisles without categories". Most parts show up there, because the synthetic data places parts in random locations; on real data the list is short. Open a part to move it, as in step 8. Or press **Move parts to categories**: one list moves every part that can move to an aisle that has its category, and names the parts it cannot move with the reason (for example a part in a best location, or no room in the aisle: two aisles of the demo data have more parts meant for them than locations). A move goes to an empty location, or to one that another move on the list leaves; such a row says "after" that part, and **Apply** on it makes the earlier move too. **Apply** or **Skip** a move, or use **Apply all** and **Skip all**; **Cancel** (and **Cancel all**) takes an applied move back or puts a skipped one back on the list. These moves never take a part out of a best location or put one into a best location, they leave a location that holds several parts alone, and they are saved as manual moves.
+13. **Run every check:**
+
+    ```sh
+    npm run lint:py
+    uv run --directory backend --locked ruff format --check
+    npm run lint:imports
+    npm run lint
+    npm run typecheck
+    npm test
+    npm run trace
+    npx --workspace frontend playwright install chromium firefox webkit   # once; Edge as in Run locally
+    npm run e2e
+    npm run e2e:production
+    ```
+
+    `npm test` includes the answer-key suite (`backend/tests/domain/test_answer_key.py`, all 20 answer-key steps, the move list and the final state, with no skips), the timing check (`backend/tests/app/test_nfr8_timing.py`: import under 10 s, a run under 5 s, one command plus the plan views under 1 s in total, and every plan view under 4 MB on a generated import at `MAX_ROWS_PER_FILE`) and the traceability check. `npm run trace` prints every core requirement (FR-1–FR-40, FR-42, FR-50, FR-51) and every NFR with the test names that carry its ID, and fails if a core FR has no test (SM-7). `npm run e2e` includes `frontend/e2e/sm2-flow.spec.ts`, which in Chromium, Firefox, Edge and WebKit goes through New Plan, Overview, Parts, Pick groups, the aisle A and level 1 marks, a run, applying one recommendation, one manual move, Before/after and the Move list with its print layout.
+
+SM-2 done (2026-12-05): someone outside the group followed this README from a clean checkout and ran the demo flow without errors.
 
 ## Run locally
 
@@ -154,38 +189,3 @@ The public URL https://g36steponaitis.vercel.app is one Vercel project with two 
 
    **Upgrade note:** the seed never changes an existing `demo` row, so a `demo` account created with an older `DEMO_PASSWORD` keeps that password. Delete its row in Supabase (*Table Editor → `users`*; nothing references it by foreign key, and plans keep their creator name); the next **Demo version** click recreates it with the current `DEMO_PASSWORD`. Click **Demo version** once before running `npm run e2e:public`, so its Log in test does not run before the row exists. Existing `demo` sessions end, because the new row has a new id.
 6. **Keep-alive:** a free Supabase project pauses after a week without traffic. `.github/workflows/keep-alive.yml` runs three checks once a day: `GET /api/health` (which runs `SELECT 1`, and whose `x-vercel-id` header must name `arn1` as the function's region), `GET /api/session` (both `feature_auth` and `feature_demo` must be `true`) and `POST /api/auth/demo` (Demo version must log in as `demo`; it writes nothing while the `demo` row exists). Run it by hand under *Actions → Keep-alive → Run workflow* after the first deploy. A failed run means the site or the database is down, the function no longer runs in `arn1` (the log prints the `x-vercel-id` value), `FEATURE_AUTH` or `FEATURE_DEMO` was dropped from the Vercel settings, or Demo version is broken; GitHub emails the repository owner. GitHub disables scheduled workflows after 60 days without repository activity: re-enable it under *Actions → Keep-alive*. A project that has already paused does not wake from an HTTP request; restore it in the Supabase dashboard.
-
-## Milestone 2 demo
-
-A step-by-step walk through milestone 2 (Epics 1–12) on the synthetic files in `data/sample/`.
-
-1. **Install:** `npm install` (Node.js 24, uv and Python 3.12 as in *Run locally*).
-2. **Start:** `npm run dev`, then open http://localhost:3000.
-3. **New Plan:** choose **New Plan**, type a plan name and pick the three files from `data/sample/`: `Locations.xlsx` for Locations, `Inventory.xlsx` for Inventory and `transactions.xlsx` for Transactions. Press **New Plan**. The plan opens on **Overview** with "Data as of 2026-09-30".
-4. **Look around:** **Parts** lists every part with its class (fast, medium, slow, dead) and picks; the class buttons filter the list. **Pick groups** lists the parts that are picked together; **Locations** shows the bin wall per aisle (**One aisle**) or the whole warehouse (**Whole warehouse**).
-5. **Best locations:** open **Best locations** and press **Open as list**. Pick aisle `A` and press **Mark aisle A**. Then choose **Level**, pick level `1`, choose **in all aisles** and press **Mark level 1 in all aisles**. (The step also opens as a wall where you mark by clicking; in **Single location** mode you can also drag across several locations to mark them at once. **Reset** under **Marks** removes the best locations of the open aisle or of all aisles.)
-6. **Run recommendations:** open **Recommendations** and press **Run recommendations**. Round 1 lists the moves under rule 1, rule 2 and rule 3, each with its reason in numbers and a crop of the wall, plus the "no space" entries.
-7. **Apply:** select a recommendation and press **Apply** (or `Alt`/`⌥`+`A`). A toast confirms "Applied · move 1, round 1 · …". **Apply all (n)** applies every open recommendation of the run at once.
-8. **Planning copy — manual move and undo:** search for a part (`Ctrl`+`/`), open it, press **Manual move…**, type an empty to-location and confirm. (Typing an occupied to-location asks **Swap** or **Put together** instead, as a drag does.) The remaining recommendations that the move touches show as outdated. **Undo last move** in the Recommendations header (or **Undo** in the toast) takes back the latest move, one move at a time, and the recommendations are again as they were before that move, so you do not have to run again. Only undoing a move that is older than the latest run makes that run's recommendations outdated.
-9. **Drag on the wall:** open **Locations**, keep **One aisle**, and drag a bin with the mouse onto an empty location to move it, or onto an occupied one and choose **Swap** (or **Put together**). A swap is two manual moves; undo takes them back one at a time. Every drag move can also be made with the keyboard through **Manual move…**.
-10. **Before/after:** press `Ctrl`+`K` (or the grid button in the toolbar) and open **Before/after** to see, per aisle, which parts moved in and out, fast-moving parts in best locations, pick groups kept together and occupancy, before → after.
-11. **Move list and print:** open **Move list**. It lists every move by round in walking order, with the rule (or Manual, and "Swap 1/2" for a swap). Press **Print** for the black-and-white A4 list.
-12. **Category check:** open **Categories** in the toolbar. **Keyword rules** already holds the starter rules (for example `filter` → Filters) and **Aisle categories** gives each aisle A–I its categories, so there is nothing to set up. Press **Category check**: it lists the parts whose category is not among their aisle's categories, with a count line "… parts outside their aisle's categories · 0 aisles without categories". Most parts show up there, because the synthetic data places parts in random locations; on real data the list is short. Open a part to move it, as in step 8. Or press **Move parts to categories**: one list moves every part that can move to an aisle that has its category, and names the parts it cannot move with the reason (for example a part in a best location, or no room in the aisle: two aisles of the demo data have more parts meant for them than locations). A move goes to an empty location, or to one that another move on the list leaves; such a row says "after" that part, and **Apply** on it makes the earlier move too. **Apply** or **Skip** a move, or use **Apply all** and **Skip all**; **Cancel** (and **Cancel all**) takes an applied move back or puts a skipped one back on the list. These moves never take a part out of a best location or put one into a best location, they leave a location that holds several parts alone, and they are saved as manual moves.
-13. **Run every check:**
-
-    ```sh
-    npm run lint:py
-    uv run --directory backend --locked ruff format --check
-    npm run lint:imports
-    npm run lint
-    npm run typecheck
-    npm test
-    npm run trace
-    npx --workspace frontend playwright install chromium firefox webkit   # once; Edge as above
-    npm run e2e
-    npm run e2e:production
-    ```
-
-    `npm test` includes the answer-key suite (`backend/tests/domain/test_answer_key.py`, all 20 answer-key steps, the move list and the final state, with no skips), the timing check (`backend/tests/app/test_nfr8_timing.py`: import under 10 s, a run under 5 s, one command plus the plan views under 1 s in total, and every plan view under 4 MB on a generated import at `MAX_ROWS_PER_FILE`) and the traceability check. `npm run trace` prints every core requirement (FR-1–FR-40, FR-42, FR-50, FR-51) and every NFR with the test names that carry its ID, and fails if a core FR has no test (SM-7). `npm run e2e` includes `frontend/e2e/sm2-flow.spec.ts`, which in Chromium, Firefox, Edge and WebKit goes through New Plan, Overview, Parts, Pick groups, the aisle A and level 1 marks, a run, applying one recommendation, one manual move, Before/after and the Move list with its print layout.
-
-SM-2 done (2026-12-05): someone outside the group followed this README from a clean checkout and ran the demo flow without errors.
