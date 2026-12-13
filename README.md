@@ -44,6 +44,19 @@ Godt å vite:
 - [KI-bruk og kvalitetssikring](.docs/ki-bruk-og-kvalitetssikring.md): hvordan KI ble brukt og hvordan koden ble kvalitetssikret, med tall og lenker til kildene. Der finnes også [vurderingskriteriene for del 1](.docs/ki-bruk-og-kvalitetssikring.md#vurderingskriteriene-for-del-1), med hvor hvert kriterium kan sjekkes.
 - Planlegging (brief, PRD, UX, arkitektur, epics): `.docs/planning-artifacts/`. Specs, retrospektiver og sprintstatus: `.docs/implementation-artifacts/`. Sesjonslogger: `.logs/justas/`.
 
+## Mappestruktur
+
+| Mappe | Innhold |
+| --- | --- |
+| `backend/` | FastAPI-backend i Python. `swp/domain` har reglene for klasser og flyttinger, `swp/app` bruksområdene, `swp/store` databasen og migreringene, og `swp/api` HTTP-endepunktene. `settings/` har standardinnstillingene, og `tests/` testene. |
+| `frontend/` | Next.js-appen. `app/` har sidene, `modules/` én mappe per funksjon, `components/` og `lib/` felles kode, `tests/` Vitest-testene og `e2e/` Playwright-testene. |
+| `data/` | `generate_demo_data.py`, de syntetiske filene i `sample/` og fasiten i `answer-key/`. |
+| `scripts/` | `traceability.py`, som kobler hvert krav til testene sine (SM-7). |
+| `.docs/` | Planlegging, specs, retrospektiver, skjermbilder og KI-dokumentet. |
+| `.logs/` | Sesjonslogger og åpne punkter. |
+| `.github/workflows/` | CI og keep-alive. |
+| `.claude/`, `_bmad/` | Skills og oppsett for KI-verktøyene. |
+
 Resten av README-en beskriver lokal kjøring, innstillinger og deploy.
 
 ## Run locally
