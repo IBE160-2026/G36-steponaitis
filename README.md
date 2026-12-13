@@ -14,7 +14,7 @@ Repoet inneholder gruppens applikasjon og dokumentasjon av utvikling, testing og
 
 Hele appen kan prøves i nettleseren på de syntetiske filene i `data/sample/`, og alt kan angres. Har du bare noen minutter, holder trinn 1, 2, 4, 5, 6 og 10.
 
-1. **Åpne demoen:** gå til https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
+1. **Åpne demoen:** gå til https://g36steponaitis.vercel.app og trykk **Demo version**. Du trenger ingen installasjon og ingen konto. I stedet for **Demo version**, som åpner appen med demokontoen uten innlogging, kan du også bruke **Log in** med brukernavn `demo` og passord `demo`, eller **Create account** for en egen konto med brukernavn og passord (ingen e-post). Hvis siden ikke svarer, kan den gratis databasen være satt på pause. Kjør da appen lokalt etter oppskriften i *Run locally* under.
 2. **Ny plan:** last ned de tre filene i [`data/sample/`](data/sample/). Trykk **New Plan**, gi planen et navn og legg `Locations.xlsx` i Locations, `Inventory.xlsx` i Inventory og `transactions.xlsx` i Transactions. Trykk **New Plan** nederst i skjemaet. Planen åpnes på **Overview** med «Data as of 2026-09-30».
 3. **Se deg rundt:** **Parts** viser hver del med klasse (fast, medium, slow, dead) og antall plukk, og klasseknappene filtrerer lista. **Pick groups** viser delene som plukkes sammen. **Locations** viser hylleveggen per gang (**One aisle**) eller hele lageret (**Whole warehouse**).
 4. **Best locations:** åpne **Best locations** og trykk **Open as list**. Velg gang `A` og trykk **Mark aisle A**. Velg så **Level**, nivå `1` og **in all aisles**, og trykk **Mark level 1 in all aisles**. (Steget kan også åpnes som en vegg der du merker ved å klikke. I modusen **Single location** kan du dra over flere plasser for å merke dem på én gang. **Reset** under **Marks** fjerner best locations i den åpne gangen eller i alle ganger.)
@@ -35,7 +35,6 @@ Alle skjermbildene (forside, best locations, før/etter, etiketter med QR-kode, 
 Godt å vite:
 
 - Den offentlige demoen inneholder **bare syntetiske demodata**. Ekte firmadata lastes aldri opp dit. Filene i trinn 2 lages av `data/generate_demo_data.py`.
-- I stedet for **Demo version**, som åpner appen med demokontoen uten innlogging, kan du også bruke **Log in** med brukernavn `demo` og passord `demo`, eller **Create account** for en egen konto med brukernavn og passord (ingen e-post).
 - En lokal installasjon har ingen forside, ingen Demo version og ingen innlogging (kontoer er av som standard), så appen åpner rett på listen over planer. Slik slår du på innlogging lokalt: se *Accounts, secrets and the public demo* under.
 - 2026-12-05 fulgte en person utenfor gruppen demoflyten i README-en fra en ren checkout, uten feil (SM-2).
 
